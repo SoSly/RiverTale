@@ -15,6 +15,7 @@ import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.metric.Store;
 import org.sosly.rivertale.metric.Timer;
+import org.sosly.rivertale.river.Flowline.Lake;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
 import org.sosly.rivertale.world.RiverShaping;
 
@@ -54,10 +55,12 @@ final class RiverNetwork {
         Map<CellPos, CellData> classified = qualifyWatersheds(watersheds, data, checkCancelled);
         Map<RegionPos, List<Flowline>> pathsByRegion = index(roots, flowlines, Flowline::cells);
         Map<RegionPos, List<Watershed>> watershedsByRegion = index(roots, watersheds, Watershed::allCells);
+        List<Lake> lakes = flowlines.stream().flatMap(path -> path.lakes().stream()).distinct().toList();
+        Map<RegionPos, List<Lake>> lakesByRegion = index(roots, lakes, lake -> lake.depths().keySet());
         Map<RegionPos, RiverRegion> result = new HashMap<>();
         for (RegionPos pos : roots) {
             result.put(pos, RiverRegion.snapshot(pos, data, classified, pathsByRegion.getOrDefault(pos, List.of()),
-                watershedsByRegion.getOrDefault(pos, List.of())));
+                watershedsByRegion.getOrDefault(pos, List.of()), lakesByRegion.getOrDefault(pos, List.of())));
         }
         return result;
     }
@@ -74,7 +77,7 @@ final class RiverNetwork {
         }
         Map<CellPos, CellData> cells = new HashMap<>(data.cells());
         for (Flowline path : paths) {
-            for (Flowline.Lake lake : path.lakes()) {
+            for (Lake lake : path.lakes()) {
                 Set<CellPos> footprint = lake.depths().keySet();
                 if (footprint.stream().noneMatch(downstream::containsKey)) {
                     continue;
