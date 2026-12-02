@@ -63,6 +63,7 @@ class LakeRoutingTest {
         assertEquals(Feature.KETTLE, region.cells().get(pocket).feature());
         assertEquals(2, region.cells().get(pocket).cell().overFill());
         assertEquals(4, region.cells().get(entry).cell().overFill());
+        assertEquals(List.of(new Flowline.Lake(Feature.KETTLE, Map.of(entry, 4, pocket, 2))), region.lakes());
         assertEquals(lip, region.watershedAt(source).downstream(entry));
         assertNull(region.watershedAt(pocket));
         assertTrue(region.cells().get(pocket).cell().cellY().isEmpty());

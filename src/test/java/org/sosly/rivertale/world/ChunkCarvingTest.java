@@ -123,7 +123,7 @@ class ChunkCarvingTest {
                 ChunkPos pos = new ChunkPos(chunkX, z >> 4);
                 ProtoChunk chunk = chunk(pos);
                 List<CarveProposal> cuts = new ArrayList<>(Feature.RUN.handler.carve(river, watershed, pos, 42));
-                cuts.addAll(LakeCarver.carve(lakePos, data, Map.of(lakePos, data), pos));
+                cuts.addAll(LakeCarver.carve(lakePos, data, Map.of(lakePos, data), List.of(), pos, 42));
                 cuts.addAll(type.handler.carve(lake, watershed, pos, 42));
                 for (int x = 0; x < 16; x++) {
                     fillColumn(chunk, x, z & 15, 86);

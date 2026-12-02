@@ -9,18 +9,24 @@ import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.region.Region;
+import org.sosly.rivertale.river.Flowline.Lake;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
 
 public record RiverRegion(Region region, Map<CellPos, CellData> cells, List<Flowline> flowlines,
-                          List<Watershed> watersheds) {
+                          List<Watershed> watersheds, List<Lake> lakes) {
     public RiverRegion {
         cells = Map.copyOf(cells);
         flowlines = List.copyOf(flowlines);
         watersheds = List.copyOf(watersheds);
+        lakes = List.copyOf(lakes);
+    }
+
+    public RiverRegion(Region region, Map<CellPos, CellData> cells, List<Flowline> flowlines, List<Watershed> watersheds) {
+        this(region, cells, flowlines, watersheds, List.of());
     }
 
     static RiverRegion snapshot(RegionPos pos, PreparedRiverData data, Map<CellPos, CellData> classified, List<Flowline> flowlines,
-                                List<Watershed> watersheds) {
+                                List<Watershed> watersheds, List<Lake> lakes) {
         Region region = data.region(pos);
         Map<CellPos, CellData> cells = new HashMap<>();
         for (CellPos cell : region.cells()) {
@@ -33,7 +39,7 @@ public record RiverRegion(Region region, Map<CellPos, CellData> cells, List<Flow
                 CellPos neighbor = cell.relative(dir);
                 if (!pos.contains(neighbor)) {
                     CellData shore = data.cells().get(neighbor);
-                    if (shore != null && shore.feature() == member.feature()) {
+                    if (shore != null && (shore.feature() == Feature.KETTLE || shore.feature() == Feature.ENDORHEIC)) {
                         cells.put(neighbor, shore);
                     }
                 }
@@ -41,7 +47,7 @@ public record RiverRegion(Region region, Map<CellPos, CellData> cells, List<Flow
         }
         flowlines.forEach(path -> path.cells().forEach(cell -> cells.put(cell, data.cell(cell))));
         watersheds.forEach(watershed -> watershed.allCells().forEach(cell -> cells.put(cell, classified.get(cell))));
-        return new RiverRegion(region, cells, flowlines, watersheds);
+        return new RiverRegion(region, cells, flowlines, watersheds, lakes);
     }
 
     public Watershed watershedAt(CellPos pos) {
