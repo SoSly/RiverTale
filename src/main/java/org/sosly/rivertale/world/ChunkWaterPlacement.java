@@ -1,0 +1,103 @@
+package org.sosly.rivertale.world;
+
+import java.util.Arrays;
+import javax.annotation.Nullable;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.sosly.rivertale.terrain.CarveProposal.WaterFill;
+
+final class ChunkWaterPlacement {
+    private final ChunkAccess chunk;
+    private final WaterFill[] fills = new WaterFill[256];
+    private final double[] influences = new double[256];
+    private final int[] floors = new int[256];
+    private final RiverCurrents.Builder currents = new RiverCurrents.Builder();
+
+    ChunkWaterPlacement(ChunkAccess chunk) {
+        this.chunk = chunk;
+        Arrays.fill(floors, chunk.getMinBuildHeight() - 1);
+    }
+
+    void propose(int index, WaterFill fill, double influence) {
+        WaterFill existing = fills[index];
+        if (existing == null || preferred(fill, influence, existing, influences[index])) {
+            fills[index] = fill;
+            influences[index] = influence;
+        }
+    }
+
+    private boolean preferred(WaterFill candidate, double influence, WaterFill existing, double existingInfluence) {
+        boolean still = candidate.current() == RiverCurrents.STILL;
+        boolean existingStill = existing.current() == RiverCurrents.STILL;
+        if (still != existingStill) {
+            return still;
+        }
+        if (candidate.topY() != existing.topY()) {
+            return candidate.topY() < existing.topY();
+        }
+        if (influence != existingInfluence) {
+            return influence > existingInfluence;
+        }
+        if (candidate.surfaceLowering() != existing.surfaceLowering()) {
+            return candidate.surfaceLowering() > existing.surfaceLowering();
+        }
+        return candidate.current() < existing.current();
+    }
+
+    void setFloor(int index, int y) {
+        floors[index] = y;
+    }
+
+    void fillBeds(@Nullable RiverBiomePainting painting) {
+        for (int index = 0; index < fills.length; index++) {
+            WaterFill fill = fills[index];
+            if (fill == null || floors[index] < chunk.getMinBuildHeight() || floors[index] >= fill.topY()) {
+                continue;
+            }
+            int x = index / 16;
+            int z = index % 16;
+            int top = fill(x, z, floors[index] + 1, fill.topY(), fill.current(), fill.surfaceLowering());
+            if (painting != null && top > floors[index]) {
+                painting.paint(x, z, floors[index], top + 1);
+            }
+        }
+    }
+
+    int fill(int x, int z, int from, int to, int direction) {
+        return fill(x, z, from, to, direction, 0);
+    }
+
+    private int fill(int x, int z, int from, int to, int direction, int lowering) {
+        int min = Math.max(from, chunk.getMinBuildHeight());
+        int max = Math.min(to, chunk.getMaxBuildHeight() - 1);
+        if (min > max) {
+            return min - 1;
+        }
+        BlockState source = Blocks.WATER.defaultBlockState();
+        BlockState surfaceWater = lowering > 0 ? TaperedWater.block(lowering) : source;
+        Heightmap surface = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.WORLD_SURFACE_WG);
+        int top = min - 1;
+        for (int y = min; y <= max; y++) {
+            LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));
+            if (!section.getBlockState(x, y & 15, z).isAir()) {
+                continue;
+            }
+            BlockState water = y == to ? surfaceWater : source;
+            section.setBlockState(x, y & 15, z, water, false);
+            surface.update(x, y, z, water);
+            currents.add(x, y, z, direction);
+            if (y == to && lowering > 0) {
+                currents.lowerSurface(x, y, z, lowering);
+            }
+            top = y;
+        }
+        return top;
+    }
+
+    RiverCurrents currents() {
+        return currents.build();
+    }
+}

@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.config.CommonConfig;
@@ -66,13 +67,52 @@ final class RiverNetwork {
         Map<RegionPos, List<Flowline>> pathsByRegion = index(roots, flowlines, Flowline::cells);
         Map<RegionPos, List<Watershed>> watershedsByRegion = index(roots, planned, Watershed::allCells);
         List<Lake> lakes = flowlines.stream().flatMap(path -> path.lakes().stream()).distinct().toList();
+        Map<CellPos, Integer> lakeInletCaps = lakeInletCaps(lakes, planned, data.cells());
         Map<RegionPos, List<Lake>> lakesByRegion = index(roots, lakes, lake -> lake.depths().keySet());
         Map<RegionPos, RiverRegion> result = new HashMap<>();
         for (RegionPos pos : roots) {
             result.put(pos, RiverRegion.snapshot(pos, data, classified, pathsByRegion.getOrDefault(pos, List.of()),
-                watershedsByRegion.getOrDefault(pos, List.of()), lakesByRegion.getOrDefault(pos, List.of())));
+                watershedsByRegion.getOrDefault(pos, List.of()), lakesByRegion.getOrDefault(pos, List.of()), lakeInletCaps));
         }
         return result;
+    }
+
+    static Map<CellPos, Integer> lakeInletCaps(List<Lake> lakes, List<Watershed> watersheds, Map<CellPos, CellData> cells) {
+        if (lakes.isEmpty()) {
+            return Map.of();
+        }
+        Map<CellPos, Watershed> routes = new HashMap<>();
+        for (Watershed watershed : watersheds) {
+            for (CellPos member : watershed.allCells()) {
+                routes.put(member, watershed);
+            }
+        }
+        Map<CellPos, Integer> caps = new HashMap<>();
+        for (Lake lake : lakes) {
+            int level = Integer.MAX_VALUE;
+            for (CellPos member : lake.depths().keySet()) {
+                Watershed watershed = routes.get(member);
+                if (watershed == null) {
+                    continue;
+                }
+                for (CellPos entry : watershed.upstream(member)) {
+                    List<RiverSpline> paths = watershed.waterlineSplines(entry);
+                    if (!lake.depths().containsKey(entry) && !paths.isEmpty()) {
+                        level = Math.min(level, Mth.floor(paths.get(paths.size() - 1).pointAt(1).y));
+                    }
+                }
+            }
+            if (level == Integer.MAX_VALUE) {
+                continue;
+            }
+            for (Map.Entry<CellPos, Integer> member : lake.depths().entrySet()) {
+                CellData selected = cells.get(member.getKey());
+                if (selected != null && selected.cell().overFill() == member.getValue()) {
+                    caps.merge(member.getKey(), level, Math::min);
+                }
+            }
+        }
+        return caps;
     }
 
     static PreparedRiverData withLakes(PreparedRiverData data, List<Flowline> paths, List<Watershed> topology) {

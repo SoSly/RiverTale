@@ -598,63 +598,22 @@ sequenceDiagram
 
 ### Biome Assignment
 
-Biome Assignment replaces the original biome with a river biome where appropriate, so river areas get river noise. It uses the same Shape opinions collected during Terrain Shaping—each Shape has a `preserveBiome` flag, and weighted consensus determines the outcome. Which river biome is chosen is undecided.
-
-```mermaid
-sequenceDiagram
-    participant RiverShaping
-    participant ChunkAccess
-
-    Note over RiverShaping,ChunkAccess: Not yet built
-
-    Note over RiverShaping: Using Shape opinions from Terrain Shaping
-
-    loop Each column with river influence
-        RiverShaping ->> RiverShaping: check weighted consensus on preserveBiome
-        opt Consensus favors changing
-            RiverShaping ->> RiverShaping: choose river biome
-            RiverShaping ->> ChunkAccess: apply river biome
-        end
-    end
-```
+RiverTale assigns `minecraft:river` before surface rules and decoration. Bed and bank cuts paint the new surface and the first block above it. Filled channels and lake basins also paint through the water surface, and bounded cliff cuts paint their carved height interval. Minecraft stores one biome per 4×4×4 cube, so a cube touched by the footprint changes as a unit. Untouched cubes keep their original biome.
 
 ### Water Placement
 
-Water Placement fills carved river channels with water blocks at the appropriate Y levels. Like Terrain Shaping, it collects opinions from contributing cells' FeatureHandlers—each returns a Fill[16][16] grid with waterY, flowLevel, and flowDirection per column. Course features calculate Fill from the spline (using deltaY to determine flowing vs source blocks); lakes return constant waterY across their basin.
+Water Placement uses the same adjusted waterline as carving and preview. Level reaches use ordinary source water: the downstream current is independent of block level. [Dynamic Waters fills with vanilla water](https://github.com/AdamNewGames/dynamicwaters-public/blob/c0d741c205e0a5c3b3786b9cb233238ca827dd84/src/main/java/com/AdamNew/dynamicwaters/mixin/NoiseChunkGeneratorMixin.java#L500-L518) and [supplies a separate current vector](https://github.com/AdamNewGames/dynamicwaters-public/blob/c0d741c205e0a5c3b3786b9cb233238ca827dd84/src/main/java/com/AdamNew/dynamicwaters/mixin/FlowingFluidMixin.java#L93-L118), so water can look and act like it flows without falling.
 
-Flow direction is stored per column so the mixin can override Minecraft's flow calculation—this makes water visually and physically flow downstream even in source block troughs.
+The downstream spline tangent supplies the current for both rendering and physics. Only water placed by the fill gets a current; unrelated water keeps vanilla behavior. Banks stay dry. Steep grooves fill within their bounded cuts and carry a downward current. A lake uses a shared still surface no higher than its lowest planned inlet.
+
+At a one-block step with room on the approach, the upper surface tapers down by up to half a block. Measure back up to eight horizontal blocks along the connected waterline, across cell and chunk boundaries, and stop at the previous step. The lower shelf can be short; a continuous steep fall keeps its existing face. The taper uses progressively shallower vanilla flowing-water states at the surface, so boat flotation follows the same heights as rendering. RiverTale keeps those generated levels stable through fluid ticks without disabling spread. The bed, banks, underlying source water, and current are unchanged.
 
 ```mermaid
-sequenceDiagram
-    participant RiverShaping
-    participant FeatureHandler
-    participant Watershed
-    participant ChunkAccess
-    participant FlowDirectionCapability
-
-    Note over RiverShaping,FlowDirectionCapability: Not yet built
-
-    RiverShaping ->> RiverShaping: find river cells within influence radius
-
-    loop Each contributing cell
-        RiverShaping ->> FeatureHandler: get Fill opinions for chunk
-        FeatureHandler ->> Watershed: get spline points (for courses)
-        Watershed -->> FeatureHandler: points
-        FeatureHandler ->> FeatureHandler: calculate waterY, flowLevel, flowDirection per column
-        FeatureHandler -->> RiverShaping: Fill[16][16] opinions
-    end
-
-    RiverShaping ->> RiverShaping: blend Fill opinions
-
-    loop Each column with Fill data
-        RiverShaping ->> ChunkAccess: get terrainY
-        ChunkAccess -->> RiverShaping: terrainY
-
-        opt terrainY < waterY (room for water)
-            RiverShaping ->> ChunkAccess: place water block (source or flowing per flowLevel)
-            RiverShaping ->> FlowDirectionCapability: store flow direction for column
-        end
-    end
+flowchart LR
+    P[Carve and fill proposals] --> C[Resolve and carve beds, banks and grooves]
+    C --> W[Fill wet beds and grooves, using flowing water at tapered surfaces]
+    W --> S[Save current for the filled positions with the chunk]
+    S --> R[Use the same current for rendering and physics]
 ```
 
 ## Data Structures
@@ -775,15 +734,12 @@ record Shape {
     y: int                  // target terrain surface elevation
     weight: double          // confidence 0-1 for blending
     isRiverbed: boolean     // true if underwater channel
-    preserveBiome: boolean  // if true, keep original biome
     point: SplinePoint      // nearest spline point (for weight calculation)
 }
 
 record Fill {
     waterY: int                     // water surface level
-    flowLevel: Integer              // Minecraft water level 1-7 (null = source block)
-    flowDirection: FlowDirection    // downstream direction for mixin override
-    weight: double                  // confidence 0-1 for blending
+    current: Vector                 // downstream tangent, downward fall, or still
 }
 
 interface FeatureHandler {

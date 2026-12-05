@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
@@ -14,6 +15,7 @@ import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.world.RiverCurrents;
 import org.sosly.rivertale.world.RiverShaping;
 
 public class Crater implements SourceFeature {
@@ -57,7 +59,8 @@ public class Crater implements SourceFeature {
                 double radiusSquared = along * along + across * across;
                 if (radiusSquared < 1) {
                     double profile = 1 - radiusSquared;
-                    proposals.add(new CarveProposal(x, z, lip.y - Math.max(1, depth * profile), profile));
+                    proposals.add(CarveProposal.wetBed(x, z, lip.y - Math.max(1, depth * profile), profile,
+                        Mth.floor(lip.y), RiverCurrents.STILL));
                     continue;
                 }
                 double distance = Math.hypot(dx, dz) * (1 - 1 / Math.sqrt(radiusSquared));

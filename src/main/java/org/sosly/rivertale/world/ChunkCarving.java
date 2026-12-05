@@ -3,7 +3,10 @@ package org.sosly.rivertale.world;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import javax.annotation.Nullable;
+import net.minecraft.core.Holder;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -17,6 +20,23 @@ final class ChunkCarving {
     private ChunkCarving() {}
 
     static void apply(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground) {
+        apply(chunk, pos, proposals, ground, null);
+    }
+
+    static void apply(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground, @Nullable Holder<Biome> river) {
+        apply(chunk, pos, proposals, ground, river, null);
+    }
+
+    static RiverCurrents applyWet(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
+                                  @Nullable Holder<Biome> river) {
+        ChunkWaterPlacement water = new ChunkWaterPlacement(chunk);
+        apply(chunk, pos, proposals, ground, river, water);
+        return water.currents();
+    }
+
+    private static void apply(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
+                              @Nullable Holder<Biome> river, @Nullable ChunkWaterPlacement water) {
+        RiverBiomePainting painting = river == null ? null : new RiverBiomePainting(chunk, river);
         double[][] weightedHeights = new double[16][16];
         double[][] weights = new double[16][16];
         double[] ceilings = null;
@@ -44,6 +64,9 @@ final class ChunkCarving {
                 }
                 continue;
             }
+            if (water != null && proposal.water() != null) {
+                water.propose(index, proposal.water(), proposal.influence());
+            }
             if (proposal.bedCeiling()) {
                 if (ceilings == null) {
                     ceilings = emptyTargets();
@@ -63,9 +86,21 @@ final class ChunkCarving {
                     bed = Math.min(bed, ceilings[x * 16 + z]);
                 }
                 if (Double.isFinite(bed)) {
-                    carveBed(chunk, x, z, (int) Math.round(bed), ground);
+                    int bedY = (int) Math.round(bed);
+                    int originalGround = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+                    carveBed(chunk, x, z, bedY, originalGround, ground);
+                    if (water != null) {
+                        water.setFloor(x * 16 + z, Math.min(bedY, originalGround));
+                    }
+                    if (painting != null && bedY <= originalGround) {
+                        painting.paint(x, z, bedY, bedY + 1);
+                    }
                 } else if (banks != null && Double.isFinite(banks[x * 16 + z])) {
-                    cutColumn(chunk, x, z, (int) Math.round(banks[x * 16 + z]));
+                    int bankY = (int) Math.round(banks[x * 16 + z]);
+                    cutColumn(chunk, x, z, bankY);
+                    if (painting != null) {
+                        painting.paint(x, z, bankY, bankY + 1);
+                    }
                 }
             }
         }
@@ -74,6 +109,20 @@ final class ChunkCarving {
             int x = proposal.x() - pos.getMinBlockX();
             int z = proposal.z() - pos.getMinBlockZ();
             clear(chunk, x, z, face.minY(), face.maxY());
+            if (painting != null) {
+                painting.paint(x, z, face.minY(), face.maxY());
+            }
+        }
+        if (water != null) {
+            water.fillBeds(painting);
+            for (CarveProposal proposal : faces) {
+                if (proposal.water() == null) {
+                    continue;
+                }
+                int x = proposal.x() - pos.getMinBlockX();
+                int z = proposal.z() - pos.getMinBlockZ();
+                water.fill(x, z, proposal.face().minY(), proposal.face().maxY(), proposal.water().current());
+            }
         }
     }
 
@@ -83,8 +132,7 @@ final class ChunkCarving {
         return heights;
     }
 
-    private static void carveBed(ChunkAccess chunk, int x, int z, int bedY, BlockState ground) {
-        int originalGround = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+    private static void carveBed(ChunkAccess chunk, int x, int z, int bedY, int originalGround, BlockState ground) {
         cutColumn(chunk, x, z, bedY);
         if (bedY <= originalGround && bedY >= chunk.getMinBuildHeight()) {
             sealBed(chunk, x, z, bedY, ground);

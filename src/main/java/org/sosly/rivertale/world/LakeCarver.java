@@ -11,6 +11,7 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.Flowline.Lake;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
+import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
 
@@ -25,6 +26,11 @@ final class LakeCarver {
 
     static List<CarveProposal> carve(CellPos pos, CellData lake, Map<CellPos, CellData> cells,
                                     List<Lake> lakes, ChunkPos chunk, long seed) {
+        return carve(pos, lake, cells, lakes, chunk, seed, Integer.MAX_VALUE);
+    }
+
+    static List<CarveProposal> carve(CellPos pos, CellData lake, Map<CellPos, CellData> cells,
+                                    List<Lake> lakes, ChunkPos chunk, long seed, int inletCap) {
         int extra = CommonConfig.get().maxLakeCells();
         int size = CommonConfig.get().cellBlocks();
         int radius = size / SHORE_SCALE;
@@ -61,7 +67,8 @@ final class LakeCarver {
                 }
             }
         }
-        return footprint.proposals(surface);
+        int waterY = Math.min(inletCap, Mth.floor(RiverSpline.waterlineY(surface, RiverShaping.getSeaLevel())));
+        return footprint.proposals(surface, waterY);
     }
 
     private static void carveQuadrant(Quadrant q, Bank bank, Footprint footprint, double xMeander, double zMeander) {
@@ -156,7 +163,7 @@ final class LakeCarver {
             depths[row][column] = Math.max(depth, depths[row][column]);
         }
 
-        private List<CarveProposal> proposals(double surface) {
+        private List<CarveProposal> proposals(double surface, int waterY) {
             if (wetColumns == 0) {
                 return List.of();
             }
@@ -166,7 +173,8 @@ final class LakeCarver {
                 for (int x = PADDING; x < WIDTH - PADDING; x++) {
                     double depth = depths[z][x];
                     if (depth > 0) {
-                        proposals.add(new CarveProposal(minX + x, minZ + z, surface - depth, Math.min(1, depth)));
+                        proposals.add(CarveProposal.wetBed(minX + x, minZ + z, surface - depth, Math.min(1, depth),
+                            waterY, RiverCurrents.STILL));
                         continue;
                     }
                     if (horizontal == null) {
