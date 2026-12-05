@@ -17,6 +17,10 @@ public record CarveProposal(int x, int z, double bedY, double influence, boolean
         return new CarveProposal(x, z, bedY, influence, false, null, null, new WaterFill(waterY, current, surfaceLowering));
     }
 
+    public static CarveProposal flood(int x, int z, int waterY, int still) {
+        return wetBed(x, z, Double.NaN, 1, waterY, still);
+    }
+
     public static CarveProposal bank(int x, int z, double referenceY, double distance, double reach) {
         return new CarveProposal(x, z, Double.NaN, 1, false, new BankProfile(referenceY, distance, reach), null, null);
     }

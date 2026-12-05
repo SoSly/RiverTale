@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
+import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.metric.Distribution;
 import org.sosly.rivertale.metric.Ratio;
@@ -448,6 +449,7 @@ public class FlowlineTracer {
     private final class LakeRoutes {
         private final Set<SpillSearch.Outlet> examined = new HashSet<>();
         private final ArrayDeque<Segment> stack = new ArrayDeque<>();
+        private final List<CutStart> lakeCuts = new ArrayList<>();
         private Flowline fallback;
         private CutStart cut;
 
@@ -480,6 +482,15 @@ public class FlowlineTracer {
                     break;
                 }
             }
+            for (CutStart outlet : lakeCuts) {
+                Flowline forced = cutLakeOutlet(outlet);
+                if (forced != null) {
+                    return forced;
+                }
+            }
+            if (fallback != null && isCoastal(fallback.terminus())) {
+                return fallback;
+            }
             Flowline forced = cut == null ? null : cutToSea(cut);
             if (forced != null) {
                 return forced;
@@ -501,6 +512,38 @@ public class FlowlineTracer {
             List<CellPos> channel = passage.through(approach);
             channel.addAll(outlet.cells());
             return new Flowline(channel, outlet.terminus(), true, passage.lakes());
+        }
+
+        private Flowline cutLakeOutlet(CutStart start) {
+            Passage passage = start.passage();
+            List<CellPos> approach = start.cells();
+            CellPos rim = approach.get(approach.size() - 1);
+            Set<CellPos> visited = new HashSet<>(passage.blocked());
+            visited.addAll(approach);
+            ArrayDeque<CellPos> pending = new ArrayDeque<>();
+            Map<CellPos, CellPos> parents = new HashMap<>();
+            pending.add(rim);
+            while (!pending.isEmpty()) {
+                CellPos pos = pending.remove();
+                if (routing(pos.getRegion()).oceanOutlets().contains(pos)) {
+                    List<CellPos> outlet = new ArrayList<>();
+                    for (CellPos cursor = pos; !cursor.equals(rim); cursor = parents.get(cursor)) {
+                        outlet.add(cursor);
+                    }
+                    Collections.reverse(outlet);
+                    List<CellPos> channel = passage.through(approach);
+                    channel.addAll(outlet);
+                    return new Flowline(channel, pos, true, passage.lakes());
+                }
+                for (Step step : data.seaCuts().getOrDefault(pos, List.of())) {
+                    CellPos next = step.pos();
+                    if (!isDivide(next) && visited.add(next)) {
+                        parents.put(next, pos);
+                        pending.add(next);
+                    }
+                }
+            }
+            return null;
         }
 
         private boolean mayRetryAfter(Segment segment) {
@@ -525,21 +568,52 @@ public class FlowlineTracer {
             Node candidate = notes.lake;
             Passage prefix = segment.passage;
             LakePlan plan = candidate.lake;
-            if (!Collections.disjoint(prefix.blocked(), plan.closed().keySet())) {
+            if (!Collections.disjoint(prefix.blocked(), plan.closed().keySet()) || plan.closed().isEmpty()) {
                 return;
             }
             List<CellPos> incoming = notes.path(candidate.arrival, List.of());
             CellPos shore = incoming.stream().filter(plan.closed()::containsKey).findFirst().orElseThrow();
-            Flowline basin = isCoastal(shore) ? null : new Flowline(prefix.through(incoming.subList(0, incoming.indexOf(shore) + 1)), shore, true,
-                prefix.flooded(Feature.ENDORHEIC, plan.closed()));
-            if (basin != null && (fallback == null || basin.lakes().size() > fallback.lakes().size())) {
+            List<CellPos> approach = incoming.subList(0, incoming.indexOf(shore) + 1);
+            Flowline basin = new Flowline(prefix.through(approach), shore, true, prefix.flooded(Feature.ENDORHEIC, plan.closed()));
+            if (fallback == null || basin.lakes().size() > fallback.lakes().size()) {
                 fallback = basin;
+            }
+            if (isCoastal(shore)) {
+                prepareLakeCuts(prefix, approach, plan);
+                basin = null;
             }
             ArrayDeque<OutletTask> inland = new ArrayDeque<>();
             for (LakeFill.Spill spill : plan.spills()) {
                 enqueue(prefix, incoming, spill, basin, segment.outlets, inland);
             }
             segment.outlets.addAll(inland);
+        }
+
+        private void prepareLakeCuts(Passage prefix, List<CellPos> approach, LakePlan plan) {
+            Set<CellPos> wet = plan.closed().keySet();
+            Set<CellPos> blocked = new HashSet<>(prefix.blocked());
+            blocked.addAll(wet);
+            List<Flowline.Lake> lakes = new ArrayList<>(prefix.lakes());
+            lakes.add(new Flowline.Lake(Feature.KETTLE, plan.closed(), true));
+            Passage passage = new Passage(prefix.channel(), lakes, blocked);
+            ArrayDeque<List<CellPos>> pending = new ArrayDeque<>();
+            Set<CellPos> visited = new HashSet<>(approach);
+            pending.add(approach);
+            while (!pending.isEmpty()) {
+                List<CellPos> path = pending.remove();
+                CellPos rim = path.get(path.size() - 1);
+                if (data.seaCuts().getOrDefault(rim, List.of()).stream().anyMatch(step -> !wet.contains(step.pos()))) {
+                    lakeCuts.add(new CutStart(passage, path));
+                }
+                for (FlowDirection direction : FlowDirection.D8) {
+                    CellPos next = rim.relative(direction);
+                    if (wet.contains(next) && visited.add(next)) {
+                        List<CellPos> branch = new ArrayList<>(path);
+                        branch.add(next);
+                        pending.add(branch);
+                    }
+                }
+            }
         }
 
         private void enqueue(Passage prefix, List<CellPos> incoming, LakeFill.Spill spill, Flowline basin,

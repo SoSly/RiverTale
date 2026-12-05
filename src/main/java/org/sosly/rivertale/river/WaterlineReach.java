@@ -18,6 +18,7 @@ final class WaterlineReach implements RiverSpline {
     private final double tailStartY;
     private final double naturalEndY;
     private double endLimit = Double.POSITIVE_INFINITY;
+    private double minimum = Double.NEGATIVE_INFINITY;
 
     WaterlineReach(RiverSpline path, ToIntFunction<BlockPos> ground, int seaLevel, double inletLimit) {
         this.path = path;
@@ -77,13 +78,17 @@ final class WaterlineReach implements RiverSpline {
         }
     }
 
+    void raiseTo(double y) {
+        minimum = Math.max(minimum, y);
+    }
+
     @Override
     public Vec3 pointAt(double t) {
         Vec3 point = path.pointAt(t);
         int index = Arrays.binarySearch(stations, t);
         if (index >= 0) {
             double y = index == stations.length - 1 ? endY() : Math.min(point.y, upstreamCeiling[index]);
-            return new Vec3(point.x, y, point.z);
+            return new Vec3(point.x, Math.max(minimum, y), point.z);
         }
         int next = -index - 1;
         int previous = next - 1;
@@ -93,7 +98,7 @@ final class WaterlineReach implements RiverSpline {
         if (next == stations.length - 1 && Double.isFinite(endLimit)) {
             y = Math.min(y, Mth.lerp(fraction, tailStartY, endLimit));
         }
-        return new Vec3(point.x, y, point.z);
+        return new Vec3(point.x, Math.max(minimum, y), point.z);
     }
 
     @Override

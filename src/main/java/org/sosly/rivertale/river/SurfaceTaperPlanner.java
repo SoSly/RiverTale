@@ -17,9 +17,10 @@ final class SurfaceTaperPlanner {
 
     private SurfaceTaperPlanner() {}
 
-    static Map<CellPos, List<RiverSpline>> plan(Watershed watershed, Map<CellPos, List<RiverSpline>> waterlines, Runnable checkCancelled) {
+    static Map<CellPos, List<RiverSpline>> plan(Watershed watershed, Map<CellPos, ? extends List<? extends RiverSpline>> waterlines,
+                                                Runnable checkCancelled) {
         Map<CellPos, List<Track>> tracks = new HashMap<>();
-        for (Map.Entry<CellPos, List<RiverSpline>> cell : waterlines.entrySet()) {
+        for (var cell : waterlines.entrySet()) {
             checkCancelled.run();
             tracks.put(cell.getKey(), cell.getValue().stream().map(Track::new).toList());
         }

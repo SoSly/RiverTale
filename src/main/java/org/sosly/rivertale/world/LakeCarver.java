@@ -31,6 +31,11 @@ final class LakeCarver {
 
     static List<CarveProposal> carve(CellPos pos, CellData lake, Map<CellPos, CellData> cells,
                                     List<Lake> lakes, ChunkPos chunk, long seed, int inletCap) {
+        return carve(pos, lake, cells, lakes, chunk, seed, inletCap, true);
+    }
+
+    static List<CarveProposal> carve(CellPos pos, CellData lake, Map<CellPos, CellData> cells,
+                                     List<Lake> lakes, ChunkPos chunk, long seed, int inletCap, boolean fillBowl) {
         int extra = CommonConfig.get().maxLakeCells();
         int size = CommonConfig.get().cellBlocks();
         int radius = size / SHORE_SCALE;
@@ -68,7 +73,7 @@ final class LakeCarver {
             }
         }
         int waterY = Math.min(inletCap, Mth.floor(RiverSpline.waterlineY(surface, RiverShaping.getSeaLevel())));
-        return footprint.proposals(surface, waterY);
+        return footprint.proposals(surface, waterY, fillBowl);
     }
 
     private static void carveQuadrant(Quadrant q, Bank bank, Footprint footprint, double xMeander, double zMeander) {
@@ -163,7 +168,7 @@ final class LakeCarver {
             depths[row][column] = Math.max(depth, depths[row][column]);
         }
 
-        private List<CarveProposal> proposals(double surface, int waterY) {
+        private List<CarveProposal> proposals(double surface, int waterY, boolean fillBowl) {
             if (wetColumns == 0) {
                 return List.of();
             }
@@ -173,8 +178,11 @@ final class LakeCarver {
                 for (int x = PADDING; x < WIDTH - PADDING; x++) {
                     double depth = depths[z][x];
                     if (depth > 0) {
-                        proposals.add(CarveProposal.wetBed(minX + x, minZ + z, surface - depth, Math.min(1, depth),
-                            waterY, RiverCurrents.STILL));
+                        int worldX = minX + x;
+                        int worldZ = minZ + z;
+                        double influence = Math.min(1, depth);
+                        proposals.add(fillBowl ? CarveProposal.wetBed(worldX, worldZ, surface - depth, influence, waterY, RiverCurrents.STILL)
+                            : new CarveProposal(worldX, worldZ, surface - depth, influence));
                         continue;
                     }
                     if (horizontal == null) {

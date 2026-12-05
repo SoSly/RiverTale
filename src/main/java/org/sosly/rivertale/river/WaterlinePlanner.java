@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
@@ -18,21 +19,33 @@ final class WaterlinePlanner {
     private WaterlinePlanner() {}
 
     static Map<CellPos, List<RiverSpline>> plan(Watershed watershed, Map<CellPos, CellData> classified,
-                                                ToIntFunction<BlockPos> ground, int seaLevel, long seed, Runnable checkCancelled) {
+                                                ToIntFunction<BlockPos> ground, int seaLevel, long seed,
+                                                Map<CellPos, Integer> lakeSurfaces, Map<CellPos, CellPos> seaCrossings,
+                                                Runnable checkCancelled) {
         List<CellPos> ordered = watershed.outletToSources();
         Collections.reverse(ordered);
         Map<CellPos, WaterlineReach> exits = new HashMap<>();
-        Map<CellPos, List<RiverSpline>> planned = new HashMap<>();
+        Map<CellPos, List<WaterlineReach>> planned = new HashMap<>();
         for (CellPos pos : ordered) {
             checkCancelled.run();
             List<CellPos> upstream = watershed.upstream(pos).stream().sorted(Comparator.comparingLong(CellPos::toLong)).toList();
-            List<WaterlineReach> entering = upstream.stream().filter(exits::containsKey).map(exits::get).toList();
-            double entranceY = join(entering);
             Cell cell = classified.get(pos).cell();
             List<Cell> entries = upstream.stream().map(entry -> classified.get(entry).cell()).toList();
             Optional<Cell> exit = Optional.ofNullable(watershed.downstream(pos)).map(next -> classified.get(next).cell());
+            CellPos sea = seaCrossings.get(pos);
+            if (exit.isEmpty() && sea != null) {
+                exit = Optional.of(new Cell(sea, Set.of()).withCellY(seaLevel));
+            }
             List<RiverSpline> paths = cell.feature().handler.buildWaterlineSplines(cell, entries, exit, seed, seaLevel);
-            List<WaterlineReach> reaches = planCell(paths, ground, seaLevel, entranceY);
+            List<WaterlineReach> reaches;
+            if (lakeSurfaces.containsKey(pos)) {
+                reaches = planLake(paths, upstream, exits, ground, seaLevel, cell.cellY().orElseThrow(), exit.isPresent());
+            } else {
+                List<WaterlineReach> entering = upstream.stream().filter(exits::containsKey).map(exits::get).toList();
+                double entranceY = join(entering);
+                ToIntFunction<BlockPos> terrain = spillCrossings(pos, upstream, lakeSurfaces, ground);
+                reaches = planCell(paths, terrain, seaLevel, entranceY);
+            }
             if (!reaches.isEmpty()) {
                 planned.put(pos, List.copyOf(reaches));
                 if (exit.isPresent()) {
@@ -40,7 +53,61 @@ final class WaterlinePlanner {
                 }
             }
         }
+        extendLakesUpriver(watershed, planned, lakeSurfaces, seaLevel, checkCancelled);
         return SurfaceTaperPlanner.plan(watershed, planned, checkCancelled);
+    }
+
+    private static void extendLakesUpriver(Watershed watershed, Map<CellPos, List<WaterlineReach>> planned,
+                                           Map<CellPos, Integer> lakeSurfaces, int seaLevel, Runnable checkCancelled) {
+        if (lakeSurfaces.isEmpty()) {
+            return;
+        }
+        Map<CellPos, Integer> minimums = new HashMap<>();
+        for (CellPos pos : watershed.outletToSources()) {
+            checkCancelled.run();
+            Integer surface = lakeSurfaces.get(pos);
+            if (surface == null) {
+                surface = minimums.get(watershed.downstream(pos));
+                if (surface == null) {
+                    continue;
+                }
+            }
+            minimums.put(pos, surface);
+            double waterY = RiverSpline.waterlineY(surface, seaLevel);
+            for (WaterlineReach path : planned.getOrDefault(pos, List.of())) {
+                path.raiseTo(waterY);
+            }
+        }
+    }
+
+    private static List<WaterlineReach> planLake(List<RiverSpline> paths, List<CellPos> upstream, Map<CellPos, WaterlineReach> exits,
+                                                 ToIntFunction<BlockPos> ground, int seaLevel, int surface, boolean hasExit) {
+        List<WaterlineReach> reaches = new ArrayList<>();
+        for (int i = 0; i < upstream.size(); i++) {
+            WaterlineReach previous = exits.get(upstream.get(i));
+            double entrance = previous == null ? Double.POSITIVE_INFINITY : previous.endY();
+            WaterlineReach inlet = new WaterlineReach(paths.get(i), ground, seaLevel, entrance);
+            if (previous != null) {
+                previous.lowerEnd(inlet.pointAt(0).y);
+            }
+            reaches.add(inlet);
+        }
+        if (hasExit) {
+            reaches.add(new WaterlineReach(paths.get(paths.size() - 1), ignored -> surface, seaLevel, Double.POSITIVE_INFINITY));
+        }
+        return reaches;
+    }
+
+    private static ToIntFunction<BlockPos> spillCrossings(CellPos pos, List<CellPos> upstream, Map<CellPos, Integer> lakeSurfaces,
+                                                             ToIntFunction<BlockPos> ground) {
+        Map<BlockPos, Integer> sills = new HashMap<>();
+        for (CellPos entry : upstream) {
+            Integer surface = lakeSurfaces.get(entry);
+            if (surface != null) {
+                sills.put(entry.getCrossingBlockPosition(pos, 0), surface);
+            }
+        }
+        return sills.isEmpty() ? ground : point -> Math.max(ground.applyAsInt(point), sills.getOrDefault(point, Integer.MIN_VALUE));
     }
 
     static List<WaterlineReach> planCell(List<RiverSpline> paths, ToIntFunction<BlockPos> ground, int seaLevel, double entranceY) {
