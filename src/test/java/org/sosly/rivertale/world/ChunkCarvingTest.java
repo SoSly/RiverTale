@@ -23,6 +23,7 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
@@ -30,6 +31,7 @@ import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
+import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
 
@@ -138,8 +140,8 @@ class ChunkCarvingTest {
         ProtoChunk leftSecond = carveRunChunk(left, west, east, watershed);
 
         int z = (size / 2) & 15;
-        assertEquals(77, leftFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 15, z));
-        assertEquals(77, rightFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 0, z));
+        assertEquals(76, leftFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 15, z));
+        assertEquals(76, rightFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 0, z));
         int bankZ = z <= 4 ? z + 11 : z - 8;
         int bankY = leftFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 15, bankZ);
         assertTrue(bankY >= 79 && bankY < 86);
@@ -167,6 +169,37 @@ class ChunkCarvingTest {
     }
 
     @Test
+    void steepGrooveCrossesAChunkEdgeWithoutRemovingTheLipOrSidewalls() {
+        Cell falls = new Cell(new CellPos(0, 0), Set.of()).withCellY(84).withFeature(Feature.WATERFALL);
+        List<RiverSpline> paths = List.of(t -> new Vec3(10 + 5 * t, 84, 8.5),
+            t -> new Vec3(15 + 2 * t, 84 - 8 * t, 8.5), t -> new Vec3(17 + 5 * t, 76, 8.5));
+        Watershed watershed = mock(Watershed.class);
+        when(watershed.flow(falls.pos())).thenReturn(OptionalDouble.of(1));
+        when(watershed.waterlineSplines(falls.pos())).thenReturn(paths);
+        ProtoChunk upper = chunk(new ChunkPos(0, 0));
+        ProtoChunk lower = chunk(new ChunkPos(1, 0));
+        for (ProtoChunk chunk : List.of(lower, upper)) {
+            for (int x = 0; x < 16; x++) {
+                for (int z = 0; z < 16; z++) {
+                    fillColumn(chunk, x, z, 86);
+                }
+            }
+            apply(chunk, Feature.WATERFALL.handler.carve(falls, watershed, chunk.getPos(), 42));
+        }
+
+        assertTrue(upper.getBlockState(new BlockPos(14, 84, 8)).isAir());
+        assertTrue(upper.getBlockState(new BlockPos(15, 84, 8)).isAir());
+        assertTrue(upper.getBlockState(new BlockPos(15, 80, 8)).isAir());
+        assertEquals(Blocks.STONE, upper.getBlockState(new BlockPos(15, 85, 8)).getBlock());
+        assertEquals(Blocks.STONE, upper.getBlockState(new BlockPos(15, 80, 11)).getBlock());
+        assertTrue(upper.getBlockState(new BlockPos(14, 80, 8)).isAir());
+        assertEquals(Blocks.STONE, upper.getBlockState(new BlockPos(11, 80, 8)).getBlock());
+        assertTrue(lower.getBlockState(new BlockPos(16, 76, 8)).isAir());
+        assertTrue(lower.getBlockState(new BlockPos(17, 76, 8)).isAir());
+        assertEquals(Blocks.STONE, lower.getBlockState(new BlockPos(17, 73, 8)).getBlock());
+    }
+
+    @Test
     void riverBedEntersLakeWithoutClimbingOverTheShore() {
         CellPos lakePos = new CellPos(0, 0);
         Cell river = new Cell(new CellPos(-1, 0), Set.of()).withFeature(Feature.RUN).withCellY(80);
@@ -181,7 +214,7 @@ class ChunkCarvingTest {
                 when(watershed.elevatedCell(cell.pos())).thenReturn(cell);
                 when(watershed.flow(cell.pos())).thenReturn(OptionalDouble.of(24));
             }
-            int previous = 77;
+            int previous = 76;
             for (int chunkX = -1; chunkX <= lakePos.getMiddleBlockX() >> 4; chunkX++) {
                 ChunkPos pos = new ChunkPos(chunkX, z >> 4);
                 ProtoChunk chunk = chunk(pos);
@@ -196,7 +229,7 @@ class ChunkCarvingTest {
                     int bed = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x & 15, z & 15);
                     assertTrue(bed <= previous, type + " inlet rose from " + previous + " to " + bed + " at x=" + x);
                     if (x == -1 || x == 0) {
-                        assertEquals(77, bed);
+                        assertEquals(76, bed);
                     }
                     previous = bed;
                 }

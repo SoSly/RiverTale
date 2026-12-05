@@ -8,6 +8,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.feature.ChannelSection.Profile;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
@@ -18,8 +19,6 @@ import org.sosly.rivertale.world.RiverShaping;
 final class CourseCarver {
     private static final int MAX_REACH = BankProfile.MAX_CHANNEL_HALF_WIDTH + BankProfile.MAX_CHANNEL_BANK_REACH;
     private static final int SAMPLES_PER_CELL_BLOCK = 3;
-    // At depth one, a parabola only cuts columns inside halfWidth / sqrt(2) after rounding.
-    private static final double MIN_HALF_WIDTH = 1.5;
 
     private CourseCarver() {}
 
@@ -43,7 +42,12 @@ final class CourseCarver {
     }
 
     static List<CarveProposal> carve(List<RiverSpline> reaches, double inflow, double outflow, ChunkPos chunk, int cellBlocks) {
-        return carveSegments(nearbySegments(reaches, chunk, SAMPLES_PER_CELL_BLOCK * cellBlocks), inflow, outflow, chunk);
+        return carve(reaches, inflow, outflow, chunk, cellBlocks, Profile.COURSE);
+    }
+
+    static List<CarveProposal> carve(List<RiverSpline> reaches, double inflow, double outflow, ChunkPos chunk, int cellBlocks,
+                                     Profile profile) {
+        return carveSegments(nearbySegments(reaches, chunk, SAMPLES_PER_CELL_BLOCK * cellBlocks, inflow, outflow, profile), chunk);
     }
 
     static List<CarveProposal> inlet(RiverSpline waterline, double flow, ChunkPos chunk) {
@@ -52,10 +56,10 @@ final class CourseCarver {
         return carve(List.of(waterline), flow, flow, chunk, CommonConfig.get().cellBlocks()).stream()
             .filter(cut -> (cut.x() + 0.5 - crossing.x) * (center.x - crossing.x)
                 + (cut.z() + 0.5 - crossing.z) * (center.z - crossing.z) >= 0)
-            .map(cut -> cut.bank() == null ? cut.asBedCeiling() : cut).toList();
+            .map(cut -> cut.bank() == null && cut.face() == null ? cut.asBedCeiling() : cut).toList();
     }
 
-    private static List<CarveProposal> carveSegments(List<Segment> nearby, double inflow, double outflow, ChunkPos chunk) {
+    private static List<CarveProposal> carveSegments(List<Segment> nearby, ChunkPos chunk) {
         if (nearby.isEmpty()) {
             return List.of();
         }
@@ -63,16 +67,22 @@ final class CourseCarver {
         List<CarveProposal> proposals = new ArrayList<>();
         for (int x = chunk.getMinBlockX(); x <= chunk.getMaxBlockX(); x++) {
             for (int z = chunk.getMinBlockZ(); z <= chunk.getMaxBlockZ(); z++) {
-                CarveProposal proposal = proposalAt(x, z, nearby, inflow, outflow);
+                CarveProposal proposal = proposalAt(x, z, nearby);
                 if (proposal != null) {
                     proposals.add(proposal);
                 }
             }
         }
+        for (Segment segment : nearby) {
+            if (segment.steep()) {
+                SteepFace.carve(segment.start(), segment.end(), segment.dimensions(), chunk, proposals);
+            }
+        }
         return proposals;
     }
 
-    private static List<Segment> nearbySegments(List<RiverSpline> reaches, ChunkPos chunk, int budget) {
+    private static List<Segment> nearbySegments(List<RiverSpline> reaches, ChunkPos chunk, int budget,
+                                                double inflow, double outflow, Profile profile) {
         double[] lengths = new double[reaches.size()];
         double total = 0;
         for (int i = 0; i < reaches.size(); i++) {
@@ -91,20 +101,25 @@ final class CourseCarver {
             double from = distance / total;
             distance += lengths[i];
             double to = distance / total;
-            addSegments(nearby, reaches.get(i), chunk, Math.max(1, Mth.ceil(budget * (to - from))), from, to);
+            double startFlow = Mth.lerp(from, inflow, outflow);
+            double endFlow = Mth.lerp(to, inflow, outflow);
+            addSegments(nearby, reaches.get(i), chunk, Math.max(1, Mth.ceil(budget * (to - from))), startFlow, endFlow,
+                profile.forReach(i == reaches.size() - 1));
         }
         return nearby;
     }
 
-    private static void addSegments(List<Segment> nearby, RiverSpline spline, ChunkPos chunk, int steps, double from, double to) {
+    private static void addSegments(List<Segment> nearby, RiverSpline spline, ChunkPos chunk, int steps,
+                                    double startFlow, double endFlow, Profile profile) {
         Vec3 start = spline.pointAt(0);
         for (int i = 1; i <= steps; i++) {
             double startParam = (double) (i - 1) / steps;
             double endParam = (double) i / steps;
             Vec3 end = spline.pointAt(endParam);
             if (reachesChunk(start, end, chunk)) {
-                nearby.add(new Segment(start, end, spline, startParam, endParam,
-                    Mth.lerp(startParam, from, to), Mth.lerp(endParam, from, to)));
+                ChannelSection.Range dimensions = new ChannelSection.Range(Mth.lerp(startParam, startFlow, endFlow),
+                    Mth.lerp(endParam, startFlow, endFlow), profile.minimumShare(startParam), profile.minimumShare(endParam));
+                nearby.add(new Segment(start, end, spline, startParam, endParam, dimensions, SteepFace.applies(start, end)));
             }
             start = end;
         }
@@ -117,7 +132,7 @@ final class CourseCarver {
             && Math.max(start.z, end.z) >= chunk.getMinBlockZ() + 0.5 - MAX_REACH;
     }
 
-    private static CarveProposal proposalAt(int x, int z, List<Segment> segments, double inflow, double outflow) {
+    private static CarveProposal proposalAt(int x, int z, List<Segment> segments) {
         double bestDistanceSquared = MAX_REACH * MAX_REACH;
         Segment nearest = null;
         double nearestFraction = 0;
@@ -133,12 +148,12 @@ final class CourseCarver {
             }
         }
 
-        if (nearest == null) {
+        if (nearest == null || nearest.steep()) {
             return null;
         }
-        double flow = Mth.lerp(Mth.lerp(nearestFraction, nearest.startT(), nearest.endT()), inflow, outflow);
-        double halfWidth = Math.max(MIN_HALF_WIDTH, 1 + (BankProfile.MAX_CHANNEL_HALF_WIDTH - 1) * (flow / (flow + 24)));
-        int depth = Mth.floor(1 + 5 * (flow / (flow + 40)));
+        ChannelSection section = nearest.dimensions().at(nearestFraction);
+        double halfWidth = section.halfWidth();
+        double depth = section.depth();
         double influence = 1 - bestDistanceSquared / (halfWidth * halfWidth);
         if (influence * depth > 0.5) {
             return new CarveProposal(x, z, Math.floor(nearest.yAt(nearestFraction)) - depth * influence, influence);
@@ -153,7 +168,7 @@ final class CourseCarver {
     }
 
     private record Segment(Vec3 start, Vec3 end, RiverSpline waterline, double startParam, double endParam,
-                           double startT, double endT) {
+                           ChannelSection.Range dimensions, boolean steep) {
         double yAt(double fraction) {
             return waterline.pointAt(Mth.lerp(fraction, startParam, endParam)).y;
         }

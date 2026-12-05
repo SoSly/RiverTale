@@ -38,7 +38,8 @@ class SourceCarverTest {
                 for (int offset = -1; offset <= 1; offset++) {
                     int row = z + offset;
                     List<CarveProposal> proposals = handler.carve(cell, watershed, new ChunkPos(x >> 4, row >> 4), 42);
-                    if (proposals.stream().anyMatch(p -> p.bank() == null && p.x() == x && p.z() == row && Math.round(p.bedY()) < 80)) {
+                    if (proposals.stream().anyMatch(p -> p.bank() == null && p.face() == null && p.x() == x && p.z() == row
+                        && Math.round(p.bedY()) < 80)) {
                         cuts++;
                     }
                 }
@@ -49,9 +50,36 @@ class SourceCarverTest {
             for (int z = (int) end.z - 1; z <= (int) end.z; z++) {
                 int row = z;
                 List<CarveProposal> proposals = handler.carve(cell, watershed, new ChunkPos(x >> 4, row >> 4), 42);
-                assertTrue(proposals.stream().anyMatch(p -> p.x() == x && p.z() == row && Math.round(p.bedY()) == 74));
+                assertTrue(proposals.stream().anyMatch(p -> p.bank() == null && p.face() == null && p.x() == x && p.z() == row
+                    && Math.round(p.bedY()) == 72), feature.name());
             }
         }
+    }
+
+    @Test
+    void snowmeltPreservesNarrowRillsAndFlaresTheStemToMatchTheNextReach() {
+        List<RiverSpline> paths = List.of(t -> new Vec3(8 * t, 80, 4.5 + 4 * t),
+            t -> new Vec3(8 * t, 80, 12.5 - 4 * t), t -> new Vec3(8 + 8 * t, 80, 8.5));
+        Snowmelt snowmelt = new Snowmelt();
+        List<CarveProposal> headwater = snowmelt.carveHeadwater(paths, 1, new ChunkPos(0, 0), 16);
+        assertEquals(79, bedAt(headwater, 2, 5));
+        assertEquals(79, bedAt(headwater, 9, 8));
+        assertEquals(3, headwater.stream().filter(p -> p.bank() == null && p.x() == 9).count(),
+            "the source stem stays narrow before the flare");
+        assertEquals(77, bedAt(headwater, 15, 8));
+
+        ChunkPos crossingChunk = new ChunkPos(1, 0);
+        List<CarveProposal> sourceExit = snowmelt.carveHeadwater(paths, 1, crossingChunk, 16);
+        List<CarveProposal> courseEntry = CourseCarver.carve(List.of(t -> new Vec3(16 + 16 * t, 80, 8.5)), 1, 1.5,
+            crossingChunk, 16);
+        assertEquals(5, sourceExit.stream().filter(p -> p.bank() == null && p.x() == 16).count());
+        assertEquals(5, courseEntry.stream().filter(p -> p.bank() == null && p.x() == 16).count());
+        assertEquals(bedAt(sourceExit, 16, 8), bedAt(courseEntry, 16, 8));
+    }
+
+    private long bedAt(List<CarveProposal> proposals, int x, int z) {
+        return proposals.stream().filter(p -> p.bank() == null && p.face() == null && p.x() == x && p.z() == z)
+            .mapToLong(p -> Math.round(p.bedY())).min().orElseThrow();
     }
 
     @Test

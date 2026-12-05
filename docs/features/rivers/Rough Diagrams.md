@@ -567,6 +567,10 @@ sequenceDiagram
 
 Terrain Shaping modifies chunk terrain to carve river channels based on watershed data. Each contributing cell's feature handler provides shaping opinions that are blended to produce the final terrain.
 
+Course cuts are at least three blocks deep at the center and five blocks wide after the shallow edges round away. Source rills retain their flow-based size; the outgoing stem flares to the course minimum over its last quarter. The flow-based sizing still wins wherever it already produces a larger section.
+
+Below a 45° descent, courses use the ordinary bed and bank cuts. At 45° or steeper, depth turns perpendicular to the downhill path and cuts back into the slope. The groove gets one extra block of inward depth at its center, tapering toward the sides without widening the opening. The steep reach removes only this bounded groove, with a small overlap into its neighbors, instead of clearing the column above it or smoothing its sidewalls.
+
 ```mermaid
 sequenceDiagram
     participant RiverShaping

@@ -9,12 +9,14 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.feature.ChannelSection.Profile;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -27,7 +29,7 @@ class WaterfallCarverTest {
     private final Watershed watershed = mock(Watershed.class);
 
     @Test
-    void bedDropsAtThePreviewedFaceAndLevelsOutAtTheFoot() {
+    void flatApproachAndFootMeetABoundedGrooveAtThePreviewedFace() {
         when(watershed.upstream(falls.pos())).thenReturn(Set.of(upstream.pos()));
         when(watershed.downstream(falls.pos())).thenReturn(downstream.pos());
         when(watershed.elevatedCell(upstream.pos())).thenReturn(upstream);
@@ -37,20 +39,53 @@ class WaterfallCarverTest {
 
         List<RiverSpline> paths = handler.buildSplines(falls, List.of(upstream), Optional.of(downstream), 42);
         RiverSpline face = paths.get(2);
-        assertEquals(97, bedAt(paths.get(0).pointAt(0)));
-        assertEquals(96, bedAt(face.pointAt(0).add(-1, 0, 0)));
-        long faceBed = bedAt(face.pointAt(0.5));
-        assertTrue(faceBed < 96 && faceBed > 77);
-        assertEquals(77, bedAt(face.pointAt(1).add(1, 0, 0)));
-        assertEquals(77, bedAt(paths.get(3).pointAt(1)));
+        assertEquals(96, bedAt(paths.get(0).pointAt(0)));
+        assertEquals(95, bedAt(face.pointAt(0).add(-1, 0, 0)));
+        BlockPos groove = BlockPos.containing(face.pointAt(0.5).add(-1, 0, 0));
+        assertTrue(columnAt(groove).stream().anyMatch(cut -> cut.face() != null
+            && cut.face().minY() <= groove.getY() && cut.face().maxY() >= groove.getY()));
+        assertEquals(76, bedAt(face.pointAt(1).add(1, 0, 0)));
+        assertEquals(76, bedAt(paths.get(3).pointAt(1)));
+    }
+
+    @Test
+    void nearVerticalFaceCutsDepthUpstreamRatherThanBelowTheWaterline() {
+        RiverSpline descent = t -> new Vec3(8.5 + t, 100 - 20 * t, 8.5);
+        List<CarveProposal> cuts = CourseCarver.carve(List.of(descent), 24, 24, new ChunkPos(0, 0), 16);
+
+        assertTrue(faceCuts(cuts, 7, 90, 8));
+        assertTrue(faceCuts(cuts, 6, 90, 8));
+        assertTrue(faceCuts(cuts, 5, 90, 8));
+        assertFalse(faceCuts(cuts, 4, 90, 8));
+        assertFalse(faceCuts(cuts, 10, 90, 8));
+        assertFalse(faceCuts(cuts, 8, 101, 8));
+        assertTrue(cuts.stream().allMatch(cut -> cut.face() != null));
+    }
+
+    @Test
+    void extraDepthDoesNotWidenTheSteepGroove() {
+        RiverSpline descent = t -> new Vec3(8.5 + t, 100 - 20 * t, 8.25);
+        List<CarveProposal> cuts = CourseCarver.carve(List.of(descent), 1, 1, new ChunkPos(0, 0), 16, Profile.HEADWATER);
+
+        assertTrue(faceCuts(cuts, 7, 90, 8));
+        assertFalse(faceCuts(cuts, 8, 90, 9));
+    }
+
+    private boolean faceCuts(List<CarveProposal> cuts, int x, int y, int z) {
+        return cuts.stream().anyMatch(cut -> cut.x() == x && cut.z() == z && cut.face() != null
+            && cut.face().minY() <= y && cut.face().maxY() >= y);
     }
 
     private long bedAt(Vec3 point) {
         BlockPos pos = BlockPos.containing(point);
-        List<CarveProposal> cuts = handler.carve(falls, watershed, new ChunkPos(pos), 42).stream()
-            .filter(p -> p.x() == pos.getX() && p.z() == pos.getZ()).toList();
+        List<CarveProposal> cuts = columnAt(pos).stream().filter(cut -> cut.face() == null && cut.bank() == null).toList();
         assertEquals(1, cuts.size());
         return Math.round(cuts.get(0).bedY());
+    }
+
+    private List<CarveProposal> columnAt(BlockPos pos) {
+        return handler.carve(falls, watershed, new ChunkPos(pos), 42).stream()
+            .filter(cut -> cut.x() == pos.getX() && cut.z() == pos.getZ()).toList();
     }
 
     private static Cell cell(int x, int y) {
