@@ -432,7 +432,7 @@ class ChunkCarvingTest {
     void banksOnlyCutRaisedDryGroundAndNeverReplaceABedProposal() {
         ChunkPos pos = new ChunkPos(0, 0);
         ProtoChunk chunk = chunk(pos);
-        fillColumn(chunk, 0, 0, 108);
+        fillColumn(chunk, 0, 0, 90);
         fillColumn(chunk, 1, 0, 128);
         fillColumn(chunk, 2, 0, 75);
         fillColumn(chunk, 3, 0, 108);
@@ -440,10 +440,55 @@ class ChunkCarvingTest {
             CarveProposal.bank(0, 0, 80, 8, 16), CarveProposal.bank(1, 0, 80, 8, 16),
             CarveProposal.bank(2, 0, 80, 0, 16), CarveProposal.bank(3, 0, 75, 0, 16), new CarveProposal(3, 0, 78, 1)));
 
-        assertEquals(94, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, 0, 0));
+        assertEquals(85, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, 0, 0));
         assertEquals(128, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, 1, 0));
         assertEquals(75, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, 2, 0));
         assertEquals(78, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, 3, 0));
+    }
+
+    @Test
+    void tunnelCrossesAChunkEdgeWithoutRemovingOrProtectingItsRoof() {
+        Cell cell = new Cell(new CellPos(0, 0), Set.of()).withCellY(81).withFeature(Feature.RUN);
+        Watershed watershed = mock(Watershed.class);
+        when(watershed.flow(cell.pos())).thenReturn(OptionalDouble.of(1));
+        RiverSpline tunnel = new RiverSpline() {
+            @Override
+            public Vec3 pointAt(double t) {
+                return new Vec3(10 + 12 * t, 80, 8.5);
+            }
+
+            @Override
+            public int tunnelClearanceAt(double t) {
+                return 5;
+            }
+        };
+        when(watershed.waterlineSplines(cell.pos())).thenReturn(List.of(tunnel));
+        for (int chunkX : List.of(1, 0)) {
+            ChunkPos pos = new ChunkPos(chunkX, 0);
+            ProtectedProtoChunk chunk = new ProtectedProtoChunk(pos, biomeRegistry());
+            int x = chunkX == 0 ? 15 : 0;
+            int worldX = pos.getBlockX(x);
+            for (int z = 4; z <= 12; z++) {
+                fillColumn(chunk, x, z, 120);
+            }
+            List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, pos, 42);
+            assertTrue(cuts.stream().noneMatch(cut -> cut.bank() != null));
+            RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
+            RiverCurrentStorage.set(chunk, currents);
+            assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(worldX, 80, 8)).getBlock());
+            for (int y = 81; y <= 85; y++) {
+                assertTrue(chunk.getBlockState(new BlockPos(worldX, y, 8)).isAir());
+            }
+            assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(worldX, 86, 8)).getBlock());
+            assertEquals(120, chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, 8));
+            assertEquals(120, chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, 12));
+            CarvingMask.Mask mask = RiverCarverProtection.get(chunk).combine(chunk, ignored -> RiverCurrents.EMPTY,
+                (localX, y, z) -> false);
+            assertTrue(mask.test(x, 77, 8));
+            assertTrue(mask.test(x, 80, 8));
+            assertFalse(mask.test(x, 81, 8));
+            assertFalse(mask.test(x, 86, 8));
+        }
     }
 
     @Test

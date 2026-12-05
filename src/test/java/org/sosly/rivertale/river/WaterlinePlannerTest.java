@@ -103,6 +103,39 @@ class WaterlinePlannerTest {
         assertEquals(exit, last.get(last.size() - 1));
     }
 
+    @Test
+    void spreadsTheMountainWaterfallsDropWithoutChangingTheMeanderOrDownstreamCrossing() {
+        CellPos source = new CellPos(0, 0);
+        CellPos approach = new CellPos(1, 0);
+        CellPos mountain = new CellPos(2, 0);
+        CellPos valley = new CellPos(3, 0);
+        Watershed topology = Watershed.fromLinks(valley, Map.of(source, approach, approach, mountain, mountain, valley));
+        Map<CellPos, CellData> classified = Map.of(source, cell(source, Feature.SPRING, 120), approach, cell(approach, Feature.RUN, 101),
+            mountain, cell(mountain, Feature.WATERFALL, 101), valley, cell(valley, Feature.RUN, 89));
+        Watershed planned = topology.withWaterlines(classified, pos -> {
+            if (pos.getX() < approach.getMinBlockX() + 8) {
+                return 101;
+            }
+            return pos.getX() < mountain.getMaxBlockX() - 4 ? 140 : 89;
+        }, 63, 42, () -> { });
+
+        assertEquals(Optional.of(Feature.SWALLET), planned.undergroundFeature(approach));
+        assertEquals(Optional.of(Feature.RESURGENCE), planned.undergroundFeature(mountain));
+        assertEquals(Optional.empty(), planned.undergroundFeature(valley));
+        List<RiverSpline> fallPaths = planned.waterlineSplines(mountain);
+        RiverSpline smoothed = fallPaths.get(2);
+        RiverSpline waterfall = Feature.WATERFALL.handler.buildWaterlineSplines(classified.get(mountain).cell(),
+            List.of(classified.get(approach).cell()), Optional.of(classified.get(valley).cell()), 42, 63).get(2);
+        assertEquals(waterfall.pointAt(0.5).x, smoothed.pointAt(0.5).x);
+        assertEquals(waterfall.pointAt(0.5).z, smoothed.pointAt(0.5).z);
+        assertTrue(smoothed.tunnelClearanceAt(0.5) >= 3);
+        double middleDrop = smoothed.pointAt(0).y - smoothed.pointAt(1).y;
+        assertTrue(middleDrop > 0 && middleDrop < 1);
+        Vec3 exit = fallPaths.get(fallPaths.size() - 1).pointAt(1);
+        assertEquals(88, exit.y);
+        assertEquals(exit, planned.waterlineSplines(valley).get(0).pointAt(0));
+    }
+
     private static CellData cell(CellPos pos, Feature feature, int height) {
         return new CellData(new Cell(pos, Set.of()).withFeature(feature).withCellY(height), height);
     }

@@ -4,9 +4,9 @@ import javax.annotation.Nullable;
 
 /** A bed, bank, or bounded face cut at one world-space column. */
 public record CarveProposal(int x, int z, double bedY, double influence, boolean bedCeiling,
-                            @Nullable BankProfile bank, @Nullable FaceCut face, @Nullable WaterFill water) {
+                            @Nullable BankProfile bank, @Nullable FaceCut face, @Nullable WaterFill water, int roofY) {
     public CarveProposal(int x, int z, double bedY, double influence) {
-        this(x, z, bedY, influence, false, null, null, null);
+        this(x, z, bedY, influence, false, null, null, null, Integer.MAX_VALUE);
     }
 
     public static CarveProposal wetBed(int x, int z, double bedY, double influence, int waterY, int current) {
@@ -14,7 +14,12 @@ public record CarveProposal(int x, int z, double bedY, double influence, boolean
     }
 
     public static CarveProposal wetBed(int x, int z, double bedY, double influence, int waterY, int current, int surfaceLowering) {
-        return new CarveProposal(x, z, bedY, influence, false, null, null, new WaterFill(waterY, current, surfaceLowering));
+        return tunnelBed(x, z, bedY, influence, waterY, current, surfaceLowering, Integer.MAX_VALUE);
+    }
+
+    public static CarveProposal tunnelBed(int x, int z, double bedY, double influence, int waterY, int current,
+                                          int surfaceLowering, int roofY) {
+        return new CarveProposal(x, z, bedY, influence, false, null, null, new WaterFill(waterY, current, surfaceLowering), roofY);
     }
 
     public static CarveProposal flood(int x, int z, int waterY, int still) {
@@ -22,19 +27,21 @@ public record CarveProposal(int x, int z, double bedY, double influence, boolean
     }
 
     public static CarveProposal bank(int x, int z, double referenceY, double distance, double reach) {
-        return new CarveProposal(x, z, Double.NaN, 1, false, new BankProfile(referenceY, distance, reach), null, null);
+        return new CarveProposal(x, z, Double.NaN, 1, false, new BankProfile(referenceY, distance, reach), null, null,
+            Integer.MAX_VALUE);
     }
 
     public static CarveProposal face(int x, int z, int minY, int maxY) {
-        return new CarveProposal(x, z, Double.NaN, 1, false, null, new FaceCut(minY, maxY), null);
+        return new CarveProposal(x, z, Double.NaN, 1, false, null, new FaceCut(minY, maxY), null, Integer.MAX_VALUE);
     }
 
     public static CarveProposal wetFace(int x, int z, int minY, int maxY, int current) {
-        return new CarveProposal(x, z, Double.NaN, 1, false, null, new FaceCut(minY, maxY), new WaterFill(maxY, current, 0));
+        return new CarveProposal(x, z, Double.NaN, 1, false, null, new FaceCut(minY, maxY), new WaterFill(maxY, current, 0),
+            Integer.MAX_VALUE);
     }
 
     public CarveProposal asBedCeiling() {
-        return new CarveProposal(x, z, bedY, influence, true, null, null, water);
+        return new CarveProposal(x, z, bedY, influence, true, null, null, water, roofY);
     }
 
     /** Inclusive block heights for a cut that leaves the rest of the column untouched. */

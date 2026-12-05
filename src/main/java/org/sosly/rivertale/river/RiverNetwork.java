@@ -48,25 +48,29 @@ final class RiverNetwork {
             PreparedRiverData data = RiverPreparation.prepare(roots, checkCancelled);
             SampleProvider terrain = SampleCache.get().provider();
             ToIntFunction<BlockPos> ground = pos -> terrain.estimatedHeight(pos.getX(), pos.getZ());
-            Function<ChunkPos, int[]> lakeGround = lakeTerrain == null ? chunk -> LakeFloodplain.sample(chunk, ground) : lakeTerrain;
-            return assemble(roots, data, ground, lakeGround, meanderSeed, checkCancelled);
+            return assemble(roots, data, ground, lakeTerrain, meanderSeed, checkCancelled);
         } finally {
             timer.stop();
         }
     }
 
     static Map<RegionPos, RiverRegion> assemble(Set<RegionPos> roots, PreparedRiverData data, ToIntFunction<BlockPos> crossingHeight) {
-        return assemble(roots, data, crossingHeight, chunk -> LakeFloodplain.sample(chunk, crossingHeight), 0, () -> { });
+        return assemble(roots, data, crossingHeight, null, 0, () -> { });
     }
 
     private static Map<RegionPos, RiverRegion> assemble(Set<RegionPos> roots, PreparedRiverData data,
-                                                        ToIntFunction<BlockPos> ground, Function<ChunkPos, int[]> lakeGround,
+                                                        ToIntFunction<BlockPos> ground, @Nullable Function<ChunkPos, int[]> terrain,
                                                         long meanderSeed, Runnable checkCancelled) {
         checkCancelled.run();
         FlowlinePreparation.Result traced = FlowlinePreparation.prepare(roots, new FlowlineTracer(data), checkCancelled);
         checkCancelled.run();
         List<Flowline> tracedPaths = WatershedPreparation.gather(traced);
-        Drainage drainage = retainDrainage(roots, tracedPaths, data, lakeGround, meanderSeed, checkCancelled);
+        Map<ChunkPos, int[]> sampled = new HashMap<>();
+        Function<ChunkPos, int[]> columns = chunk -> sampled.computeIfAbsent(chunk,
+            terrain == null ? pos -> LakeFloodplain.sample(pos, ground) : terrain);
+        ToIntFunction<BlockPos> roofGround = terrain == null ? ground : pos -> columns.apply(new ChunkPos(pos))[
+            (pos.getX() & 15) * 16 + (pos.getZ() & 15)];
+        Drainage drainage = retainDrainage(roots, tracedPaths, data, columns, meanderSeed, checkCancelled);
         data = drainage.data();
         List<Flowline> flowlines = drainage.flowlines();
         List<Lake> lakes = drainage.lakes();
@@ -83,7 +87,7 @@ final class RiverNetwork {
         Map<CellPos, CellData> classified = qualifyWatersheds(watersheds, data, checkCancelled);
         int seaLevel = data.seaLevel();
         List<Watershed> planned = watersheds.stream()
-            .map(watershed -> watershed.withWaterlines(classified, ground, seaLevel, meanderSeed,
+            .map(watershed -> watershed.withWaterlines(classified, ground, roofGround, seaLevel, meanderSeed,
                 floods.surfaces(), seaCrossings, checkCancelled)).toList();
         Map<RegionPos, List<Flowline>> pathsByRegion = index(roots, flowlines, Flowline::cells);
         Map<RegionPos, List<Watershed>> watershedsByRegion = index(roots, planned, Watershed::allCells);
@@ -99,13 +103,12 @@ final class RiverNetwork {
 
     private static Drainage retainDrainage(Set<RegionPos> roots, List<Flowline> paths, PreparedRiverData terrain,
                                             Function<ChunkPos, int[]> ground, long seed, Runnable checkCancelled) {
-        Map<ChunkPos, int[]> sampledGround = new HashMap<>();
         while (true) {
             checkCancelled.run();
             List<Watershed> topology = WatershedBuilder.build(paths);
             PreparedRiverData data = withLakes(terrain, paths, topology);
             List<Lake> lakes = paths.stream().flatMap(path -> path.lakes().stream()).distinct().toList();
-            Floods floods = planFloods(roots, lakes, data, chunk -> sampledGround.computeIfAbsent(chunk, ground), seed, checkCancelled);
+            Floods floods = planFloods(roots, lakes, data, ground, seed, checkCancelled);
             if (floods.rejected().isEmpty()) {
                 return new Drainage(data, paths, topology, lakes, floods);
             }

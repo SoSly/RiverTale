@@ -6,6 +6,6 @@ import org.sosly.rivertale.river.Watershed;
 public class Resurgence implements FeatureHandler {
     @Override
     public boolean classify(Cell cell, Watershed watershed) {
-        return false;
+        return watershed != null && watershed.undergroundFeature(cell.pos()).orElse(Feature.NONE) == Feature.RESURGENCE;
     }
 }

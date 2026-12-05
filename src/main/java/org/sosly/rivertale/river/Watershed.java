@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.core.CellPos;
 
 public class Watershed {
@@ -26,6 +27,7 @@ public class Watershed {
     private final Map<CellPos, Cell> elevatedCells;
     private final Map<CellPos, Double> flows;
     private final Map<CellPos, List<RiverSpline>> waterlines;
+    private final Map<CellPos, Feature> underground;
     private final Set<CellPos> spillways;
 
     private Watershed(CellPos terminus, Map<CellPos, CellPos> links) {
@@ -35,6 +37,7 @@ public class Watershed {
         elevatedCells = Map.of();
         flows = Map.of();
         waterlines = Map.of();
+        underground = Map.of();
         spillways = Set.of();
         if (links.containsKey(terminus) || links.values().stream().anyMatch(value -> value == null)) {
             throw new IllegalArgumentException("Only nonterminal downstream links are accepted");
@@ -62,13 +65,14 @@ public class Watershed {
     }
 
     private Watershed(Watershed topology, Map<CellPos, Cell> elevatedCells, Map<CellPos, Double> flows,
-                      Map<CellPos, List<RiverSpline>> waterlines, Set<CellPos> spillways) {
+                      Map<CellPos, List<RiverSpline>> waterlines, Map<CellPos, Feature> underground, Set<CellPos> spillways) {
         downstream = topology.downstream;
         upstream = topology.upstream;
         upstreamCountCache = topology.upstreamCountCache;
         this.elevatedCells = Map.copyOf(elevatedCells);
         this.flows = Map.copyOf(flows);
         this.waterlines = Map.copyOf(waterlines);
+        this.underground = Map.copyOf(underground);
         this.spillways = Set.copyOf(spillways);
     }
 
@@ -104,7 +108,7 @@ public class Watershed {
         }
         Map<CellPos, Cell> cells = new HashMap<>();
         assigned.forEach((pos, height) -> cells.put(pos, data.cell(pos).cell().withCellY(height)));
-        return new Watershed(this, cells, flows, waterlines, outlets);
+        return new Watershed(this, cells, flows, waterlines, underground, outlets);
     }
 
     Watershed withFlowAccumulation(double sourceFlow, double flowPerCell) {
@@ -120,19 +124,30 @@ public class Watershed {
                 assigned.merge(next, flow, Double::sum);
             }
         }
-        return new Watershed(this, elevatedCells, assigned, waterlines, spillways);
+        return new Watershed(this, elevatedCells, assigned, waterlines, underground, spillways);
     }
 
     Watershed withWaterlines(Map<CellPos, PreparedRiverData.CellData> classified, ToIntFunction<BlockPos> ground,
                             int seaLevel, long seed, Runnable checkCancelled) {
-        return withWaterlines(classified, ground, seaLevel, seed, Map.of(), Map.of(), checkCancelled);
+        return withWaterlines(classified, ground, ground, seaLevel, seed, Map.of(), Map.of(), checkCancelled);
     }
 
     Watershed withWaterlines(Map<CellPos, PreparedRiverData.CellData> classified, ToIntFunction<BlockPos> ground,
                             int seaLevel, long seed, Map<CellPos, Integer> lakeSurfaces, Map<CellPos, CellPos> seaCrossings,
                             Runnable checkCancelled) {
-        return new Watershed(this, elevatedCells, flows,
-            WaterlinePlanner.plan(this, classified, ground, seaLevel, seed, lakeSurfaces, seaCrossings, checkCancelled), spillways);
+        return withWaterlines(classified, ground, ground, seaLevel, seed, lakeSurfaces, seaCrossings, checkCancelled);
+    }
+
+    Watershed withWaterlines(Map<CellPos, PreparedRiverData.CellData> classified, ToIntFunction<BlockPos> ground,
+                            ToIntFunction<BlockPos> roofGround, int seaLevel, long seed, Map<CellPos, Integer> lakeSurfaces,
+                            Map<CellPos, CellPos> seaCrossings, Runnable checkCancelled) {
+        SubterraneanPlanner.Result plan = WaterlinePlanner.plan(this, classified, ground, roofGround, seaLevel, seed, lakeSurfaces,
+            seaCrossings, checkCancelled);
+        return new Watershed(this, elevatedCells, flows, plan.waterlines(), plan.features(), spillways);
+    }
+
+    public Optional<Feature> undergroundFeature(CellPos cell) {
+        return Optional.ofNullable(underground.get(cell));
     }
 
     public List<RiverSpline> waterlineSplines(CellPos cell) {

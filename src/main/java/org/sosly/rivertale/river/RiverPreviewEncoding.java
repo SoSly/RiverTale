@@ -54,7 +54,7 @@ final class RiverPreviewEncoding {
                 overFillByIndex.add(i);
                 overFillByIndex.add(cell.cell().overFill());
             }
-            features[i] = (byte) cell.feature().ordinal();
+            features[i] = (byte) (watershed == null ? cell.feature() : watershed.undergroundFeature(pos).orElse(cell.feature())).ordinal();
             heights[i] = cellY.orElse(cell.height());
             if (cellY.isPresent()) {
                 averageYByIndex.add(i);

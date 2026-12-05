@@ -45,17 +45,18 @@ public class DebugCommand {
     private static void sendRiverDebugInfo(ServerPlayer player, BlockPos pos) {
         CellPos cellPos = new CellPos(pos);
         Cell cell = RiverShaping.preclassify(cellPos);
+        RiverRegion region = RiverShaping.getReady(cellPos.getRegion(), player.serverLevel().getChunkSource().randomState());
+        Watershed watershed = region == null ? null : region.watershedAt(cellPos);
+        String feature = watershed == null ? cell.feature().name() : watershed.undergroundFeature(cellPos).orElse(cell.feature()).name();
 
         player.sendSystemMessage(Component.literal("=== River Debug at " + pos.getX() + ", " + pos.getZ() + " ==="));
-        player.sendSystemMessage(Component.literal("Cell: " + cellPos + " (" + cell.feature().name() + ")"));
+        player.sendSystemMessage(Component.literal("Cell: " + cellPos + " (" + feature + ")"));
 
         String flowStr = cell.flowDirections().isEmpty()
             ? FlowDirection.NONE.name()
             : cell.flowDirections().get(0).name();
         player.sendSystemMessage(Component.literal("Flow: " + flowStr));
 
-        RiverRegion region = RiverShaping.getReady(cellPos.getRegion(), player.serverLevel().getChunkSource().randomState());
-        Watershed watershed = region == null ? null : region.watershedAt(cellPos);
         if (watershed == null) {
             player.sendSystemMessage(Component.literal("Watershed: (none)"));
             return;

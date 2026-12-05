@@ -6,8 +6,8 @@ public record BankProfile(double referenceY, double distance, double reach) {
     public static final int MAX_CHANNEL_HALF_WIDTH = 16;
     public static final int MAX_CHANNEL_BANK_REACH = 2 * MAX_CHANNEL_HALF_WIDTH;
     public static final int BASIN_REACH = 16;
-    private static final int VALLEY_RISE = 30;
-    private static final int GORGE_RISE = 46;
+    private static final int VALLEY_RISE = 10;
+    private static final int GORGE_RISE = 26;
     private static final int GORGE_BENCHES = 3;
 
     public static double channelReach(double halfWidth) {

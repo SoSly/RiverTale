@@ -16,10 +16,11 @@ class BankProfileTest {
     @Test
     void changesFromValleyToGorgeAccordingToRiseAboveTheWaterline() {
         BankProfile profile = new BankProfile(80, 4, 16);
-        assertEquals(84.6875, profile.targetY(110));
-        assertEquals(92.46875, profile.targetY(118));
-        assertEquals(103, profile.targetY(126));
-        assertEquals(192.46875, new BankProfile(180, 4, 16).targetY(218));
+        assertEquals(81.5625, profile.targetY(90));
+        assertEquals(85.90625, profile.targetY(98));
+        assertEquals(93, profile.targetY(106));
+        assertEquals(96, profile.targetY(112));
+        assertEquals(185.90625, new BankProfile(180, 4, 16).targetY(198));
     }
 
     @Test
@@ -31,8 +32,8 @@ class BankProfileTest {
             assertEquals(y, new BankProfile(80, start + 1, 32).targetY(128));
         }
         assertEquals(128, new BankProfile(80, 16, 32).targetY(128));
-        assertTrue(new BankProfile(80, 16, 32).targetY(100) < 100);
-        assertEquals(100, new BankProfile(80, 32, 32).targetY(100));
+        assertTrue(new BankProfile(80, 16, 32).targetY(90) < 90);
+        assertEquals(90, new BankProfile(80, 32, 32).targetY(90));
         assertEquals(79, new BankProfile(80, 0, 32).targetY(79));
     }
 }

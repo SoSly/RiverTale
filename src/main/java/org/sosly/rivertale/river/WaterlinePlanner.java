@@ -18,10 +18,10 @@ import org.sosly.rivertale.river.PreparedRiverData.CellData;
 final class WaterlinePlanner {
     private WaterlinePlanner() {}
 
-    static Map<CellPos, List<RiverSpline>> plan(Watershed watershed, Map<CellPos, CellData> classified,
-                                                ToIntFunction<BlockPos> ground, int seaLevel, long seed,
-                                                Map<CellPos, Integer> lakeSurfaces, Map<CellPos, CellPos> seaCrossings,
-                                                Runnable checkCancelled) {
+    static SubterraneanPlanner.Result plan(Watershed watershed, Map<CellPos, CellData> classified,
+                                           ToIntFunction<BlockPos> ground, ToIntFunction<BlockPos> roofGround, int seaLevel, long seed,
+                                           Map<CellPos, Integer> lakeSurfaces, Map<CellPos, CellPos> seaCrossings,
+                                           Runnable checkCancelled) {
         List<CellPos> ordered = watershed.outletToSources();
         Collections.reverse(ordered);
         Map<CellPos, WaterlineReach> exits = new HashMap<>();
@@ -54,7 +54,9 @@ final class WaterlinePlanner {
             }
         }
         extendLakesUpriver(watershed, planned, lakeSurfaces, seaLevel, checkCancelled);
-        return SurfaceTaperPlanner.plan(watershed, planned, checkCancelled);
+        SubterraneanPlanner.Result tunnels = SubterraneanPlanner.plan(watershed, planned, ground, roofGround, lakeSurfaces.keySet(),
+            seed, checkCancelled);
+        return new SubterraneanPlanner.Result(SurfaceTaperPlanner.plan(watershed, tunnels.waterlines(), checkCancelled), tunnels.features());
     }
 
     private static void extendLakesUpriver(Watershed watershed, Map<CellPos, List<WaterlineReach>> planned,

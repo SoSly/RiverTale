@@ -310,12 +310,17 @@ class FlowlinePreviewTest {
         assertTrue(ready.watershedAt(source).contains(remoteSource));
         ClientRegionCache.Region preview = ClientRegionCache.Region.decode(ready.encode());
         assertTrue(preview.cells().stream().anyMatch(cell -> cell.feature().type == CellType.COURSE));
+        assertTrue(preview.cells().stream().anyMatch(cell -> cell.feature().type == CellType.UNDERGROUND));
         for (ClientRegionCache.Cell cell : preview.cells()) {
-            if (ready.watershedAt(cell.pos()) == null) {
+            Watershed watershed = ready.watershedAt(cell.pos());
+            if (watershed == null) {
                 continue;
             }
-            assertEquals(ready.cells().get(cell.pos()).feature(), cell.feature());
-            assertEquals(CellCache.get().getIfPresent(cell.pos()).feature(), cell.feature());
+            Feature base = ready.cells().get(cell.pos()).feature();
+            assertEquals(base, CellCache.get().getIfPresent(cell.pos()).feature());
+            assertEquals(watershed.undergroundFeature(cell.pos()).orElse(base), cell.feature());
+            watershed.undergroundFeature(cell.pos()).ifPresent(feature ->
+                assertEquals(feature, Feature.classify(ready.cells().get(cell.pos()).cell(), watershed).feature()));
         }
     }
 

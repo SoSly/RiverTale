@@ -15,6 +15,11 @@ public interface RiverSpline {
         return 0;
     }
 
+    /** Returns the clearance above the top water block, or zero for an open channel. */
+    default int tunnelClearanceAt(double t) {
+        return 0;
+    }
+
     default RiverSpline asWaterline(int seaLevel) {
         return t -> {
             Vec3 point = pointAt(t);
