@@ -8,11 +8,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.ToIntFunction;
+import net.minecraft.core.BlockPos;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.RegionPos;
+import org.sosly.rivertale.density.SampleCache;
+import org.sosly.rivertale.density.SampleProvider;
 import org.sosly.rivertale.metric.Store;
 import org.sosly.rivertale.metric.Timer;
 import org.sosly.rivertale.river.Flowline.Lake;
@@ -23,20 +27,23 @@ final class RiverNetwork {
     private RiverNetwork() {
     }
 
-    static Map<RegionPos, RiverRegion> build(Set<RegionPos> roots, Runnable checkCancelled) {
+    static Map<RegionPos, RiverRegion> build(Set<RegionPos> roots, Runnable checkCancelled, long meanderSeed) {
         Timer.Record timer = Store.getAlwaysOnTimer(RiverNetwork.class, "build").start();
         try {
-            return assemble(roots, RiverPreparation.prepare(roots, checkCancelled), checkCancelled);
+            PreparedRiverData data = RiverPreparation.prepare(roots, checkCancelled);
+            SampleProvider terrain = SampleCache.get().provider();
+            return assemble(roots, data, pos -> terrain.estimatedHeight(pos.getX(), pos.getZ()), meanderSeed, checkCancelled);
         } finally {
             timer.stop();
         }
     }
 
-    static Map<RegionPos, RiverRegion> assemble(Set<RegionPos> roots, PreparedRiverData data) {
-        return assemble(roots, data, () -> { });
+    static Map<RegionPos, RiverRegion> assemble(Set<RegionPos> roots, PreparedRiverData data, ToIntFunction<BlockPos> crossingHeight) {
+        return assemble(roots, data, crossingHeight, 0, () -> { });
     }
 
-    private static Map<RegionPos, RiverRegion> assemble(Set<RegionPos> roots, PreparedRiverData data, Runnable checkCancelled) {
+    private static Map<RegionPos, RiverRegion> assemble(Set<RegionPos> roots, PreparedRiverData data,
+                                                        ToIntFunction<BlockPos> ground, long meanderSeed, Runnable checkCancelled) {
         checkCancelled.run();
         FlowlinePreparation.Result traced = FlowlinePreparation.prepare(roots, new FlowlineTracer(data), checkCancelled);
         checkCancelled.run();
@@ -48,13 +55,16 @@ final class RiverNetwork {
         CommonConfig config = CommonConfig.get();
         for (Watershed watershed : topology) {
             checkCancelled.run();
-            watersheds.add(watershed.withElevations(data, config.riseRunRatio())
+            watersheds.add(watershed.withElevations(data, config.riseRunRatio(), ground)
                 .withFlowAccumulation(config.sourceFlow(), config.flowPerCell()));
         }
         checkCancelled.run();
         Map<CellPos, CellData> classified = qualifyWatersheds(watersheds, data, checkCancelled);
+        int seaLevel = data.seaLevel();
+        List<Watershed> planned = watersheds.stream()
+            .map(watershed -> watershed.withWaterlines(classified, ground, seaLevel, meanderSeed, checkCancelled)).toList();
         Map<RegionPos, List<Flowline>> pathsByRegion = index(roots, flowlines, Flowline::cells);
-        Map<RegionPos, List<Watershed>> watershedsByRegion = index(roots, watersheds, Watershed::allCells);
+        Map<RegionPos, List<Watershed>> watershedsByRegion = index(roots, planned, Watershed::allCells);
         List<Lake> lakes = flowlines.stream().flatMap(path -> path.lakes().stream()).distinct().toList();
         Map<RegionPos, List<Lake>> lakesByRegion = index(roots, lakes, lake -> lake.depths().keySet());
         Map<RegionPos, RiverRegion> result = new HashMap<>();

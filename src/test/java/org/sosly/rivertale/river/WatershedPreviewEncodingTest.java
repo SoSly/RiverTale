@@ -89,20 +89,21 @@ class WatershedPreviewEncodingTest {
         Map<CellPos, CellData> samples = Map.of(
             source, sample(source, Feature.NONE), terminus, sample(terminus, Feature.NONE));
         PreparedRiverData data = new PreparedRiverData(Map.of(), samples, Map.of(), Map.of(), Map.of(), Map.of(), 0, 63);
-        Watershed watershed = Watershed.fromLinks(terminus, Map.of(source, terminus)).withElevations(data, 0.25);
+        int assignedY = height(source) - 4;
+        Watershed watershed = Watershed.fromLinks(terminus, Map.of(source, terminus))
+            .withElevations(data, 0.25, pos -> assignedY);
 
         ClientRegionCache.Region sent = send(List.of(flowline(1, 2, 2, 2, 3, 2)), List.of(watershed));
 
-        int assignedY = height(source);
         ClientRegionCache.Point outlet = new ClientRegionCache.Point(terminus, assignedY);
         ClientRegionCache.Cell river = cell(sent, terminus);
         ClientRegionCache.Cell nonRiver = cell(sent, other);
         assertEquals(assignedY, river.y());
         assertEquals(OptionalInt.of(height(terminus)), river.averageY());
-        assertEquals(OptionalInt.of(assignedY), cell(sent, source).averageY());
+        assertEquals(OptionalInt.of(height(source)), cell(sent, source).averageY());
         assertEquals(height(other), nonRiver.y());
         assertEquals(OptionalInt.empty(), nonRiver.averageY());
-        assertEquals(List.of(new ClientRegionCache.Edge(source, terminus, assignedY, assignedY)), sent.edges());
+        assertEquals(List.of(new ClientRegionCache.Edge(source, terminus, height(source), assignedY)), sent.edges());
         assertEquals(List.of(outlet), sent.outlets());
         assertEquals(List.of(point(1, 2), point(2, 2), outlet), sent.paths().get(0).points());
     }
@@ -115,7 +116,8 @@ class WatershedPreviewEncodingTest {
         Map<CellPos, CellData> samples = Map.of(
             source, sample(source, Feature.SNOWMELT), terminus, sample(terminus, Feature.NONE));
         PreparedRiverData data = new PreparedRiverData(Map.of(), samples, Map.of(), Map.of(), Map.of(), Map.of(), 0, 63);
-        Watershed watershed = Watershed.fromLinks(terminus, Map.of(source, terminus)).withElevations(data, 0.25);
+        Watershed watershed = Watershed.fromLinks(terminus, Map.of(source, terminus))
+            .withElevations(data, 0.25, pos -> height(terminus));
 
         ClientRegionCache.Region sent = send(List.of(), List.of(watershed),
             Map.of(source, Feature.SNOWMELT, outside, Feature.SNOWMELT));
@@ -184,6 +186,41 @@ class WatershedPreviewEncodingTest {
             }
             assertEquals(expectedEdges, new HashSet<>(decoded.edges()));
             assertEquals(List.of(point(route.get(edgeCount).x(), route.get(edgeCount).z())), decoded.outlets());
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
+    void preparedWaterlinesAtMaximumGridSizeFitThePacketAndUseTheServerCoordinates() {
+        int side = 64;
+        CommonConfig.set(new CommonConfig(side, 8, 1, false, false, 16, 5, 10, SourceConfig.DEFAULT, CacheConfig.DEFAULT));
+        Region region = new Region(new RegionPos(-2, 1), RegionType.INLAND);
+        CellPos corner = region.pos().getMinCell();
+        Map<CellPos, CellData> cells = new HashMap<>();
+        Map<CellPos, CellPos> links = new HashMap<>();
+        CellPos previous = null;
+        for (int z = 0; z < side; z++) {
+            for (int x = 0; x < side; x++) {
+                CellPos pos = new CellPos(corner.x() + (z % 2 == 0 ? x : side - 1 - x), corner.z() + z);
+                cells.put(pos, new CellData(new Cell(pos, Set.of()).withFeature(Feature.RUN).withCellY(100), 100));
+                if (previous != null) {
+                    links.put(previous, pos);
+                }
+                previous = pos;
+            }
+        }
+        Watershed watershed = Watershed.fromLinks(previous, links).withWaterlines(cells, pos -> 110, 63, 42, () -> { });
+        RiverRegion snapshot = new RiverRegion(region, cells, List.of(), List.of(watershed));
+        RiverSpline first = watershed.waterlineSplines(corner).get(0);
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            Region.Packet.encode(new Region.Packet(snapshot.encode()), buffer);
+            assertTrue(buffer.readableBytes() < 2 * 1024 * 1024, "Payload size: " + buffer.readableBytes());
+            CommonConfig.set(originalConfig);
+            ClientRegionCache.Region decoded = ClientRegionCache.Region.decode(buffer.readNbt());
+            assertEquals(side * side, decoded.waterlines().size());
+            assertEquals(first.pointAt(0), decoded.waterlines().get(corner).get(0).get(0));
         } finally {
             buffer.release();
         }

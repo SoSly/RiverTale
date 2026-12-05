@@ -15,8 +15,19 @@ import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.RiverSpline;
 
-record WatershedPreview(List<List<Vec3>> paths) {
-    static WatershedPreview build(Collection<ClientRegionCache.Region> regions, long seed) {
+record WatershedPreview(List<List<Vec3>> paths, Map<CellPos, List<List<Vec3>>> waterlines) {
+    static WatershedPreview build(Collection<ClientRegionCache.Region> regions, long seed, int seaLevel) {
+        Map<CellPos, List<List<Vec3>>> planned = new HashMap<>();
+        for (ClientRegionCache.Region region : regions) {
+            planned.putAll(region.waterlines());
+        }
+        if (!planned.isEmpty()) {
+            return new WatershedPreview(planned.values().stream().flatMap(List::stream).toList(), Map.copyOf(planned));
+        }
+        return fallback(regions, seed, seaLevel);
+    }
+
+    private static WatershedPreview fallback(Collection<ClientRegionCache.Region> regions, long seed, int seaLevel) {
         Map<CellPos, ClientRegionCache.Edge> edges = new HashMap<>();
         Map<CellPos, Feature> features = new HashMap<>();
         for (ClientRegionCache.Region region : regions) {
@@ -37,31 +48,24 @@ record WatershedPreview(List<List<Vec3>> paths) {
         for (Cell cell : cells.values()) {
             List<Cell> incoming = entries.getOrDefault(cell.pos(), List.of());
             Optional<Cell> exit = Optional.ofNullable(exits.get(cell.pos()));
-            for (RiverSpline spline : cell.feature().handler.buildSplines(cell, incoming, exit, seed)) {
-                paths.add(sample(spline));
+            for (RiverSpline spline : cell.feature().handler.buildWaterlineSplines(cell, incoming, exit, seed, seaLevel)) {
+                paths.add(spline.previewPoints());
             }
         }
-        return new WatershedPreview(paths);
+        return new WatershedPreview(paths, Map.of());
+    }
+
+    Optional<Vec3> exitAt(CellPos pos) {
+        List<List<Vec3>> reaches = waterlines.get(pos);
+        if (reaches == null || reaches.isEmpty()) {
+            return Optional.empty();
+        }
+        List<Vec3> lastReach = reaches.get(reaches.size() - 1);
+        return Optional.of(lastReach.get(lastReach.size() - 1));
     }
 
     private static Cell cell(CellPos pos, int y, Map<CellPos, Feature> features) {
         return new Cell(pos, Set.of(), List.of(), features.getOrDefault(pos, Feature.NONE), OptionalInt.of(y));
     }
 
-    private static List<Vec3> sample(RiverSpline spline) {
-        Vec3 start = spline.pointAt(0);
-        Vec3 end = spline.pointAt(1);
-        double length = start.distanceTo(end);
-        int steps = Math.max(2, (int) Math.ceil(length / 4));
-        double nearJoin = 0.5 / Math.max(2, length * 2);
-        List<Vec3> points = new ArrayList<>(steps + 3);
-        points.add(start);
-        points.add(spline.pointAt(nearJoin));
-        for (int i = 1; i < steps; i++) {
-            points.add(spline.pointAt((double) i / steps));
-        }
-        points.add(spline.pointAt(1 - nearJoin));
-        points.add(end);
-        return points;
-    }
 }

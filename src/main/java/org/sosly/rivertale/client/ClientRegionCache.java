@@ -12,6 +12,7 @@ import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.sosly.rivertale.cell.feature.Feature;
@@ -21,6 +22,7 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.region.RegionType;
+import org.sosly.rivertale.river.WaterlinePreviewData;
 
 @OnlyIn(Dist.CLIENT)
 public class ClientRegionCache {
@@ -31,6 +33,7 @@ public class ClientRegionCache {
     private final Map<Long, Region> cache;
     private final int capacity;
     private long meanderSeed;
+    private int previewSeaLevel;
     private WatershedPreview preview;
 
     public record Cell(CellPos pos, Feature feature, int y, OptionalInt averageY, OptionalDouble flow, int overFill) {
@@ -65,7 +68,12 @@ public class ClientRegionCache {
     }
 
     public record Region(RegionPos pos, RegionType type, List<Boundary> boundaries, List<Cell> cells,
-                         List<Edge> edges, List<Flowline> paths, List<Point> outlets) {
+                         List<Edge> edges, List<Flowline> paths, List<Point> outlets, Map<CellPos, List<List<Vec3>>> waterlines) {
+        public Region(RegionPos pos, RegionType type, List<Boundary> boundaries, List<Cell> cells, List<Edge> edges,
+                      List<Flowline> paths, List<Point> outlets) {
+            this(pos, type, boundaries, cells, edges, paths, outlets, Map.of());
+        }
+
         public static Region decode(CompoundTag tag) {
             RegionPos pos = new RegionPos(tag.getLong("pos"));
             RegionType type = RegionType.valueOf(tag.getString("type"));
@@ -76,8 +84,11 @@ public class ClientRegionCache {
                 boundaries.add(Boundary.decode(boundaryList.getCompound(i)));
             }
 
-            List<Cell> cells = decodeCells(pos, tag.getCompound("cells"));
+            CompoundTag cellTag = tag.getCompound("cells");
+            List<Cell> cells = decodeCells(pos, cellTag);
             List<Edge> edges = decodeEdges(tag.getCompound("watershed"));
+            Map<CellPos, List<List<Vec3>>> waterlines = WaterlinePreviewData.decode(tag.getCompound("waterlines"), pos,
+                cellTag.getInt("side"));
 
             List<Flowline> paths = new ArrayList<>();
             ListTag pathList = tag.getList("paths", Tag.TAG_COMPOUND);
@@ -91,7 +102,7 @@ public class ClientRegionCache {
                 CompoundTag outlet = outletList.getCompound(i);
                 outlets.add(new Point(new CellPos(outlet.getLong("pos")), outlet.getInt("y")));
             }
-            return new Region(pos, type, boundaries, cells, edges, paths, outlets);
+            return new Region(pos, type, boundaries, cells, edges, paths, outlets, waterlines);
         }
 
         private static List<Cell> decodeCells(RegionPos region, CompoundTag tag) {
@@ -223,9 +234,10 @@ public class ClientRegionCache {
         }
     }
 
-    WatershedPreview preview() {
-        if (preview == null) {
-            preview = WatershedPreview.build(cache.values(), meanderSeed);
+    WatershedPreview preview(int seaLevel) {
+        if (preview == null || previewSeaLevel != seaLevel) {
+            preview = WatershedPreview.build(cache.values(), meanderSeed, seaLevel);
+            previewSeaLevel = seaLevel;
         }
         return preview;
     }

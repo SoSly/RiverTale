@@ -112,7 +112,7 @@ class FlowlinePreviewTest {
         try {
             assertFalse(CommonConfig.get().enableMetrics());
             RegionPos pos = source.getRegion();
-            assertTrue(RiverNetwork.build(Set.of(pos), () -> { }).containsKey(pos));
+            assertTrue(RiverNetwork.build(Set.of(pos), () -> { }, 0).containsKey(pos));
 
             String buildMetric = RiverNetwork.class.getName() + "_build";
             assertEquals(Set.of(buildMetric), Store.timers().keySet());

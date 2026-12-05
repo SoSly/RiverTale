@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -27,6 +28,7 @@ import org.sosly.rivertale.core.Boundary;
 import org.sosly.rivertale.core.BoundaryType;
 import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.core.CellPos;
+import org.sosly.rivertale.river.RiverSpline;
 
 @OnlyIn(Dist.CLIENT)
 @Mod.EventBusSubscriber(modid = RiverTale.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
@@ -86,7 +88,8 @@ public class RegionRenderer {
 
         int cellBlocks = CommonConfig.get().cellBlocks();
 
-        for (List<Vec3> path : cache.preview().paths()) {
+        WatershedPreview preview = cache.preview(seaLevel);
+        for (List<Vec3> path : preview.paths()) {
             for (int i = 1; i < path.size(); i++) {
                 drawLine(poseStack, buffer, path.get(i - 1), path.get(i), camPos, COLOR_PATH);
             }
@@ -95,7 +98,7 @@ public class RegionRenderer {
         Set<CellPos> renderedOutlets = new HashSet<>();
         Set<CellPos> renderedSources = new HashSet<>();
         for (ClientRegionCache.Region region : cache.getRegions()) {
-            renderMarkers(region, poseStack, buffer, camPos, renderedEdges, renderedOutlets);
+            renderMarkers(region, poseStack, buffer, camPos, renderedEdges, renderedOutlets, preview, seaLevel);
             region.edges().forEach(edge -> {
                 renderedSources.add(edge.from());
                 renderedSources.add(edge.to());
@@ -224,13 +227,20 @@ public class RegionRenderer {
     }
 
     private static void renderMarkers(ClientRegionCache.Region region, PoseStack poseStack,
-                                     BufferBuilder buffer, Vec3 camPos, Set<CellPos> renderedEdges, Set<CellPos> renderedOutlets) {
+                                     BufferBuilder buffer, Vec3 camPos, Set<CellPos> renderedEdges, Set<CellPos> renderedOutlets,
+                                     WatershedPreview preview, int seaLevel) {
         for (ClientRegionCache.Edge edge : region.edges()) {
             if (!renderedEdges.add(edge.from())) {
                 continue;
             }
-            Vec3 end = new Vec3((edge.from().getMiddleBlockX() + (double) edge.to().getMiddleBlockX()) / 2,
-                edge.toY(), (edge.from().getMiddleBlockZ() + (double) edge.to().getMiddleBlockZ()) / 2);
+            Vec3 end = preview.exitAt(edge.from()).orElse(null);
+            if (end == null) {
+                if (!preview.waterlines().isEmpty()) {
+                    continue;
+                }
+                BlockPos crossing = edge.from().getCrossingBlockPosition(edge.to(), edge.toY());
+                end = new Vec3(crossing.getX(), RiverSpline.waterlineY(crossing.getY(), seaLevel), crossing.getZ());
+            }
             Vec3[] arrowhead = calculateArrowhead(end, FlowDirection.toward(edge.from(), edge.to()));
             drawLine(poseStack, buffer, end, arrowhead[0], camPos, COLOR_PATH);
             drawLine(poseStack, buffer, end, arrowhead[1], camPos, COLOR_PATH);
@@ -239,7 +249,14 @@ public class RegionRenderer {
             if (!renderedOutlets.add(outlet.pos())) {
                 continue;
             }
-            Vec3 point = new Vec3(outlet.pos().getMiddleBlockX(), outlet.y(), outlet.pos().getMiddleBlockZ());
+            Vec3 point = preview.exitAt(outlet.pos()).orElse(null);
+            if (point == null) {
+                if (!preview.waterlines().isEmpty()) {
+                    continue;
+                }
+                point = new Vec3(outlet.pos().getMiddleBlockX(), RiverSpline.waterlineY(outlet.y(), seaLevel),
+                    outlet.pos().getMiddleBlockZ());
+            }
             drawLine(poseStack, buffer, point.add(-2, 0, 0), point.add(2, 0, 0), camPos, COLOR_PATH);
             drawLine(poseStack, buffer, point.add(0, 0, -2), point.add(0, 0, 2), camPos, COLOR_PATH);
         }

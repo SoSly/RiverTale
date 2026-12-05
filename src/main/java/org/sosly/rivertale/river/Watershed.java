@@ -14,6 +14,8 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.ToIntFunction;
+import net.minecraft.core.BlockPos;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.core.CellPos;
 
@@ -23,6 +25,7 @@ public class Watershed {
     private final Map<CellPos, Integer> upstreamCountCache;
     private final Map<CellPos, Cell> elevatedCells;
     private final Map<CellPos, Double> flows;
+    private final Map<CellPos, List<RiverSpline>> waterlines;
 
     private Watershed(CellPos terminus, Map<CellPos, CellPos> links) {
         downstream = new HashMap<>();
@@ -30,6 +33,7 @@ public class Watershed {
         upstreamCountCache = new HashMap<>();
         elevatedCells = Map.of();
         flows = Map.of();
+        waterlines = Map.of();
         if (links.containsKey(terminus) || links.values().stream().anyMatch(value -> value == null)) {
             throw new IllegalArgumentException("Only nonterminal downstream links are accepted");
         }
@@ -55,28 +59,30 @@ public class Watershed {
         }
     }
 
-    private Watershed(Watershed topology, Map<CellPos, Cell> elevatedCells, Map<CellPos, Double> flows) {
+    private Watershed(Watershed topology, Map<CellPos, Cell> elevatedCells, Map<CellPos, Double> flows,
+                      Map<CellPos, List<RiverSpline>> waterlines) {
         downstream = topology.downstream;
         upstream = topology.upstream;
         upstreamCountCache = topology.upstreamCountCache;
         this.elevatedCells = Map.copyOf(elevatedCells);
         this.flows = Map.copyOf(flows);
+        this.waterlines = Map.copyOf(waterlines);
     }
 
     public static Watershed fromLinks(CellPos terminus, Map<CellPos, CellPos> links) {
         return new Watershed(terminus, links);
     }
 
-    Watershed withElevations(PreparedRiverData data, double riseRunRatio) {
+    Watershed withElevations(PreparedRiverData data, double riseRunRatio, ToIntFunction<BlockPos> crossingHeight) {
         int floor = data.seaLevel() - 1;
         List<CellPos> ordered = outletToSources();
-        Map<CellPos, Integer> assigned = terrainElevations(data, floor, ordered);
+        Map<CellPos, Integer> assigned = terrainElevations(data, floor, ordered, crossingHeight);
         if (riseRunRatio > 0) {
             applyMinimumGrade(assigned, floor, ordered, BigDecimal.valueOf(riseRunRatio));
         }
         Map<CellPos, Cell> cells = new HashMap<>();
         assigned.forEach((pos, height) -> cells.put(pos, data.cell(pos).cell().withCellY(height)));
-        return new Watershed(this, cells, flows);
+        return new Watershed(this, cells, flows, waterlines);
     }
 
     Watershed withFlowAccumulation(double sourceFlow, double flowPerCell) {
@@ -92,16 +98,33 @@ public class Watershed {
                 assigned.merge(next, flow, Double::sum);
             }
         }
-        return new Watershed(this, elevatedCells, assigned);
+        return new Watershed(this, elevatedCells, assigned, waterlines);
     }
 
-    private Map<CellPos, Integer> terrainElevations(PreparedRiverData data, int floor, List<CellPos> ordered) {
+    Watershed withWaterlines(Map<CellPos, PreparedRiverData.CellData> classified, ToIntFunction<BlockPos> ground,
+                            int seaLevel, long seed, Runnable checkCancelled) {
+        return new Watershed(this, elevatedCells, flows, WaterlinePlanner.plan(this, classified, ground, seaLevel, seed, checkCancelled));
+    }
+
+    public List<RiverSpline> waterlineSplines(CellPos cell) {
+        return waterlines.getOrDefault(cell, List.of());
+    }
+
+    private Map<CellPos, Integer> terrainElevations(PreparedRiverData data, int floor, List<CellPos> ordered,
+                                                    ToIntFunction<BlockPos> crossingHeight) {
         Map<CellPos, Integer> assigned = new HashMap<>();
         for (int i = ordered.size() - 1; i >= 0; i--) {
             CellPos cell = ordered.get(i);
-            int cellY = Math.max(floor, data.cell(cell).height());
-            for (CellPos tributary : upstream(cell)) {
-                cellY = Math.min(cellY, assigned.get(tributary));
+            Set<CellPos> entries = upstream(cell);
+            if (entries.isEmpty()) {
+                assigned.put(cell, Math.max(floor, data.cell(cell).height()));
+                continue;
+            }
+            int cellY = Integer.MAX_VALUE;
+            for (CellPos tributary : entries) {
+                int terrainY = crossingHeight.applyAsInt(tributary.getCrossingBlockPosition(cell, 0));
+                int entryY = Math.min(Math.max(floor, terrainY), assigned.get(tributary));
+                cellY = Math.min(cellY, entryY);
             }
             assigned.put(cell, cellY);
         }

@@ -12,6 +12,7 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.world.RiverShaping;
 
 final class CourseCarver {
     private static final int MAX_HALF_WIDTH = 16;
@@ -31,7 +32,10 @@ final class CourseCarver {
             throw new IllegalArgumentException("A course cannot have multiple upstream cells");
         }
         Optional<Cell> exit = Optional.ofNullable(watershed.downstream(cell.pos())).map(watershed::elevatedCell);
-        List<RiverSpline> reaches = handler.buildSplines(cell, entries, exit, seed);
+        List<RiverSpline> reaches = watershed.waterlineSplines(cell.pos());
+        if (reaches.isEmpty()) {
+            reaches = handler.buildWaterlineSplines(cell, entries, exit, seed, RiverShaping.getSeaLevel());
+        }
         double outflow = flow.getAsDouble();
         double inflow = entries.isEmpty() ? outflow : watershed.flow(entries.get(0).pos()).orElseThrow();
         return carve(reaches, inflow, outflow, chunk, CommonConfig.get().cellBlocks());
@@ -41,15 +45,10 @@ final class CourseCarver {
         return carveSegments(nearbySegments(reaches, chunk, SAMPLES_PER_CELL_BLOCK * cellBlocks), inflow, outflow, chunk);
     }
 
-    static List<CarveProposal> inlet(Vec3 crossing, Vec3 center, double flow, ChunkPos chunk) {
-        Segment bed = new Segment(crossing, center, 0, 1);
-        if (Math.min(crossing.x, center.x) > chunk.getMaxBlockX() + 0.5 + MAX_HALF_WIDTH
-            || Math.max(crossing.x, center.x) < chunk.getMinBlockX() + 0.5 - MAX_HALF_WIDTH
-            || Math.min(crossing.z, center.z) > chunk.getMaxBlockZ() + 0.5 + MAX_HALF_WIDTH
-            || Math.max(crossing.z, center.z) < chunk.getMinBlockZ() + 0.5 - MAX_HALF_WIDTH) {
-            return List.of();
-        }
-        return carveSegments(List.of(bed), flow, flow, chunk).stream()
+    static List<CarveProposal> inlet(RiverSpline waterline, double flow, ChunkPos chunk) {
+        Vec3 crossing = waterline.pointAt(0);
+        Vec3 center = waterline.pointAt(1);
+        return carve(List.of(waterline), flow, flow, chunk, CommonConfig.get().cellBlocks()).stream()
             .filter(cut -> (cut.x() + 0.5 - crossing.x) * (center.x - crossing.x)
                 + (cut.z() + 0.5 - crossing.z) * (center.z - crossing.z) >= 0)
             .map(CarveProposal::asBedCeiling).toList();
@@ -99,13 +98,15 @@ final class CourseCarver {
     private static void addSegments(List<Segment> nearby, RiverSpline spline, ChunkPos chunk, int steps, double from, double to) {
         Vec3 start = spline.pointAt(0);
         for (int i = 1; i <= steps; i++) {
-            Vec3 end = spline.pointAt((double) i / steps);
+            double startParam = (double) (i - 1) / steps;
+            double endParam = (double) i / steps;
+            Vec3 end = spline.pointAt(endParam);
             if (Math.min(start.x, end.x) <= chunk.getMaxBlockX() + 0.5 + MAX_HALF_WIDTH
                 && Math.max(start.x, end.x) >= chunk.getMinBlockX() + 0.5 - MAX_HALF_WIDTH
                 && Math.min(start.z, end.z) <= chunk.getMaxBlockZ() + 0.5 + MAX_HALF_WIDTH
                 && Math.max(start.z, end.z) >= chunk.getMinBlockZ() + 0.5 - MAX_HALF_WIDTH) {
-                nearby.add(new Segment(start, end, Mth.lerp((double) (i - 1) / steps, from, to),
-                    Mth.lerp((double) i / steps, from, to)));
+                nearby.add(new Segment(start, end, spline, startParam, endParam,
+                    Mth.lerp(startParam, from, to), Mth.lerp(endParam, from, to)));
             }
             start = end;
         }
@@ -113,8 +114,8 @@ final class CourseCarver {
 
     private static CarveProposal proposalAt(int x, int z, List<Segment> segments, double inflow, double outflow) {
         double bestDistanceSquared = MAX_HALF_WIDTH * MAX_HALF_WIDTH;
-        double surfaceY = 0;
-        double t = 0;
+        Segment nearest = null;
+        double nearestFraction = 0;
         for (Segment segment : segments) {
             double u = segment.project(x + 0.5, z + 0.5);
             double dx = Mth.lerp(u, segment.start().x, segment.end().x) - (x + 0.5);
@@ -122,22 +123,30 @@ final class CourseCarver {
             double distanceSquared = dx * dx + dz * dz;
             if (distanceSquared < bestDistanceSquared) {
                 bestDistanceSquared = distanceSquared;
-                surfaceY = Mth.lerp(u, segment.start().y, segment.end().y);
-                t = Mth.lerp(u, segment.startT(), segment.endT());
+                nearest = segment;
+                nearestFraction = u;
             }
         }
 
-        double flow = Mth.lerp(t, inflow, outflow);
+        if (nearest == null) {
+            return null;
+        }
+        double flow = Mth.lerp(Mth.lerp(nearestFraction, nearest.startT(), nearest.endT()), inflow, outflow);
         double halfWidth = Math.max(MIN_HALF_WIDTH, 1 + 15 * (flow / (flow + 24)));
         int depth = Mth.floor(1 + 5 * (flow / (flow + 40)));
         double influence = 1 - bestDistanceSquared / (halfWidth * halfWidth);
         if (influence <= 0 || influence * depth <= 0.5) {
             return null;
         }
-        return new CarveProposal(x, z, Math.floor(surfaceY) - depth * influence, influence);
+        return new CarveProposal(x, z, Math.floor(nearest.yAt(nearestFraction)) - depth * influence, influence);
     }
 
-    private record Segment(Vec3 start, Vec3 end, double startT, double endT) {
+    private record Segment(Vec3 start, Vec3 end, RiverSpline waterline, double startParam, double endParam,
+                           double startT, double endT) {
+        double yAt(double fraction) {
+            return waterline.pointAt(Mth.lerp(fraction, startParam, endParam)).y;
+        }
+
         double project(double x, double z) {
             double dx = end.x - start.x;
             double dz = end.z - start.z;

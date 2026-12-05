@@ -49,7 +49,7 @@ class SourceCarverTest {
             for (int z = (int) end.z - 1; z <= (int) end.z; z++) {
                 int row = z;
                 List<CarveProposal> proposals = handler.carve(cell, watershed, new ChunkPos(x >> 4, row >> 4), 42);
-                assertTrue(proposals.stream().anyMatch(p -> p.x() == x && p.z() == row && Math.round(p.bedY()) == 75));
+                assertTrue(proposals.stream().anyMatch(p -> p.x() == x && p.z() == row && Math.round(p.bedY()) == 74));
             }
         }
     }

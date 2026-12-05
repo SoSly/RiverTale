@@ -97,8 +97,8 @@ class ChunkCarvingTest {
         ProtoChunk leftSecond = carveRunChunk(left, west, east, watershed);
 
         int z = (size / 2) & 15;
-        assertEquals(78, leftFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 15, z));
-        assertEquals(78, rightFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 0, z));
+        assertEquals(77, leftFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 15, z));
+        assertEquals(77, rightFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 0, z));
         assertSameSurface(leftFirst, leftSecond);
         assertSameSurface(rightFirst, rightSecond);
     }
@@ -118,7 +118,7 @@ class ChunkCarvingTest {
                 when(watershed.elevatedCell(cell.pos())).thenReturn(cell);
                 when(watershed.flow(cell.pos())).thenReturn(OptionalDouble.of(24));
             }
-            int previous = 78;
+            int previous = 77;
             for (int chunkX = -1; chunkX <= lakePos.getMiddleBlockX() >> 4; chunkX++) {
                 ChunkPos pos = new ChunkPos(chunkX, z >> 4);
                 ProtoChunk chunk = chunk(pos);
@@ -133,7 +133,7 @@ class ChunkCarvingTest {
                     int bed = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x & 15, z & 15);
                     assertTrue(bed <= previous, type + " inlet rose from " + previous + " to " + bed + " at x=" + x);
                     if (x == -1 || x == 0) {
-                        assertEquals(78, bed);
+                        assertEquals(77, bed);
                     }
                     previous = bed;
                 }

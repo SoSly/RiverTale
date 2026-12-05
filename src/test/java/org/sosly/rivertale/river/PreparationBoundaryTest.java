@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -214,11 +215,15 @@ class PreparationBoundaryTest {
             for (RegionPos root : order) {
                 Set<RegionPos> roots = Set.of(root);
                 PreparedRiverData data = RiverPreparation.prepare(roots, graph());
-                RiverRegion published = RiverNetwork.assemble(roots, data).get(root);
+                BlockPos lowestCrossing = bend.getCrossingBlockPosition(join, 0);
+                RiverRegion published = RiverNetwork.assemble(roots, data, pos -> pos.equals(lowestCrossing) ? 95 : 98).get(root);
                 Watershed watershed = published.watershedAt(join);
                 assertEquals(Set.of(bend, east), watershed.upstream(join));
                 assertEquals(Set.of(west, east, bend, join, mouth), watershed.allCells());
                 assertEquals(mouth, watershed.downstream(join));
+                assertEquals(95, watershed.cellY(join).orElseThrow());
+                assertEquals(95, watershed.cellY(mouth).orElseThrow());
+                assertEquals(RiverWorld.LAND_HEIGHT, published.cells().get(join).height());
                 assertEquals(3.0, watershed.flow(join).orElseThrow());
                 assertEquals(Feature.CONFLUENCE, published.cells().get(join).feature());
             }
@@ -238,7 +243,7 @@ class PreparationBoundaryTest {
         try (MockedStatic<RegionCache> cache = mockStatic(RegionCache.class, call -> forbidden());
              MockedStatic<RegionExplorer> explorer = mockStatic(RegionExplorer.class, call -> forbidden());
              MockedStatic<SampleCache> samples = mockStatic(SampleCache.class, call -> forbidden())) {
-            Map<RegionPos, RiverRegion> result = RiverNetwork.assemble(roots, data);
+            Map<RegionPos, RiverRegion> result = RiverNetwork.assemble(roots, data, pos -> RiverWorld.LAND_HEIGHT);
             assertEquals(roots, result.keySet());
             for (RegionPos pos : roots) {
                 assertEquals(pos.toLong(), result.get(pos).encode().getLong("pos"));

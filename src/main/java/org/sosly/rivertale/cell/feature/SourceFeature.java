@@ -10,6 +10,7 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.world.RiverShaping;
 
 interface SourceFeature extends FeatureHandler {
     @Override
@@ -21,7 +22,10 @@ interface SourceFeature extends FeatureHandler {
         List<Cell> entries = watershed.upstream(cell.pos()).stream().sorted((a, b) -> Long.compare(a.toLong(), b.toLong()))
             .map(watershed::elevatedCell).toList();
         Optional<Cell> exit = Optional.ofNullable(watershed.downstream(cell.pos())).map(watershed::elevatedCell);
-        List<RiverSpline> paths = buildSplines(cell, entries, exit, seed);
+        List<RiverSpline> paths = watershed.waterlineSplines(cell.pos());
+        if (paths.isEmpty()) {
+            paths = buildWaterlineSplines(cell, entries, exit, seed, RiverShaping.getSeaLevel());
+        }
         int size = CommonConfig.get().cellBlocks();
         if (entries.isEmpty() && exit.isPresent()) {
             return carveHeadwater(paths, flow.getAsDouble(), chunk, size);

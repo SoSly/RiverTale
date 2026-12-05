@@ -30,7 +30,7 @@ public class RiverShaping {
     private RiverShaping() {}
 
     public static void init(int waterLevel, RandomState state, long meanderSeed) {
-        world = new ActiveWorld(state, waterLevel, meanderSeed, new RiverRegionCache());
+        world = new ActiveWorld(state, waterLevel, meanderSeed, new RiverRegionCache(meanderSeed));
     }
 
     public static void shutdown() {

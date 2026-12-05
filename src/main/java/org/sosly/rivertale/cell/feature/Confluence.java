@@ -12,6 +12,7 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.world.RiverShaping;
 
 public class Confluence implements FeatureHandler {
     private static final double MERGE = 0.5;
@@ -30,7 +31,11 @@ public class Confluence implements FeatureHandler {
         Optional<Cell> exit = Optional.ofNullable(watershed.downstream(cell.pos())).map(watershed::elevatedCell);
         List<Cell> entries = watershed.upstream(cell.pos()).stream().map(watershed::elevatedCell).toList();
         List<Cell> ranked = rankEntries(cell, entries, exit);
-        List<RiverSpline> paths = buildRankedSplines(cell, ranked, exit, meanderSeed);
+        List<RiverSpline> paths = watershed.waterlineSplines(cell.pos());
+        if (paths.isEmpty()) {
+            int seaLevel = RiverShaping.getSeaLevel();
+            paths = buildRankedSplines(cell, ranked, exit, meanderSeed).stream().map(path -> path.asWaterline(seaLevel)).toList();
+        }
         List<CarveProposal> proposals = new ArrayList<>();
         int cellBlocks = CommonConfig.get().cellBlocks();
         for (int i = 0; i < paths.size(); i++) {

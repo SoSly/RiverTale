@@ -63,6 +63,11 @@ public record CellPos(int x, int z) {
         return new BlockPos(this.getMiddleBlockX(), y, this.getMiddleBlockZ());
     }
 
+    public BlockPos getCrossingBlockPosition(CellPos other, int y) {
+        return new BlockPos((getMiddleBlockX() + other.getMiddleBlockX()) / 2, y,
+            (getMiddleBlockZ() + other.getMiddleBlockZ()) / 2);
+    }
+
     public BlockPos getWorldPosition(int y) {
         return new BlockPos(this.getMinBlockX(), y, this.getMinBlockZ());
     }
