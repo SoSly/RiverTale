@@ -62,7 +62,7 @@ final class ChunkWaterPlacement {
         }
     }
 
-    void fillBeds(@Nullable RiverBiomePainting painting) {
+    void fillBeds(@Nullable RiverBiomePainting painting, @Nullable RiverCarverProtection.Builder protection) {
         for (int index = 0; index < fills.length; index++) {
             WaterFill fill = fills[index];
             if (fill == null || floors[index] < chunk.getMinBuildHeight() || floors[index] >= fill.topY()) {
@@ -71,10 +71,16 @@ final class ChunkWaterPlacement {
             int x = index / 16;
             int z = index % 16;
             int top = fill(x, z, floors[index] + 1, fill.topY(), fill.current(), fill.surfaceLowering());
-            if (painting != null && top > floors[index]) {
+            if (top <= floors[index]) {
+                continue;
+            }
+            if (protection != null) {
+                protection.addFloor(x, floors[index], z);
+            }
+            if (painting != null) {
                 painting.paint(x, z, floors[index], top + 1);
             }
-            if (top > floors[index] && isFloodEdge(index, x, z)) {
+            if (isFloodEdge(index, x, z)) {
                 chunk.markPosForPostprocessing(chunk.getPos().getBlockAt(x, top, z));
             }
         }
