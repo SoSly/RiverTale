@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mockStatic;
 
 class LakeRoutingTest {
     private final CellPos source = new CellPos(2, 3);
@@ -60,7 +62,7 @@ class LakeRoutingTest {
         cell(lip, 123, FlowDirection.EAST);
         CellPos slope = new CellPos(5, 2);
         cell(slope, 122, FlowDirection.EAST);
-        RiverRegion region = build();
+        RiverRegion region = build(pos -> 131);
         assertEquals(List.of(source, entry, lip, slope, outlet), region.flowlines().get(0).cells());
         assertEquals(Feature.KETTLE, region.cells().get(pocket).feature());
         assertEquals(2, region.cells().get(pocket).cell().overFill());
@@ -105,6 +107,44 @@ class LakeRoutingTest {
     }
 
     @Test
+    void aDrainedLakeRemovesInletsCrossingsAndSharedDownstreamRoutes() {
+        CellPos sill = new CellPos(4, 3);
+        CellPos confluence = new CellPos(5, 3);
+        terrain.put(confluence, RiverWorld.land(confluence, 131, Feature.CONFLUENCE, List.of()));
+        var lake = new Flowline.Lake(Feature.KETTLE, Map.of(entry, 9, pocket, 7), true);
+        var throughLake = new Flowline(List.of(source, entry, sill, confluence, outlet), outlet, true, List.of(lake));
+        var inlet = path(new CellPos(3, 0), pocket, entry, sill, confluence, outlet);
+        var downstreamTributary = path(new CellPos(6, 4), confluence, outlet);
+        var crossing = path(new CellPos(2, 2), new CellPos(3, 3), new CellPos(3, 4));
+        var separate = path(new CellPos(0, 6), new CellPos(1, 6), new CellPos(2, 6));
+        var candidates = List.of(throughLake, inlet, downstreamTributary, crossing, separate);
+        var root = source.getRegion();
+        var data = world.prepare(root, source).data();
+        try (var traces = mockStatic(SourceTrace.class)) {
+            traces.when(() -> SourceTrace.trace(any(Region.class), any(FlowlineTracer.class)))
+                .thenAnswer(call -> call.getArgument(0, Region.class).pos().equals(root) ? candidates : List.of());
+            RiverRegion wet = RiverNetwork.assemble(Set.of(root), data, pos -> 131).get(root);
+            assertEquals(Set.copyOf(candidates), Set.copyOf(wet.flowlines()));
+            assertFalse(wet.lakeFills().isEmpty());
+
+            RiverRegion dry = RiverNetwork.assemble(Set.of(root), data, pos -> 80).get(root);
+            assertEquals(List.of(separate), dry.flowlines());
+            assertTrue(dry.lakes().isEmpty());
+            assertTrue(dry.lakeFills().isEmpty());
+            assertEquals(1, dry.watersheds().size());
+            assertEquals(Set.copyOf(separate.cells()), dry.watersheds().get(0).allCells());
+            for (Flowline rejected : List.of(throughLake, inlet, downstreamTributary, crossing)) {
+                for (CellPos pos : rejected.cells()) {
+                    assertNull(dry.watershedAt(pos));
+                    assertEquals(0, dry.cells().get(pos).cell().overFill());
+                }
+            }
+            assertEquals(Feature.RUN, dry.cells().get(entry).feature());
+            assertEquals(Feature.RUN, dry.cells().get(pocket).feature());
+        }
+    }
+
+    @Test
     void fifthCellEndsAnInlandWatershedAtAnEndorheicLake() {
         world.regions(List.of(new Region(source.getRegion(), RegionType.INLAND,
             List.of(new Boundary(outlet, new CellPos(7, 2), BoundaryType.BASIN)))));
@@ -112,7 +152,7 @@ class LakeRoutingTest {
         cell(new CellPos(4, 1), 125, FlowDirection.SOUTHWEST);
         CellPos fifth = new CellPos(5, 1);
         cell(fifth, 128, FlowDirection.WEST);
-        RiverRegion region = build();
+        RiverRegion region = build(pos -> 131);
         assertEquals(List.of(source, entry), region.flowlines().get(0).cells());
         assertEquals(entry, region.watershedAt(source).terminus(source).orElseThrow());
         assertEquals(Feature.ENDORHEIC, region.cells().get(entry).feature());
@@ -191,6 +231,10 @@ class LakeRoutingTest {
         cell(outlet, 80);
 
         return world.prepare(head.getRegion(), head).trace(head);
+    }
+
+    private static Flowline path(CellPos... cells) {
+        return new Flowline(List.of(cells), cells[cells.length - 1], true);
     }
 
     private RiverRegion build() {

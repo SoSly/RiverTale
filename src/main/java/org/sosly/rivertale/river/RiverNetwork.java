@@ -1,5 +1,6 @@
 package org.sosly.rivertale.river;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -64,16 +65,16 @@ final class RiverNetwork {
         checkCancelled.run();
         FlowlinePreparation.Result traced = FlowlinePreparation.prepare(roots, new FlowlineTracer(data), checkCancelled);
         checkCancelled.run();
-        List<Flowline> flowlines = WatershedPreparation.gather(traced);
-        checkCancelled.run();
-        List<Watershed> topology = WatershedBuilder.build(flowlines);
-        data = withLakes(data, flowlines, topology);
-        List<Lake> lakes = flowlines.stream().flatMap(path -> path.lakes().stream()).distinct().toList();
-        Floods floods = planFloods(roots, lakes, data, lakeGround, meanderSeed, checkCancelled);
+        List<Flowline> tracedPaths = WatershedPreparation.gather(traced);
+        Drainage drainage = retainDrainage(roots, tracedPaths, data, lakeGround, meanderSeed, checkCancelled);
+        data = drainage.data();
+        List<Flowline> flowlines = drainage.flowlines();
+        List<Lake> lakes = drainage.lakes();
+        Floods floods = drainage.floods();
         Map<CellPos, CellPos> seaCrossings = seaCrossings(flowlines, data);
         List<Watershed> watersheds = new ArrayList<>();
         CommonConfig config = CommonConfig.get();
-        for (Watershed watershed : topology) {
+        for (Watershed watershed : drainage.topology()) {
             checkCancelled.run();
             watersheds.add(watershed.withElevations(data, config.riseRunRatio(), ground, floods.surfaces())
                 .withFlowAccumulation(config.sourceFlow(), config.flowPerCell()));
@@ -96,6 +97,78 @@ final class RiverNetwork {
         return result;
     }
 
+    private static Drainage retainDrainage(Set<RegionPos> roots, List<Flowline> paths, PreparedRiverData terrain,
+                                            Function<ChunkPos, int[]> ground, long seed, Runnable checkCancelled) {
+        Map<ChunkPos, int[]> sampledGround = new HashMap<>();
+        while (true) {
+            checkCancelled.run();
+            List<Watershed> topology = WatershedBuilder.build(paths);
+            PreparedRiverData data = withLakes(terrain, paths, topology);
+            List<Lake> lakes = paths.stream().flatMap(path -> path.lakes().stream()).distinct().toList();
+            Floods floods = planFloods(roots, lakes, data, chunk -> sampledGround.computeIfAbsent(chunk, ground), seed, checkCancelled);
+            if (floods.rejected().isEmpty()) {
+                return new Drainage(data, paths, topology, lakes, floods);
+            }
+            paths = prune(paths, floods.rejected(), checkCancelled);
+        }
+    }
+
+    private static List<Flowline> prune(List<Flowline> paths, Set<CellPos> rejected, Runnable checkCancelled) {
+        Map<CellPos, List<Flowline>> byCell = new HashMap<>();
+        Map<CellPos, List<Flowline>> byCrossing = new HashMap<>();
+        for (Flowline path : paths) {
+            checkCancelled.run();
+            occupied(path).forEach(cell -> byCell.computeIfAbsent(cell, ignored -> new ArrayList<>()).add(path));
+            crossings(path).forEach(square -> byCrossing.computeIfAbsent(square, ignored -> new ArrayList<>()).add(path));
+        }
+        Set<Flowline> removed = new HashSet<>();
+        ArrayDeque<Flowline> pending = new ArrayDeque<>();
+        enqueue(rejected, byCell, removed, pending);
+        while (!pending.isEmpty()) {
+            checkCancelled.run();
+            Flowline path = pending.remove();
+            enqueue(occupied(path), byCell, removed, pending);
+            enqueue(crossings(path), byCrossing, removed, pending);
+        }
+        return paths.stream().filter(path -> !removed.contains(path)).toList();
+    }
+
+    private static void enqueue(Collection<CellPos> positions, Map<CellPos, List<Flowline>> index,
+                                Set<Flowline> removed, ArrayDeque<Flowline> pending) {
+        for (CellPos pos : positions) {
+            List<Flowline> paths = index.remove(pos);
+            if (paths == null) {
+                continue;
+            }
+            for (Flowline path : paths) {
+                if (removed.add(path)) {
+                    pending.add(path);
+                }
+            }
+        }
+    }
+
+    private static Collection<CellPos> occupied(Flowline path) {
+        if (path.lakes().isEmpty()) {
+            return path.cells();
+        }
+        Set<CellPos> occupied = new HashSet<>(path.cells());
+        path.lakes().forEach(lake -> occupied.addAll(lake.depths().keySet()));
+        return occupied;
+    }
+
+    private static Set<CellPos> crossings(Flowline path) {
+        Set<CellPos> squares = new HashSet<>();
+        for (int i = 1; i < path.cells().size(); i++) {
+            CellPos from = path.cells().get(i - 1);
+            CellPos to = path.cells().get(i);
+            if (from.x() != to.x() && from.z() != to.z()) {
+                squares.add(new CellPos(Math.min(from.x(), to.x()), Math.min(from.z(), to.z())));
+            }
+        }
+        return squares;
+    }
+
     private static Map<CellPos, CellPos> seaCrossings(List<Flowline> paths, PreparedRiverData data) {
         Map<CellPos, CellPos> crossings = new HashMap<>();
         for (Flowline path : paths) {
@@ -116,7 +189,7 @@ final class RiverNetwork {
         Map<CellPos, Integer> surfaces = new HashMap<>();
         Map<RegionPos, Map<ChunkPos, List<Fill>>> regions = new HashMap<>();
         Set<Map<CellPos, Integer>> footprints = new HashSet<>();
-        Map<ChunkPos, int[]> sampledGround = new HashMap<>();
+        Set<CellPos> rejected = new HashSet<>();
         int seaY = data.seaLevel() - 1;
         for (Lake lake : lakes) {
             Map<CellPos, CellData> members = new HashMap<>();
@@ -135,9 +208,12 @@ final class RiverNetwork {
             members.keySet().stream().map(CellPos::getRegion).distinct().map(data.regions()::get).filter(Objects::nonNull)
                 .flatMap(region -> region.boundaries().stream()).filter(boundary -> boundary.type() == BoundaryType.OCEAN)
                 .map(Boundary::water).forEach(ocean::add);
-            LakeFloodplain.Result flood = LakeFloodplain.plan(lake, members, chunk -> sampledGround.computeIfAbsent(chunk, ground),
-                seed, preferredY, seaY,
+            LakeFloodplain.Result flood = LakeFloodplain.plan(lake, members, ground, seed, preferredY, seaY,
                 point -> !ocean.isEmpty() && ocean.contains(new CellPos(point)), checkCancelled);
+            if (flood.byRegion().isEmpty()) {
+                rejected.addAll(lake.depths().keySet());
+                continue;
+            }
             members.keySet().forEach(pos -> surfaces.merge(pos, flood.surfaceY() + 1, Math::min));
             flood.byRegion().forEach((region, chunks) -> {
                 if (!roots.contains(region)) {
@@ -148,14 +224,18 @@ final class RiverNetwork {
                     .add(new Fill(flood.surfaceY(), columns)));
             });
         }
-        return new Floods(surfaces, regions);
+        return new Floods(surfaces, regions, rejected);
     }
 
     private static boolean isLake(Feature feature) {
         return feature == Feature.KETTLE || feature == Feature.ENDORHEIC;
     }
 
-    private record Floods(Map<CellPos, Integer> surfaces, Map<RegionPos, Map<ChunkPos, List<Fill>>> regions) {}
+    private record Drainage(PreparedRiverData data, List<Flowline> flowlines, List<Watershed> topology, List<Lake> lakes,
+                            Floods floods) {}
+
+    private record Floods(Map<CellPos, Integer> surfaces, Map<RegionPos, Map<ChunkPos, List<Fill>>> regions,
+                          Set<CellPos> rejected) {}
 
     static PreparedRiverData withLakes(PreparedRiverData data, List<Flowline> paths, List<Watershed> topology) {
         if (paths.stream().allMatch(path -> path.lakes().isEmpty())) {
