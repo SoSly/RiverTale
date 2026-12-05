@@ -44,7 +44,7 @@ class SteppedCarverTest {
         when(watershed.flow(upstream.pos())).thenReturn(OptionalDouble.of(18));
         when(watershed.flow(course.pos())).thenReturn(OptionalDouble.of(18));
         FeatureHandler handler = feature.handler;
-        List<RiverSpline> reaches = handler.buildSplines(course, List.of(upstream), Optional.of(downstream), 42);
+        List<RiverSpline> reaches = handler.buildWaterlineSplines(course, List.of(upstream), Optional.of(downstream), 42, 63);
         Map<ChunkPos, List<CarveProposal>> chunks = new HashMap<>();
         for (RiverSpline reach : reaches) {
             if (reach.pointAt(0).y != reach.pointAt(1).y) {

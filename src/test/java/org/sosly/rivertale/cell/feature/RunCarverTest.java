@@ -64,12 +64,40 @@ class RunCarverTest {
 
         List<CarveProposal> ending = Feature.RUN.handler.carve(middle, watershed, chunkAtJoin, 42);
         List<CarveProposal> starting = Feature.RUN.handler.carve(downstream, watershed, chunkAtJoin, 42);
-        double expectedBed = 80 - 2 * (1 - 0.5 / (8.5 * 8.5));
+        double expectedBed = 79 - 2 * (1 - 0.5 / (8.5 * 8.5));
         assertEquals(expectedBed, at(ending, size, size / 2).bedY(), 1e-9);
         ChunkPos beforeJoin = new ChunkPos(chunkAtJoin.x - 1, chunkAtJoin.z);
         List<CarveProposal> entering = Feature.RUN.handler.carve(downstream, watershed, beforeJoin, 42);
         assertEquals(expectedBed, at(entering, size - 1, size / 2).bedY(), 1e-9);
         assertTrue(Math.abs(at(ending, size, size / 2).bedY() - at(starting, size, size / 2).bedY()) < 0.1);
+    }
+
+    @Test
+    void keepsTheWaterlineAtOceanHeightWithoutClampingTheBed() {
+        Cell from = cell(0, 0).withCellY(63);
+        Cell to = cell(1, 0).withCellY(62);
+        Watershed watershed = mock(Watershed.class);
+        when(watershed.downstream(from.pos())).thenReturn(to.pos());
+        when(watershed.elevatedCell(to.pos())).thenReturn(to);
+        when(watershed.flow(from.pos())).thenReturn(OptionalDouble.of(1));
+        int x = from.pos().getMaxBlockX() - 1;
+        int z = from.pos().getMiddleBlockZ();
+
+        List<CarveProposal> cuts = Feature.RUN.handler.carve(from, watershed, new ChunkPos(x >> 4, z >> 4), 42);
+
+        assertEquals(61, Math.round(at(cuts, x, z).bedY()));
+    }
+
+    @Test
+    void carvesFromThePreparedWaterlineRatherThanRebuildingTheReferenceSpline() {
+        Cell from = cell(0, 0);
+        Watershed watershed = mock(Watershed.class);
+        when(watershed.flow(from.pos())).thenReturn(OptionalDouble.of(1));
+        when(watershed.waterlineSplines(from.pos())).thenReturn(List.of(t -> new Vec3(16 * t, 70, 8.5)));
+
+        List<CarveProposal> cuts = Feature.RUN.handler.carve(from, watershed, new ChunkPos(0, 0), 42);
+
+        assertEquals(69, Math.round(at(cuts, 8, 8).bedY()));
     }
 
     private void link(Watershed watershed, Cell from, Cell to, Cell next, double flow) {

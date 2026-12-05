@@ -4,6 +4,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToIntFunction;
+import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,12 +78,13 @@ class LakeRoutingTest {
         CellPos fifth = new CellPos(5, 1);
         cell(fifth, 128, FlowDirection.WEST);
 
-        RiverRegion region = build();
+        BlockPos entrance = source.getCrossingBlockPosition(entry, 0);
+        RiverRegion region = build(pos -> pos.equals(entrance) ? 117 : 131);
 
         assertEquals(List.of(source, entry, lip, fifth, outlet), region.flowlines().get(0).cells());
         assertTrue(region.flowlines().get(0).lakes().isEmpty());
-        assertEquals(119, region.watershedAt(source).cellY(lip).orElseThrow());
-        assertEquals(119, region.watershedAt(source).cellY(fifth).orElseThrow());
+        assertEquals(117, region.watershedAt(source).cellY(lip).orElseThrow());
+        assertEquals(117, region.watershedAt(source).cellY(fifth).orElseThrow());
     }
 
     @Test
@@ -174,8 +177,12 @@ class LakeRoutingTest {
     }
 
     private RiverRegion build() {
+        return build(pos -> RiverWorld.LAND_HEIGHT);
+    }
+
+    private RiverRegion build(ToIntFunction<BlockPos> crossingHeight) {
         FlowlineTracer tracer = world.prepare(source.getRegion(), source);
-        return RiverNetwork.assemble(Set.of(source.getRegion()), tracer.data()).get(source.getRegion());
+        return RiverNetwork.assemble(Set.of(source.getRegion()), tracer.data(), crossingHeight).get(source.getRegion());
     }
 
     private void cell(CellPos pos, int y, FlowDirection... flow) {

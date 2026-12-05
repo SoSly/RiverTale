@@ -7,12 +7,16 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.IntStream;
+import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.feature.Feature;
+import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WatershedElevationTest {
     private static final CellPos A = new CellPos(0, 0);
@@ -32,11 +36,44 @@ class WatershedElevationTest {
     }
 
     @Test
+    void samplesTheEntryCrossingInsteadOfTheReceivingCellAverage() {
+        CellPos outlet = new CellPos(3, 0);
+        PreparedRiverData data = samples(63, Map.of(A, sample(A, 215), B, sample(B, 130), C, sample(C, 223),
+            outlet, sample(outlet, 240)));
+        int size = CommonConfig.get().cellBlocks();
+        Map<BlockPos, Integer> crossings = Map.of(new BlockPos(size, 0, size / 2), 220,
+            new BlockPos(2 * size, 0, size / 2), 201, new BlockPos(3 * size, 0, size / 2), 230);
+        Watershed watershed = Watershed.fromLinks(outlet, Map.of(A, B, B, C, C, outlet))
+            .withElevations(data, 0, crossings::get);
+
+        assertEquals(List.of(215, 215, 201), elevations(watershed));
+        assertEquals(201, watershed.cellY(outlet).orElseThrow());
+        assertEquals(130, data.cell(B).height());
+        assertTrue(Feature.WATERFALL.handler.classify(watershed.elevatedCell(B), watershed));
+    }
+
+    @Test
+    void confluenceUsesTheLowestCappedEntranceEvenIfItsTributaryIsHigher() {
+        CellPos southernSource = new CellPos(1, 1);
+        PreparedRiverData data = samples(63, Map.of(A, sample(A, 215), B, sample(B, 240),
+            southernSource, sample(southernSource, 230)));
+        int size = CommonConfig.get().cellBlocks();
+        Map<BlockPos, Integer> crossings = Map.of(new BlockPos(size, 0, size / 2), 220,
+            new BlockPos(size + size / 2, 0, size), 208);
+        Watershed watershed = Watershed.fromLinks(B, Map.of(A, B, southernSource, B))
+            .withElevations(data, 0, crossings::get);
+
+        assertEquals(208, watershed.cellY(B).orElseThrow());
+        assertEquals(215, watershed.cellY(A).orElseThrow());
+        assertEquals(230, watershed.cellY(southernSource).orElseThrow());
+    }
+
+    @Test
     void propagatesThroughTheConfluenceWithoutLoweringTheOtherTributary() {
         Watershed junction = Watershed.fromLinks(C, Map.of(A, C, B, C));
         PreparedRiverData data = samples(63, 66, 80, 72);
 
-        assertEquals(List.of(66, 80, 66), elevations(junction.withElevations(data, 0)));
+        assertEquals(List.of(66, 80, 66), elevations(junction.withElevations(data, 0, pos -> 72)));
         assertEquals(72, data.cell(C).height());
         assertEquals(OptionalInt.empty(), data.cell(C).cell().cellY());
     }
@@ -83,7 +120,8 @@ class WatershedElevationTest {
         CellPos outlet = new CellPos(3, 0);
         Watershed junction = Watershed.fromLinks(outlet, Map.of(A, C, B, C, C, outlet));
         PreparedRiverData data = samples(63, Map.of(A, sample(A, 66), B, sample(B, 80), C, sample(C, 65), outlet, sample(outlet, 64)));
-        Watershed graded = junction.withElevations(data, 2);
+        BlockPos outletEntry = C.getCrossingBlockPosition(outlet, 0);
+        Watershed graded = junction.withElevations(data, 2, pos -> pos.equals(outletEntry) ? 64 : 65);
 
         assertEquals(List.of(68, 80, 66), elevations(graded));
         assertEquals(64, graded.cellY(outlet).orElseThrow());
@@ -100,13 +138,16 @@ class WatershedElevationTest {
                 links.put(pos, positions.get(i - 1));
             }
         }
-        Watershed graded = Watershed.fromLinks(positions.get(0), links).withElevations(samples(63, samples), ratio);
+        int size = CommonConfig.get().cellBlocks();
+        Watershed graded = Watershed.fromLinks(positions.get(0), links)
+            .withElevations(samples(63, samples), ratio, pos -> heights[pos.getX() / size - 1]);
         return positions.stream().map(pos -> graded.cellY(pos).orElseThrow()).toList();
     }
 
     private List<Integer> chainElevations(int seaLevel, int source, int middle, int outlet) {
         Watershed topology = Watershed.fromLinks(C, Map.of(A, B, B, C));
-        return elevations(topology.withElevations(samples(seaLevel, source, middle, outlet), 0));
+        return elevations(topology.withElevations(samples(seaLevel, source, middle, outlet), 0,
+            pos -> pos.getX() == B.getMinBlockX() ? middle : outlet));
     }
 
     private List<Integer> elevations(Watershed watershed) {

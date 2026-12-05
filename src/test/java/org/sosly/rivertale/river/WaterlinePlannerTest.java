@@ -1,0 +1,109 @@
+package org.sosly.rivertale.river;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.phys.Vec3;
+import org.junit.jupiter.api.Test;
+import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.feature.Feature;
+import org.sosly.rivertale.config.CommonConfig;
+import org.sosly.rivertale.core.CellPos;
+import org.sosly.rivertale.region.Region;
+import org.sosly.rivertale.region.RegionType;
+import org.sosly.rivertale.river.PreparedRiverData.CellData;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class WaterlinePlannerTest {
+    @Test
+    void samplesEveryFourHorizontalBlocksWithASeparateEndSample() {
+        RiverSpline reach = t -> new Vec3(13 * t, 240 - 12 * t, 0);
+        List<BlockPos> samples = new ArrayList<>();
+        WaterlineReach waterline = new WaterlineReach(reach, pos -> {
+            samples.add(pos);
+            return pos.getX() == 4 ? 224 : 228;
+        }, 63, Double.POSITIVE_INFINITY);
+
+        assertEquals(List.of(new BlockPos(0, 0, 0), new BlockPos(4, 0, 0), new BlockPos(8, 0, 0),
+            new BlockPos(12, 0, 0), new BlockPos(13, 0, 0)), samples);
+        assertEquals(new Vec3(2, 225, 0), waterline.pointAt(2.0 / 13));
+        assertEquals(new Vec3(4, 223, 0), waterline.pointAt(4.0 / 13));
+        assertEquals(new Vec3(8, 223, 0), waterline.pointAt(8.0 / 13));
+        assertEquals(new Vec3(13, 223, 0), waterline.pointAt(1));
+    }
+
+    @Test
+    void keepsThePlannedProfileWhenItIsAlreadyLowerButNeverDropsBelowTheSeaFloor() {
+        RiverSpline planned = t -> new Vec3(12 * t, 100 - 6 * t, 0);
+        WaterlineReach highGround = new WaterlineReach(planned, pos -> 228, 63, Double.POSITIVE_INFINITY);
+        WaterlineReach lowGround = new WaterlineReach(planned, pos -> pos.getX() == 4 ? 58 : 228, 63,
+            Double.POSITIVE_INFINITY);
+
+        assertEquals(planned.pointAt(0.25), highGround.pointAt(0.25));
+        assertEquals(62, lowGround.pointAt(4.0 / 12).y);
+        assertEquals(62, lowGround.pointAt(1).y);
+    }
+
+    @Test
+    void bothBranchesJoinTheSameWaterlineAndTheStemCantRiseFromIt() {
+        List<RiverSpline> paths = List.of(t -> new Vec3(8 * t, 90, 8 - 8 * t),
+            t -> new Vec3(8 * t, 90, 8 * t - 8), t -> new Vec3(8 + 8 * t, 90, 0));
+        List<WaterlineReach> reaches = WaterlinePlanner.planCell(paths,
+            pos -> pos.getZ() < 0 && pos.getX() > 1 ? 80 : 100, 63, Double.POSITIVE_INFINITY);
+
+        Vec3 join = new Vec3(8, 79, 0);
+        assertEquals(90, reaches.get(0).pointAt(0).y);
+        assertEquals(join, reaches.get(0).pointAt(1));
+        assertEquals(join, reaches.get(1).pointAt(1));
+        assertEquals(join, reaches.get(2).pointAt(0));
+        assertEquals(79, reaches.get(2).endY());
+    }
+
+    @Test
+    void lowersTheWholeWaterfallProfileWithoutMovingItsPathAndSharesTheExitDownstream() {
+        CellPos source = new CellPos(-4, 0);
+        CellPos falls = new CellPos(-3, 0);
+        CellPos outlet = new CellPos(-2, 0);
+        Watershed topology = Watershed.fromLinks(outlet, Map.of(source, falls, falls, outlet));
+        Map<CellPos, CellData> classified = Map.of(source, cell(source, Feature.RUN, 100),
+            falls, cell(falls, Feature.WATERFALL, 100), outlet, cell(outlet, Feature.RUN, 85));
+        List<RiverSpline> original = Feature.WATERFALL.handler.buildWaterlineSplines(classified.get(falls).cell(),
+            List.of(classified.get(source).cell()), Optional.of(classified.get(outlet).cell()), 42, 63);
+        Watershed watershed = topology.withWaterlines(classified,
+            pos -> pos.getX() > falls.getMinBlockX() && pos.getX() < falls.getMaxBlockX() ? 81 : 110, 63, 42, () -> { });
+        List<RiverSpline> adjusted = watershed.waterlineSplines(falls);
+
+        assertEquals(original.size(), adjusted.size());
+        double lastY = 99;
+        for (int i = 0; i < adjusted.size(); i++) {
+            for (int step = 0; step <= 20; step++) {
+                double t = step / 20.0;
+                Vec3 point = adjusted.get(i).pointAt(t);
+                assertEquals(original.get(i).pointAt(t).x, point.x);
+                assertEquals(original.get(i).pointAt(t).z, point.z);
+                assertTrue(point.y <= lastY);
+                lastY = point.y;
+            }
+        }
+        Vec3 exit = adjusted.get(adjusted.size() - 1).pointAt(1);
+        assertEquals(80, exit.y);
+        assertEquals(exit, watershed.waterlineSplines(outlet).get(0).pointAt(0));
+
+        Region region = new Region(falls.getRegion(), RegionType.FLUVIAL);
+        RiverRegion view = new RiverRegion(region, classified, List.of(), List.of(watershed));
+        CompoundTag encoded = WaterlinePreviewData.encode(view);
+        List<List<Vec3>> preview = WaterlinePreviewData.decode(encoded, region.pos(), CommonConfig.get().cellsPerRegion()).get(falls);
+        List<Vec3> last = preview.get(preview.size() - 1);
+        assertEquals(exit, last.get(last.size() - 1));
+    }
+
+    private static CellData cell(CellPos pos, Feature feature, int height) {
+        return new CellData(new Cell(pos, Set.of()).withFeature(feature).withCellY(height), height);
+    }
+}

@@ -41,7 +41,8 @@ public class Crater implements SourceFeature {
         List<CarveProposal> proposals = new ArrayList<>(SourceFeature.super.carveHeadwater(paths, flow, chunk, size));
         RiverSpline overflow = paths.get(0);
         Vec3 lip = overflow.pointAt(1);
-        Vec3 downstream = lip.subtract(overflow.pointAt(0)).normalize();
+        Vec3 rim = overflow.pointAt(0);
+        Vec3 downstream = new Vec3(lip.x - rim.x, 0, lip.z - rim.z).normalize();
         double lengthRadius = 7.0 * size / 24;
         double widthRadius = 5.0 * size / 12;
         Vec3 center = lip.subtract(downstream.scale(lengthRadius));

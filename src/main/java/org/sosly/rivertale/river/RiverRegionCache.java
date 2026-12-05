@@ -25,8 +25,8 @@ public final class RiverRegionCache {
     private final BiFunction<Set<RegionPos>, Runnable, Map<RegionPos, RiverRegion>> builder;
     private volatile Generation generation = new Generation(CompletableFuture.completedFuture(null));
 
-    public RiverRegionCache() {
-        this(RiverNetwork::build);
+    public RiverRegionCache(long meanderSeed) {
+        this((roots, checkCancelled) -> RiverNetwork.build(roots, checkCancelled, meanderSeed));
     }
 
     RiverRegionCache(BiFunction<Set<RegionPos>, Runnable, Map<RegionPos, RiverRegion>> builder) {

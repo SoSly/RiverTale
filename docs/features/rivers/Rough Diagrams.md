@@ -458,11 +458,11 @@ These passes store their results on the watershed, never in CellCache. Tracing r
 
 ### Elevation Assignment
 
-Elevation Assignment assigns `cellY`, one reference water elevation per cell. It reads the cell's average terrain sample from prepared data and clamps it to the top water block (configured sea level minus one). A source-to-outlet pass lowers a cell if one of its immediate upstream neighbors has a lower reference elevation.
+Elevation Assignment assigns `cellY`, one reference water elevation per cell. Sources use their average terrain height. Other cells use terrain sampled at each incoming crossing, at the midpoint between the two cell centers. Terrain heights are floored at the top sea water block (configured sea level minus one). In source-to-outlet order, each crossing is capped by its upstream cell's assigned elevation, and the receiving cell takes the lowest of its capped entrances. The same elevation is used at each entrance into that cell.
 
 An outlet-to-source pass enforces `riseRunRatio` along every reach. From the top water block or a higher terrain-based reference, the minimum rises by the ratio times the number of cell steps, rounded down to whole blocks. The default `0.25` requires one block of rise every four steps; `2` requires two blocks every step; `0` disables the grade. Each tributary inherits the grade at its confluence and continues independently.
 
-The last land cell can sit above sea level. If the assigned elevation is above the terrain sample, shaping can build up banks later. Entrance and exit heights are not assigned by this pass; they depend in part on the cell's feature classification.
+The last land cell can sit above sea level. If the sea floor or minimum grade raises the assigned elevation above the terrain sample, shaping can build up banks later. An ordinary crossing uses the receiving cell's assigned elevation for both the upstream reach's exit and the receiving reach's entrance. Feature classification and spline building consume the assigned heights. Routing and lake detection continue to use average terrain heights.
 
 **Future investigation:** A stretch where `CellY` stays well below `AverageY` could flag a candidate subterranean reach. Check the terrain directly above the route to see whether it can stay covered and where the river would go underground (a swallet) and return to the surface (a resurgence). The elevation gap alone does not distinguish a tunnel from an open cut.
 
@@ -528,6 +528,8 @@ sequenceDiagram
 ### Spline Building
 
 Spline Building generates smooth curves for river rendering by converting the cell-based watershed graph into continuous splines. Cells are processed in topological order (sources to terminus). Each cell's feature provides its Y profile function (Run interpolates linearly, Waterfall drops at waypoint, etc.), while XZ is interpolated via Catmull-Rom from waypoint to waypoint. Coarse sample points are generated and stored for distance lookups during terrain shaping. It does not carve.
+
+After feature classification, the planned spline is sampled at its endpoints and every four horizontal blocks along its path. Carving and preview share the resulting waterline. It starts one block below the reference spline and can only be lowered by the interpolated terrain ceiling (sampled terrain minus one) or a lower upstream waterline. Adjacent reaches share their crossing height, and junctions inherit the lowest incoming waterline. The waterline is floored at the top sea water block (sea level minus one). This pass does not change feature classification or channel depth, so the bed can lie below the waterline floor.
 
 ```mermaid
 sequenceDiagram

@@ -15,6 +15,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.biome.BiomeManager;
@@ -130,7 +131,9 @@ public class VisCommand {
 
     private static void sendUpdate(ServerPlayer player) {
         EnumSet<VisMode> modes = ENABLED_MODES.getOrDefault(player.getUUID(), EnumSet.noneOf(VisMode.class));
-        int seaLevel = player.serverLevel().getChunkSource().getGenerator().getSeaLevel();
+        ServerChunkCache chunkSource = player.serverLevel().getChunkSource();
+        int seaLevel = RiverShaping.isActive(chunkSource.randomState())
+            ? RiverShaping.getSeaLevel() : chunkSource.getGenerator().getSeaLevel();
         Network.sendToPlayer(new TogglePacket(modes, seaLevel, BiomeManager.obfuscateSeed(player.serverLevel().getSeed())), player);
     }
 

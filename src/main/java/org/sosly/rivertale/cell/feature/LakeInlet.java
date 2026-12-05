@@ -1,13 +1,17 @@
 package org.sosly.rivertale.cell.feature;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.core.CellPos;
+import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.world.RiverShaping;
 
 interface LakeInlet extends FeatureHandler {
     @Override
@@ -15,15 +19,21 @@ interface LakeInlet extends FeatureHandler {
         if (lake.cellY().isEmpty()) {
             return List.of();
         }
+        List<Cell> entries = watershed.upstream(lake.pos()).stream().sorted(Comparator.comparingLong(CellPos::toLong))
+            .map(watershed::elevatedCell).toList();
+        List<RiverSpline> paths = watershed.waterlineSplines(lake.pos());
+        if (paths.isEmpty()) {
+            paths = buildWaterlineSplines(lake, entries, Optional.empty(), seed, RiverShaping.getSeaLevel());
+        }
         List<CarveProposal> cuts = new ArrayList<>();
-        for (CellPos pos : watershed.upstream(lake.pos())) {
-            Cell river = watershed.elevatedCell(pos);
+        for (int i = 0; i < entries.size(); i++) {
+            Cell river = entries.get(i);
             if (river.feature() == Feature.KETTLE || river.feature() == Feature.ENDORHEIC) {
                 continue;
             }
-            OptionalDouble flow = watershed.flow(pos);
+            OptionalDouble flow = watershed.flow(river.pos());
             if (flow.isPresent()) {
-                cuts.addAll(CourseCarver.inlet(CellCrossings.between(river, lake), CellCrossings.center(lake), flow.getAsDouble(), chunk));
+                cuts.addAll(CourseCarver.inlet(paths.get(i), flow.getAsDouble(), chunk));
             }
         }
         return cuts;

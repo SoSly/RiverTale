@@ -37,12 +37,12 @@ class WaterfallCarverTest {
 
         List<RiverSpline> paths = handler.buildSplines(falls, List.of(upstream), Optional.of(downstream), 42);
         RiverSpline face = paths.get(2);
-        assertEquals(98, bedAt(paths.get(0).pointAt(0)));
-        assertEquals(97, bedAt(face.pointAt(0).add(-1, 0, 0)));
+        assertEquals(97, bedAt(paths.get(0).pointAt(0)));
+        assertEquals(96, bedAt(face.pointAt(0).add(-1, 0, 0)));
         long faceBed = bedAt(face.pointAt(0.5));
-        assertTrue(faceBed < 97 && faceBed > 78);
-        assertEquals(78, bedAt(face.pointAt(1).add(1, 0, 0)));
-        assertEquals(78, bedAt(paths.get(3).pointAt(1)));
+        assertTrue(faceBed < 96 && faceBed > 77);
+        assertEquals(77, bedAt(face.pointAt(1).add(1, 0, 0)));
+        assertEquals(77, bedAt(paths.get(3).pointAt(1)));
     }
 
     private long bedAt(Vec3 point) {

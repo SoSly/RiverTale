@@ -34,6 +34,7 @@ final class RiverPreviewEncoding {
         tag.put("cells", encodeCells(data));
         Set<CellPos> merged = encodeWatersheds(tag, data.cells(), data.watersheds());
         tag.put("paths", encodePaths(data, merged));
+        tag.put("waterlines", WaterlinePreviewData.encode(data));
         return tag;
     }
 

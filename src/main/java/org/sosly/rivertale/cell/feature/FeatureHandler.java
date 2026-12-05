@@ -19,6 +19,11 @@ public interface FeatureHandler {
         return List.of();
     }
 
+    /** Returns the waterline paths used for carving and display. */
+    default List<RiverSpline> buildWaterlineSplines(Cell cell, List<Cell> entries, Optional<Cell> exit, long meanderSeed, int seaLevel) {
+        return buildSplines(cell, entries, exit, meanderSeed).stream().map(spline -> spline.asWaterline(seaLevel)).toList();
+    }
+
     /** Returns independent downstream paths, sharing the outgoing leg when tributaries merge. */
     default List<RiverSpline> buildSplines(Cell cell, List<Cell> entries, Optional<Cell> exit, long meanderSeed) {
         if (entries.isEmpty() && exit.isEmpty()) {
