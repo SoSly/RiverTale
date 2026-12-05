@@ -3,11 +3,15 @@ package org.sosly.rivertale.event;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -60,7 +64,8 @@ public class ServerLifecycleHandler {
         RegionTypeCache.init();
         RegionCache.init();
 
-        RiverShaping.init(context.levels.waterLevel, randomState, BiomeManager.obfuscateSeed(serverLevel.getSeed()));
+        Holder<Biome> riverBiome = serverLevel.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.RIVER);
+        RiverShaping.init(context.levels.waterLevel, randomState, BiomeManager.obfuscateSeed(serverLevel.getSeed()), riverBiome);
         RiverTale.LOGGER.info("Rivertale initialized with RTF base terrain samples and sea level {}", context.levels.waterLevel);
     }
 

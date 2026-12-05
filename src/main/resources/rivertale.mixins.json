@@ -6,12 +6,18 @@
   "refmap": "rivertale.refmap.json",
   "mixins": [
     "BoatMixin",
+    "ChunkCurrentMixin",
     "ChunkGeneratorMixin",
     "ChunkMapMixin",
+    "ChunkPacketCurrentMixin",
+    "FlowingFluidMixin",
+    "LevelChunkCurrentMixin",
     "NaturalSpawnerMixin",
-    "NoiseBasedChunkGeneratorMixin"
+    "NoiseBasedChunkGeneratorMixin",
+    "SeagrassFeatureMixin"
   ],
   "client": [
+    "RenderChunkCurrentMixin"
   ],
   "injectors": {
     "defaultRequire": 1

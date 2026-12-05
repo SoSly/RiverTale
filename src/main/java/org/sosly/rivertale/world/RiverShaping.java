@@ -5,7 +5,9 @@ import java.util.List;
 import java.util.function.Function;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -32,7 +34,11 @@ public class RiverShaping {
     private RiverShaping() {}
 
     public static void init(int waterLevel, RandomState state, long meanderSeed) {
-        world = new ActiveWorld(state, waterLevel, meanderSeed, new RiverRegionCache(meanderSeed));
+        init(waterLevel, state, meanderSeed, null);
+    }
+
+    public static void init(int waterLevel, RandomState state, long meanderSeed, @Nullable Holder<Biome> riverBiome) {
+        world = new ActiveWorld(state, waterLevel, meanderSeed, new RiverRegionCache(meanderSeed), riverBiome);
     }
 
     public static void shutdown() {
@@ -83,7 +89,7 @@ public class RiverShaping {
         List<CarveProposal> proposals = carveNearby(pos, reach, active.meanderSeed(), active.rivers()::getOrBuild,
             feature -> feature.handler);
         if (!proposals.isEmpty()) {
-            ChunkCarving.apply(chunk, pos, proposals, ground);
+            RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, proposals, ground, active.riverBiome()));
         }
     }
 
@@ -120,7 +126,8 @@ public class RiverShaping {
                     continue;
                 }
                 if (data.feature() == Feature.KETTLE || data.feature() == Feature.ENDORHEIC) {
-                    proposals.addAll(LakeCarver.carve(pos, data, region.cells(), region.lakes(), chunk, meanderSeed));
+                    int inletCap = region.lakeInletCaps().getOrDefault(pos, Integer.MAX_VALUE);
+                    proposals.addAll(LakeCarver.carve(pos, data, region.cells(), region.lakes(), chunk, meanderSeed, inletCap));
                 }
                 Watershed watershed = region.watershedAt(pos);
                 if (watershed != null) {
@@ -175,6 +182,7 @@ public class RiverShaping {
         return cache.setFeatureIfNone(Feature.classify(cell, watershed));
     }
 
-    private record ActiveWorld(RandomState state, int seaLevel, long meanderSeed, RiverRegionCache rivers) {
+    private record ActiveWorld(RandomState state, int seaLevel, long meanderSeed, RiverRegionCache rivers,
+                               @Nullable Holder<Biome> riverBiome) {
     }
 }

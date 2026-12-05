@@ -5,6 +5,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.world.RiverCurrents;
 
 final class SteepFace {
     private static final double JOINT_OVERLAP = 0.5;
@@ -25,7 +26,7 @@ final class SteepFace {
         double run = Math.hypot(delta.x, delta.z);
         Vec3 across = new Vec3(-delta.z / run, 0, delta.x / run);
         Vec3 inward = along.cross(across);
-        Frame frame = new Frame(start, along, across, inward, length, dimensions);
+        Frame frame = new Frame(start, along, across, inward, length, dimensions, RiverCurrents.falling(along));
         ChannelSection bounds = dimensions.bounds();
         double width = bounds.halfWidth();
         double depth = Math.max(OUTWARD_CLEARANCE, bounds.depth() + EXTRA_INWARD_DEPTH);
@@ -45,7 +46,8 @@ final class SteepFace {
         }
     }
 
-    private record Frame(Vec3 origin, Vec3 along, Vec3 across, Vec3 inward, double length, ChannelSection.Range dimensions) {
+    private record Frame(Vec3 origin, Vec3 along, Vec3 across, Vec3 inward, double length, ChannelSection.Range dimensions,
+                         int current) {
         void carveColumn(int x, int z, int minY, int maxY, List<CarveProposal> proposals) {
             double dx = x + 0.5 - origin.x;
             double dz = z + 0.5 - origin.z;
@@ -60,12 +62,12 @@ final class SteepFace {
                 if (inside && !cutting) {
                     first = y;
                 } else if (!inside && cutting) {
-                    proposals.add(CarveProposal.face(x, z, first, y - 1));
+                    proposals.add(CarveProposal.wetFace(x, z, first, y - 1, current));
                 }
                 cutting = inside;
             }
             if (cutting) {
-                proposals.add(CarveProposal.face(x, z, first, maxY));
+                proposals.add(CarveProposal.wetFace(x, z, first, maxY, current));
             }
         }
 

@@ -40,7 +40,7 @@ final class WaterlinePlanner {
                 }
             }
         }
-        return planned;
+        return SurfaceTaperPlanner.plan(watershed, planned, checkCancelled);
     }
 
     static List<WaterlineReach> planCell(List<RiverSpline> paths, ToIntFunction<BlockPos> ground, int seaLevel, double entranceY) {

@@ -10,6 +10,11 @@ public interface RiverSpline {
     /** Samples the path from its start (0) to its end (1). */
     Vec3 pointAt(double t);
 
+    /** Returns the desired surface lowering in sixteenths of a block for the selected top water block. */
+    default int surfaceLoweringAt(double t, int waterY) {
+        return 0;
+    }
+
     default RiverSpline asWaterline(int seaLevel) {
         return t -> {
             Vec3 point = pointAt(t);

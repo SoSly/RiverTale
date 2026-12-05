@@ -14,6 +14,7 @@ import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.world.RiverCurrents;
 import org.sosly.rivertale.world.RiverShaping;
 
 final class CourseCarver {
@@ -119,7 +120,8 @@ final class CourseCarver {
             if (reachesChunk(start, end, chunk)) {
                 ChannelSection.Range dimensions = new ChannelSection.Range(Mth.lerp(startParam, startFlow, endFlow),
                     Mth.lerp(endParam, startFlow, endFlow), profile.minimumShare(startParam), profile.minimumShare(endParam));
-                nearby.add(new Segment(start, end, spline, startParam, endParam, dimensions, SteepFace.applies(start, end)));
+                nearby.add(new Segment(start, end, spline, startParam, endParam, dimensions, SteepFace.applies(start, end),
+                    RiverCurrents.heading(end.subtract(start))));
             }
             start = end;
         }
@@ -155,8 +157,11 @@ final class CourseCarver {
         double halfWidth = section.halfWidth();
         double depth = section.depth();
         double influence = 1 - bestDistanceSquared / (halfWidth * halfWidth);
+        double t = Mth.lerp(nearestFraction, nearest.startParam(), nearest.endParam());
+        int waterY = Mth.floor(nearest.waterline().pointAt(t).y);
         if (influence * depth > 0.5) {
-            return new CarveProposal(x, z, Math.floor(nearest.yAt(nearestFraction)) - depth * influence, influence);
+            int lowering = nearest.waterline().surfaceLoweringAt(t, waterY);
+            return CarveProposal.wetBed(x, z, waterY - depth * influence, influence, waterY, nearest.current(), lowering);
         }
         double wetRadius = halfWidth * Math.sqrt(1 - 0.5 / depth);
         double distance = Math.sqrt(bestDistanceSquared) - wetRadius;
@@ -164,15 +169,11 @@ final class CourseCarver {
         if (distance >= reach) {
             return null;
         }
-        return CarveProposal.bank(x, z, Math.floor(nearest.yAt(nearestFraction)), Math.max(0, distance), reach);
+        return CarveProposal.bank(x, z, waterY, Math.max(0, distance), reach);
     }
 
     private record Segment(Vec3 start, Vec3 end, RiverSpline waterline, double startParam, double endParam,
-                           ChannelSection.Range dimensions, boolean steep) {
-        double yAt(double fraction) {
-            return waterline.pointAt(Mth.lerp(fraction, startParam, endParam)).y;
-        }
-
+                           ChannelSection.Range dimensions, boolean steep, int current) {
         double project(double x, double z) {
             double dx = end.x - start.x;
             double dz = end.z - start.z;
