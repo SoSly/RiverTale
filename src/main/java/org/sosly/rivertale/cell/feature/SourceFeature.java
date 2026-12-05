@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.feature.ChannelSection.Profile;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
@@ -39,6 +40,6 @@ interface SourceFeature extends FeatureHandler {
     }
 
     default List<CarveProposal> carveHeadwater(List<RiverSpline> paths, double flow, ChunkPos chunk, int size) {
-        return CourseCarver.carve(paths, flow, flow, chunk, size);
+        return CourseCarver.carve(paths, flow, flow, chunk, size, Profile.HEADWATER_OUTLET);
     }
 }

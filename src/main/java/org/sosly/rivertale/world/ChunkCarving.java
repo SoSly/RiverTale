@@ -1,5 +1,6 @@
 package org.sosly.rivertale.world;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import net.minecraft.world.level.ChunkPos;
@@ -20,10 +21,15 @@ final class ChunkCarving {
         double[][] weights = new double[16][16];
         double[] ceilings = null;
         double[] banks = null;
+        List<CarveProposal> faces = new ArrayList<>();
         for (CarveProposal proposal : proposals) {
             int x = proposal.x() - pos.getMinBlockX();
             int z = proposal.z() - pos.getMinBlockZ();
             if (x < 0 || x >= 16 || z < 0 || z >= 16 || proposal.influence() <= 0) {
+                continue;
+            }
+            if (proposal.face() != null) {
+                faces.add(proposal);
                 continue;
             }
             int index = x * 16 + z;
@@ -63,6 +69,12 @@ final class ChunkCarving {
                 }
             }
         }
+        for (CarveProposal proposal : faces) {
+            CarveProposal.FaceCut face = proposal.face();
+            int x = proposal.x() - pos.getMinBlockX();
+            int z = proposal.z() - pos.getMinBlockZ();
+            clear(chunk, x, z, face.minY(), face.maxY());
+        }
     }
 
     private static double[] emptyTargets() {
@@ -97,14 +109,19 @@ final class ChunkCarving {
 
     private static void cutColumn(ChunkAccess chunk, int x, int z, int bedY) {
         int surfaceY = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z);
-        int startY = Math.max(bedY + 1, chunk.getMinBuildHeight());
-        if (surfaceY < startY) {
+        clear(chunk, x, z, bedY + 1, surfaceY);
+    }
+
+    private static void clear(ChunkAccess chunk, int x, int z, int minY, int maxY) {
+        int startY = Math.max(minY, chunk.getMinBuildHeight());
+        int endY = Math.min(maxY, chunk.getMaxBuildHeight() - 1);
+        if (endY < startY) {
             return;
         }
         Heightmap surface = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.WORLD_SURFACE_WG);
         Heightmap floor = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.OCEAN_FLOOR_WG);
         BlockState air = Blocks.AIR.defaultBlockState();
-        for (int y = startY; y <= surfaceY; y++) {
+        for (int y = startY; y <= endY; y++) {
             LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));
             if (section.getBlockState(x, y & 15, z).isAir()) {
                 continue;

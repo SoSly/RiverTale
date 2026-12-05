@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.feature.ChannelSection.Profile;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.config.SourceConfig;
 import org.sosly.rivertale.river.RiverSpline;
@@ -32,8 +33,10 @@ public class Snowmelt implements SourceFeature {
     public List<CarveProposal> carveHeadwater(List<RiverSpline> paths, double flow, ChunkPos chunk, int size) {
         List<CarveProposal> proposals = new ArrayList<>();
         for (int i = 0; i < paths.size(); i++) {
-            double discharge = i < paths.size() - 1 ? flow / 2 : flow;
-            proposals.addAll(CourseCarver.carve(List.of(paths.get(i)), discharge, discharge, chunk, size));
+            boolean stem = i == paths.size() - 1;
+            double discharge = stem ? flow : flow / 2;
+            Profile profile = stem ? Profile.HEADWATER_OUTLET : Profile.HEADWATER;
+            proposals.addAll(CourseCarver.carve(List.of(paths.get(i)), discharge, discharge, chunk, size, profile));
         }
         return proposals;
     }

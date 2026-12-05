@@ -63,7 +63,7 @@ class SteppedCarverTest {
                 }
             }
             assertNotNull(center);
-            assertEquals((long) middle.y - 2, Math.round(center.bedY()));
+            assertEquals((long) middle.y - 3, Math.round(center.bedY()));
         }
     }
 
