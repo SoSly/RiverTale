@@ -6,6 +6,7 @@ import java.util.function.Function;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.RandomState;
 import org.sosly.rivertale.cell.Cell;
@@ -22,6 +23,7 @@ import org.sosly.rivertale.river.PreparedRiverData.CellData;
 import org.sosly.rivertale.river.RiverRegion;
 import org.sosly.rivertale.river.RiverRegionCache;
 import org.sosly.rivertale.river.Watershed;
+import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
 
 public class RiverShaping {
@@ -63,7 +65,7 @@ public class RiverShaping {
         return active;
     }
 
-    public static void shape(ChunkAccess chunk, RandomState state) {
+    public static void shape(ChunkAccess chunk, RandomState state, BlockState ground) {
         ActiveWorld active = activeWorld(state);
         if (active == null) {
             return;
@@ -74,10 +76,14 @@ public class RiverShaping {
             return;
         }
 
-        List<CarveProposal> proposals = carveNearby(pos, CommonConfig.get().carvingSearchRadius(), active.meanderSeed(),
-            active.rivers()::getOrBuild, feature -> feature.handler);
+        CommonConfig config = CommonConfig.get();
+        int minimumReach = Math.max(BankProfile.MAX_CHANNEL_HALF_WIDTH + BankProfile.MAX_CHANNEL_BANK_REACH,
+            LakeCarver.searchReach(config.cellBlocks()));
+        int reach = Math.max(minimumReach, config.carvingSearchRadius());
+        List<CarveProposal> proposals = carveNearby(pos, reach, active.meanderSeed(), active.rivers()::getOrBuild,
+            feature -> feature.handler);
         if (!proposals.isEmpty()) {
-            ChunkCarving.apply(chunk, pos, proposals);
+            ChunkCarving.apply(chunk, pos, proposals, ground);
         }
     }
 

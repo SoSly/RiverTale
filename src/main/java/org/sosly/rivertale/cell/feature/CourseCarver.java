@@ -11,11 +11,12 @@ import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
+import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
 import org.sosly.rivertale.world.RiverShaping;
 
 final class CourseCarver {
-    private static final int MAX_HALF_WIDTH = 16;
+    private static final int MAX_REACH = BankProfile.MAX_CHANNEL_HALF_WIDTH + BankProfile.MAX_CHANNEL_BANK_REACH;
     private static final int SAMPLES_PER_CELL_BLOCK = 3;
     // At depth one, a parabola only cuts columns inside halfWidth / sqrt(2) after rounding.
     private static final double MIN_HALF_WIDTH = 1.5;
@@ -51,7 +52,7 @@ final class CourseCarver {
         return carve(List.of(waterline), flow, flow, chunk, CommonConfig.get().cellBlocks()).stream()
             .filter(cut -> (cut.x() + 0.5 - crossing.x) * (center.x - crossing.x)
                 + (cut.z() + 0.5 - crossing.z) * (center.z - crossing.z) >= 0)
-            .map(CarveProposal::asBedCeiling).toList();
+            .map(cut -> cut.bank() == null ? cut.asBedCeiling() : cut).toList();
     }
 
     private static List<CarveProposal> carveSegments(List<Segment> nearby, double inflow, double outflow, ChunkPos chunk) {
@@ -101,10 +102,7 @@ final class CourseCarver {
             double startParam = (double) (i - 1) / steps;
             double endParam = (double) i / steps;
             Vec3 end = spline.pointAt(endParam);
-            if (Math.min(start.x, end.x) <= chunk.getMaxBlockX() + 0.5 + MAX_HALF_WIDTH
-                && Math.max(start.x, end.x) >= chunk.getMinBlockX() + 0.5 - MAX_HALF_WIDTH
-                && Math.min(start.z, end.z) <= chunk.getMaxBlockZ() + 0.5 + MAX_HALF_WIDTH
-                && Math.max(start.z, end.z) >= chunk.getMinBlockZ() + 0.5 - MAX_HALF_WIDTH) {
+            if (reachesChunk(start, end, chunk)) {
                 nearby.add(new Segment(start, end, spline, startParam, endParam,
                     Mth.lerp(startParam, from, to), Mth.lerp(endParam, from, to)));
             }
@@ -112,8 +110,15 @@ final class CourseCarver {
         }
     }
 
+    private static boolean reachesChunk(Vec3 start, Vec3 end, ChunkPos chunk) {
+        return Math.min(start.x, end.x) <= chunk.getMaxBlockX() + 0.5 + MAX_REACH
+            && Math.max(start.x, end.x) >= chunk.getMinBlockX() + 0.5 - MAX_REACH
+            && Math.min(start.z, end.z) <= chunk.getMaxBlockZ() + 0.5 + MAX_REACH
+            && Math.max(start.z, end.z) >= chunk.getMinBlockZ() + 0.5 - MAX_REACH;
+    }
+
     private static CarveProposal proposalAt(int x, int z, List<Segment> segments, double inflow, double outflow) {
-        double bestDistanceSquared = MAX_HALF_WIDTH * MAX_HALF_WIDTH;
+        double bestDistanceSquared = MAX_REACH * MAX_REACH;
         Segment nearest = null;
         double nearestFraction = 0;
         for (Segment segment : segments) {
@@ -132,13 +137,19 @@ final class CourseCarver {
             return null;
         }
         double flow = Mth.lerp(Mth.lerp(nearestFraction, nearest.startT(), nearest.endT()), inflow, outflow);
-        double halfWidth = Math.max(MIN_HALF_WIDTH, 1 + 15 * (flow / (flow + 24)));
+        double halfWidth = Math.max(MIN_HALF_WIDTH, 1 + (BankProfile.MAX_CHANNEL_HALF_WIDTH - 1) * (flow / (flow + 24)));
         int depth = Mth.floor(1 + 5 * (flow / (flow + 40)));
         double influence = 1 - bestDistanceSquared / (halfWidth * halfWidth);
-        if (influence <= 0 || influence * depth <= 0.5) {
+        if (influence * depth > 0.5) {
+            return new CarveProposal(x, z, Math.floor(nearest.yAt(nearestFraction)) - depth * influence, influence);
+        }
+        double wetRadius = halfWidth * Math.sqrt(1 - 0.5 / depth);
+        double distance = Math.sqrt(bestDistanceSquared) - wetRadius;
+        double reach = BankProfile.channelReach(halfWidth);
+        if (distance >= reach) {
             return null;
         }
-        return new CarveProposal(x, z, Math.floor(nearest.yAt(nearestFraction)) - depth * influence, influence);
+        return CarveProposal.bank(x, z, Math.floor(nearest.yAt(nearestFraction)), Math.max(0, distance), reach);
     }
 
     private record Segment(Vec3 start, Vec3 end, RiverSpline waterline, double startParam, double endParam,

@@ -11,6 +11,7 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.Flowline.Lake;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
+import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
 
 final class LakeCarver {
@@ -18,14 +19,19 @@ final class LakeCarver {
 
     private LakeCarver() {}
 
+    static int searchReach(int cellSize) {
+        return cellSize / SHORE_SCALE + BankProfile.BASIN_REACH;
+    }
+
     static List<CarveProposal> carve(CellPos pos, CellData lake, Map<CellPos, CellData> cells,
                                     List<Lake> lakes, ChunkPos chunk, long seed) {
         int extra = CommonConfig.get().maxLakeCells();
         int size = CommonConfig.get().cellBlocks();
         int radius = size / SHORE_SCALE;
-        if (extra == 0 || chunk.getMinBlockX() >= pos.getMaxBlockX() + radius
-            || chunk.getMaxBlockX() < pos.getMinBlockX() - radius || chunk.getMinBlockZ() >= pos.getMaxBlockZ()
-            || chunk.getMaxBlockZ() < pos.getMinBlockZ()) {
+        int reach = searchReach(size);
+        if (extra == 0 || chunk.getMinBlockX() >= pos.getMaxBlockX() + reach
+            || chunk.getMaxBlockX() < pos.getMinBlockX() - reach || chunk.getMinBlockZ() >= pos.getMaxBlockZ() + reach
+            || chunk.getMaxBlockZ() < pos.getMinBlockZ() - reach) {
             return List.of();
         }
 
@@ -35,7 +41,7 @@ final class LakeCarver {
         SplittableRandom random = new SplittableRandom(seed ^ pos.toLong());
         double[] xMeander = {random.nextDouble(radius), random.nextDouble(radius)};
         double[] zMeander = {random.nextDouble(radius), random.nextDouble(radius)};
-        List<CarveProposal> proposals = new ArrayList<>();
+        Footprint footprint = new Footprint(chunk);
         for (int dx : new int[]{-1, 1}) {
             for (int dz : new int[]{-1, 1}) {
                 CellData xCell = cells.get(new CellPos(pos.x() + dx, pos.z()));
@@ -48,24 +54,23 @@ final class LakeCarver {
                     || xNeighbor > 0 && zNeighbor > 0 && !isLake(diagonalCell);
                 Bank bank = new Bank(center, xNeighbor, zNeighbor, diagonal, round);
                 Quadrant quadrant = new Quadrant(pos.getMiddleBlockX(), pos.getMiddleBlockZ(), dx, dz, size / 2, radius);
-                carveQuadrant(quadrant, bank, chunk, surface, xMeander[(dx + 1) / 2], zMeander[(dz + 1) / 2], proposals);
+                carveQuadrant(quadrant, bank, footprint, xMeander[(dx + 1) / 2], zMeander[(dz + 1) / 2]);
                 // Only the flank across the X edge emits into the dry corner, so the cut is never counted twice.
                 if (!isLake(xCell) && diagonal > 0) {
-                    carveDryCorner(quadrant, bank, chunk, surface, proposals);
+                    carveDryCorner(quadrant, bank, footprint);
                 }
             }
         }
-        return proposals;
+        return footprint.proposals(surface);
     }
 
-    private static void carveQuadrant(Quadrant q, Bank bank, ChunkPos chunk, double surface,
-                                     double xMeander, double zMeander, List<CarveProposal> proposals) {
+    private static void carveQuadrant(Quadrant q, Bank bank, Footprint footprint, double xMeander, double zMeander) {
         int startX = q.dx() < 0 ? q.edgeX() : q.cx();
         int startZ = q.dz() < 0 ? q.edgeZ() : q.cz();
-        for (int x = Math.max(chunk.getMinBlockX(), startX); x < Math.min(chunk.getMaxBlockX() + 1, startX + q.half()); x++) {
+        for (int x = Math.max(footprint.minX, startX); x < Math.min(footprint.maxX(), startX + q.half()); x++) {
             double a = Math.abs(x + 0.5 - q.cx());
             double zExtent = q.half() - (bank.zNeighbor() == 0 ? inset(a, q, zMeander) : 0);
-            for (int z = Math.max(chunk.getMinBlockZ(), startZ); z < Math.min(chunk.getMaxBlockZ() + 1, startZ + q.half()); z++) {
+            for (int z = Math.max(footprint.minZ, startZ); z < Math.min(footprint.maxZ(), startZ + q.half()); z++) {
                 double b = Math.abs(z + 0.5 - q.cz());
                 double xExtent = q.half() - (bank.xNeighbor() == 0 ? inset(b, q, xMeander) : 0);
                 double cut = bank.round() ? q.roundedDepth(x, z, bank.corner()) : 0;
@@ -75,18 +80,18 @@ final class LakeCarver {
                     double fade = q.cornerFade(xExtent - a, zExtent - b);
                     cut = Math.max(cut, bank.depthAt(u * u, v * v, fade));
                 }
-                addCut(proposals, x, z, surface, cut);
+                footprint.add(x, z, cut);
             }
         }
     }
 
-    private static void carveDryCorner(Quadrant q, Bank bank, ChunkPos chunk, double surface, List<CarveProposal> proposals) {
+    private static void carveDryCorner(Quadrant q, Bank bank, Footprint footprint) {
         int startX = q.dx() < 0 ? q.edgeX() - q.radius() : q.edgeX();
         int startZ = q.dz() < 0 ? q.edgeZ() : q.edgeZ() - q.radius();
         double corner = bank.corner();
-        for (int x = Math.max(chunk.getMinBlockX(), startX); x < Math.min(chunk.getMaxBlockX() + 1, startX + q.radius()); x++) {
-            for (int z = Math.max(chunk.getMinBlockZ(), startZ); z < Math.min(chunk.getMaxBlockZ() + 1, startZ + q.radius()); z++) {
-                addCut(proposals, x, z, surface, q.roundedDepth(x, z, corner));
+        for (int x = Math.max(footprint.minX, startX); x < Math.min(footprint.maxX(), startX + q.radius()); x++) {
+            for (int z = Math.max(footprint.minZ, startZ); z < Math.min(footprint.maxZ(), startZ + q.radius()); z++) {
+                footprint.add(x, z, q.roundedDepth(x, z, corner));
             }
         }
     }
@@ -95,12 +100,6 @@ final class LakeCarver {
         double t = Mth.clamp(along / (q.half() - q.radius()), 0, 1);
         double envelope = 1 - t * t;
         return amount * envelope * envelope;
-    }
-
-    private static void addCut(List<CarveProposal> proposals, int x, int z, double surface, double cut) {
-        if (cut > 0) {
-            proposals.add(new CarveProposal(x, z, surface - cut, Math.min(1, cut)));
-        }
     }
 
     private static boolean isLake(CellData cell) {
@@ -121,6 +120,101 @@ final class LakeCarver {
 
     private static double surface(CellData member) {
         return (double) member.height() + member.cell().overFill();
+    }
+
+    private static final class Footprint {
+        private static final int PADDING = BankProfile.BASIN_REACH;
+        private static final int WIDTH = 16 + 2 * PADDING;
+
+        private final int minX;
+        private final int minZ;
+        private final double[][] depths = new double[WIDTH][WIDTH];
+        private int wetColumns;
+
+        private Footprint(ChunkPos chunk) {
+            minX = chunk.getMinBlockX() - PADDING;
+            minZ = chunk.getMinBlockZ() - PADDING;
+        }
+
+        private int maxX() {
+            return minX + WIDTH;
+        }
+
+        private int maxZ() {
+            return minZ + WIDTH;
+        }
+
+        private void add(int x, int z, double depth) {
+            if (depth <= 0) {
+                return;
+            }
+            int column = x - minX;
+            int row = z - minZ;
+            if (depths[row][column] == 0) {
+                wetColumns++;
+            }
+            depths[row][column] = Math.max(depth, depths[row][column]);
+        }
+
+        private List<CarveProposal> proposals(double surface) {
+            if (wetColumns == 0) {
+                return List.of();
+            }
+            List<CarveProposal> proposals = new ArrayList<>();
+            double[][] horizontal = null;
+            for (int z = PADDING; z < WIDTH - PADDING; z++) {
+                for (int x = PADDING; x < WIDTH - PADDING; x++) {
+                    double depth = depths[z][x];
+                    if (depth > 0) {
+                        proposals.add(new CarveProposal(minX + x, minZ + z, surface - depth, Math.min(1, depth)));
+                        continue;
+                    }
+                    if (horizontal == null) {
+                        horizontal = horizontalDistances();
+                    }
+                    double distance = shoreDistance(horizontal, x, z);
+                    if (distance < PADDING) {
+                        proposals.add(CarveProposal.bank(minX + x, minZ + z, surface, distance, PADDING));
+                    }
+                }
+            }
+            return proposals;
+        }
+
+        private double[][] horizontalDistances() {
+            double[][] horizontal = new double[WIDTH][WIDTH];
+            for (int z = 0; z < WIDTH; z++) {
+                int closest = -WIDTH;
+                for (int x = 0; x < WIDTH; x++) {
+                    if (depths[z][x] > 0) {
+                        closest = x;
+                    }
+                    horizontal[z][x] = edgeDistance(x - closest);
+                }
+                closest = 2 * WIDTH;
+                for (int x = WIDTH - 1; x >= 0; x--) {
+                    if (depths[z][x] > 0) {
+                        closest = x;
+                    }
+                    horizontal[z][x] = Math.min(horizontal[z][x], edgeDistance(closest - x));
+                }
+            }
+            return horizontal;
+        }
+
+        private static double shoreDistance(double[][] horizontal, int x, int z) {
+            double best = PADDING * PADDING;
+            for (int row = z - PADDING; row <= z + PADDING; row++) {
+                double dx = horizontal[row][x];
+                double dz = edgeDistance(Math.abs(row - z));
+                best = Math.min(best, dx * dx + dz * dz);
+            }
+            return Math.sqrt(best);
+        }
+
+        private static double edgeDistance(int blocks) {
+            return Math.max(0, blocks - 0.5);
+        }
     }
 
     private record Quadrant(int cx, int cz, int dx, int dz, int half, int radius) {

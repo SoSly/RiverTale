@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.RandomState;
 import org.junit.jupiter.api.AfterEach;
@@ -90,7 +91,7 @@ class RiverShapingTest {
 
     @Test
     void uninitializedWorldDoesNotSampleOrClassify() {
-        RiverShaping.shape(chunkAt(CENTER), overworldState);
+        shape(chunkAt(CENTER), overworldState);
 
         assertNull(CellCache.get().getIfPresent(CENTER));
         assertTrue(provider.requested.isEmpty());
@@ -100,7 +101,7 @@ class RiverShapingTest {
     void foreignDimensionStateDoesNotSampleOrClassify() {
         RiverShaping.init(78, overworldState, 0);
 
-        RiverShaping.shape(chunkAt(CENTER), mock(RandomState.class));
+        shape(chunkAt(CENTER), mock(RandomState.class));
 
         assertNull(CellCache.get().getIfPresent(CENTER));
         assertTrue(provider.requested.isEmpty());
@@ -113,7 +114,7 @@ class RiverShapingTest {
         assertNull(RiverShaping.getReady(CENTER.getRegion(), overworldState));
 
         ChunkAccess chunk = chunkAt(CENTER);
-        RiverShaping.shape(chunk, overworldState);
+        shape(chunk, overworldState);
 
         verify(chunk).getPos();
         verifyNoMoreInteractions(chunk);
@@ -133,7 +134,7 @@ class RiverShapingTest {
         SampleCache.get().clear();
         provider.requested.clear();
 
-        RiverShaping.shape(chunkAt(CENTER), overworldState);
+        shape(chunkAt(CENTER), overworldState);
 
         assertTrue(provider.requested.isEmpty());
         assertSame(ready, RiverShaping.getReady(CENTER.getRegion(), overworldState));
@@ -179,14 +180,14 @@ class RiverShapingTest {
         RiverShaping.init(78, overworldState, 0);
         RegionPos region = CENTER.getRegion();
         ChunkAccess chunk = chunkAt(CENTER);
-        RiverShaping.shape(chunk, overworldState);
+        shape(chunk, overworldState);
         RiverRegion original = RiverShaping.getReady(region, overworldState);
         assertEquals(Feature.SNOWMELT, original.cells().get(CENTER).feature());
 
         SourceConfig sources = new SourceConfig(1_000, 0.2, 0.125, 0.5, 0.4, 0.3, 100, 0.2, 0.05);
         CommonConfig tuning = new CommonConfig(8, 1, 1, false, false, 0, 5, 10, sources, CacheConfig.DEFAULT);
         assertTrue(RiverShaping.rebuild(region, overworldState, tuning));
-        RiverShaping.shape(chunk, overworldState);
+        shape(chunk, overworldState);
 
         RiverRegion rebuilt = RiverShaping.getReady(region, overworldState);
         assertSame(tuning, CommonConfig.get());
@@ -199,7 +200,7 @@ class RiverShapingTest {
         provider.ocean = true;
         RiverShaping.init(78, overworldState, 0);
 
-        RiverShaping.shape(chunkAt(CENTER), overworldState);
+        shape(chunkAt(CENTER), overworldState);
 
         RiverRegion ready = RiverShaping.getReady(CENTER.getRegion(), overworldState);
         assertNotNull(ready);
@@ -212,7 +213,7 @@ class RiverShapingTest {
     void outOfBoundsChunkDoesNotSampleTerrain() {
         RiverShaping.init(78, overworldState, 0);
 
-        RiverShaping.shape(chunkAt(new CellPos(2_000_000, 0)), overworldState);
+        shape(chunkAt(new CellPos(2_000_000, 0)), overworldState);
 
         assertTrue(provider.requested.isEmpty());
     }
@@ -222,7 +223,7 @@ class RiverShapingTest {
         RiverShaping.init(78, overworldState, 0);
         RiverShaping.shutdown();
 
-        RiverShaping.shape(chunkAt(CENTER), overworldState);
+        shape(chunkAt(CENTER), overworldState);
 
         assertFalse(RiverShaping.isActive(overworldState));
         assertNull(RiverShaping.getRandomState());
@@ -254,6 +255,10 @@ class RiverShapingTest {
         assertEquals(Feature.WATERFALL, RiverShaping.qualify(cell, watershed).feature());
         assertEquals(Feature.WATERFALL, CellCache.get().setFeatureIfNone(candidate.withFeature(Feature.RUN)).feature());
         assertEquals(Feature.WATERFALL, CellCache.get().getIfPresent(cell).feature());
+    }
+
+    private void shape(ChunkAccess chunk, RandomState state) {
+        RiverShaping.shape(chunk, state, mock(BlockState.class));
     }
 
     private ChunkAccess chunkAt(CellPos pos) {

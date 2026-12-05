@@ -68,11 +68,11 @@ class LakeCarverTest {
         assertTrue(dryBed < 74);
         assertEquals(dryBed, bedAt(cells, List.of(lake), -1, 0), 0.25);
         assertEquals(dryBed, bedAt(cells, List.of(lake), 0, -1), 0.25);
-        List<CarveProposal> dry = cuts(cells, List.of(lake), new ChunkPos(0, 0), SEED);
+        List<CarveProposal> dry = beds(cells, List.of(lake), new ChunkPos(0, 0), SEED);
         assertFalse(dry.isEmpty());
         assertTrue(dry.stream().allMatch(cut -> cut.x() < radius && cut.z() < radius));
         assertTrue(dry.stream().noneMatch(cut -> cut.x() == radius - 1 && cut.z() == radius - 1));
-        assertTrue(cuts(cells, List.of(lake), new ChunkPos(0, WEST.getMiddleBlockZ() >> 4), SEED).isEmpty());
+        assertTrue(beds(cells, List.of(lake), new ChunkPos(0, WEST.getMiddleBlockZ() >> 4), SEED).isEmpty());
     }
 
     @Test
@@ -91,8 +91,8 @@ class LakeCarverTest {
         List<Lake> lakes = List.of(new Lake(Feature.KETTLE, Map.of(WEST, 5)), new Lake(Feature.KETTLE, Map.of(NORTH, 3)));
         Map<CellPos, CellData> cells = members(lakes.get(0));
         cells.putAll(members(lakes.get(1)));
-        assertTrue(cuts(cells, lakes, new ChunkPos(0, 0), SEED).isEmpty());
-        assertTrue(cuts(cells, lakes, new ChunkPos(-1, -1), SEED).isEmpty());
+        assertTrue(beds(cells, lakes, new ChunkPos(0, 0), SEED).isEmpty());
+        assertTrue(beds(cells, lakes, new ChunkPos(-1, -1), SEED).isEmpty());
     }
 
     @Test
@@ -101,11 +101,30 @@ class LakeCarverTest {
         Map<CellPos, CellData> cells = members(lake);
         int z = WEST.getMiddleBlockZ() >> 4;
         ChunkPos shore = new ChunkPos(-1, z);
-        List<CarveProposal> first = cuts(cells, List.of(lake), shore, SEED);
+        List<CarveProposal> first = beds(cells, List.of(lake), shore, SEED);
         assertFalse(first.isEmpty());
-        assertEquals(first, cuts(cells, List.of(lake), shore, SEED));
-        assertNotEquals(first, cuts(cells, List.of(lake), shore, SEED + 1));
-        assertTrue(cuts(cells, List.of(lake), new ChunkPos(0, z), SEED).isEmpty());
+        assertEquals(first, beds(cells, List.of(lake), shore, SEED));
+        assertNotEquals(first, beds(cells, List.of(lake), shore, SEED + 1));
+        assertTrue(beds(cells, List.of(lake), new ChunkPos(0, z), SEED).isEmpty());
+    }
+
+    @Test
+    void bothLakeShoresShapeDryGroundOutsideTheLakeCell() {
+        int z = WEST.getMiddleBlockZ();
+        for (Feature type : List.of(Feature.KETTLE, Feature.ENDORHEIC)) {
+            Map<CellPos, CellData> cells = Map.of(WEST, member(WEST, type, 5));
+            List<CarveProposal> dry = cuts(cells, List.of(), new ChunkPos(0, z >> 4), SEED);
+            CarveProposal shore = dry.stream().filter(cut -> cut.x() == 0 && cut.z() == z).findFirst().orElseThrow();
+            assertEquals(74, shore.bank().referenceY());
+            assertEquals(16, shore.bank().reach());
+            assertTrue(shore.bank().targetY(90) < 90);
+            assertTrue(dry.stream().allMatch(cut -> cut.bank() != null));
+            assertTrue(cuts(cells, List.of(), new ChunkPos(1, z >> 4), SEED).isEmpty());
+        }
+    }
+
+    private static List<CarveProposal> beds(Map<CellPos, CellData> cells, List<Lake> lakes, ChunkPos chunk, long seed) {
+        return cuts(cells, lakes, chunk, seed).stream().filter(cut -> cut.bank() == null).toList();
     }
 
     private static List<CarveProposal> cuts(Map<CellPos, CellData> cells, List<Lake> lakes, ChunkPos chunk, long seed) {
@@ -116,7 +135,7 @@ class LakeCarverTest {
     }
 
     private static double bedAt(Map<CellPos, CellData> cells, List<Lake> lakes, int x, int z) {
-        List<CarveProposal> proposals = cuts(cells, lakes, new ChunkPos(x >> 4, z >> 4), SEED).stream()
+        List<CarveProposal> proposals = beds(cells, lakes, new ChunkPos(x >> 4, z >> 4), SEED).stream()
             .filter(cut -> cut.x() == x && cut.z() == z).toList();
         assertEquals(1, proposals.size());
         return proposals.get(0).bedY();
