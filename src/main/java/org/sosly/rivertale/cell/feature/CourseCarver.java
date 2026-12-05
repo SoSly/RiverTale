@@ -120,7 +120,9 @@ final class CourseCarver {
             if (reachesChunk(start, end, chunk)) {
                 ChannelSection.Range dimensions = new ChannelSection.Range(Mth.lerp(startParam, startFlow, endFlow),
                     Mth.lerp(endParam, startFlow, endFlow), profile.minimumShare(startParam), profile.minimumShare(endParam));
-                nearby.add(new Segment(start, end, spline, startParam, endParam, dimensions, SteepFace.applies(start, end),
+                boolean steep = spline.tunnelClearanceAt(startParam) == 0 && spline.tunnelClearanceAt(endParam) == 0
+                    && SteepFace.applies(start, end);
+                nearby.add(new Segment(start, end, spline, startParam, endParam, dimensions, steep,
                     RiverCurrents.heading(end.subtract(start))));
             }
             start = end;
@@ -159,9 +161,16 @@ final class CourseCarver {
         double influence = 1 - bestDistanceSquared / (halfWidth * halfWidth);
         double t = Mth.lerp(nearestFraction, nearest.startParam(), nearest.endParam());
         int waterY = Mth.floor(nearest.waterline().pointAt(t).y);
+        int clearance = nearest.waterline().tunnelClearanceAt(t);
         if (influence * depth > 0.5) {
+            double bedY = waterY - depth * influence;
             int lowering = nearest.waterline().surfaceLoweringAt(t, waterY);
-            return CarveProposal.wetBed(x, z, waterY - depth * influence, influence, waterY, nearest.current(), lowering);
+            return clearance > 0
+                ? CarveProposal.tunnelBed(x, z, bedY, influence, waterY, nearest.current(), lowering, waterY + clearance)
+                : CarveProposal.wetBed(x, z, bedY, influence, waterY, nearest.current(), lowering);
+        }
+        if (clearance > 0) {
+            return null;
         }
         double wetRadius = halfWidth * Math.sqrt(1 - 0.5 / depth);
         double distance = Math.sqrt(bestDistanceSquared) - wetRadius;

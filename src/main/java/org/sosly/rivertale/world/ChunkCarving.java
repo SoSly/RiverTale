@@ -42,6 +42,8 @@ final class ChunkCarving {
         RiverBiomePainting painting = river == null ? null : new RiverBiomePainting(chunk, river);
         double[][] weightedHeights = new double[16][16];
         double[][] weights = new double[16][16];
+        int[] roofs = new int[256];
+        Arrays.fill(roofs, Integer.MIN_VALUE);
         double[] ceilings = null;
         double[] banks = null;
         boolean[] flooded = null;
@@ -81,6 +83,7 @@ final class ChunkCarving {
                 flooded[index] = true;
                 continue;
             }
+            roofs[index] = Math.max(roofs[index], proposal.roofY());
             if (proposal.bedCeiling()) {
                 if (ceilings == null) {
                     ceilings = emptyTargets();
@@ -105,7 +108,7 @@ final class ChunkCarving {
                 if (Double.isFinite(bed)) {
                     int bedY = (int) Math.round(bed);
                     int originalGround = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
-                    carveBed(chunk, x, z, bedY, originalGround, ground);
+                    carveBed(chunk, x, z, bedY, originalGround, roofs[x * 16 + z], ground);
                     if (water != null) {
                         water.setFloor(x * 16 + z, Math.min(bedY, originalGround));
                     }
@@ -165,8 +168,9 @@ final class ChunkCarving {
         return heights;
     }
 
-    private static void carveBed(ChunkAccess chunk, int x, int z, int bedY, int originalGround, BlockState ground) {
-        cutColumn(chunk, x, z, bedY);
+    private static void carveBed(ChunkAccess chunk, int x, int z, int bedY, int originalGround, int roofY, BlockState ground) {
+        int surfaceY = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z);
+        clear(chunk, x, z, bedY + 1, Math.min(surfaceY, roofY));
         if (bedY <= originalGround && bedY >= chunk.getMinBuildHeight()) {
             sealBed(chunk, x, z, bedY, ground);
         }

@@ -65,6 +65,12 @@ public enum Feature {
         if (watershed == null && cell.isOcean()) {
             return cell.withFeature(NONE);
         }
+        if (watershed != null) {
+            Feature underground = watershed.undergroundFeature(cell.pos()).orElse(NONE);
+            if (underground != NONE && underground.handler.classify(cell, watershed)) {
+                return cell.withFeature(underground);
+            }
+        }
 
         Timer.Record record = Store.getTimer(Feature.class, "classify").start();
 
