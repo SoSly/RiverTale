@@ -42,7 +42,7 @@ class LakeRoutingTest {
         CommonConfig.set(new CommonConfig(8, 1, 1, false, false, 0, 0, 10, SourceConfig.DEFAULT, CacheConfig.DEFAULT));
         world = new RiverWorld().regions(List.of(new Region(source.getRegion(), RegionType.COASTAL,
             List.of(new Boundary(outlet, new CellPos(7, 2), BoundaryType.OCEAN)))));
-        world.cells(pos -> terrain.computeIfAbsent(pos, p -> RiverWorld.land(p, 131, Feature.NONE, List.of())));
+        world.cells(pos -> terrain.computeIfAbsent(pos, p -> RiverWorld.land(p, 131, Feature.RUN, List.of())));
         cell(source, 130, FlowDirection.NORTHEAST);
         cell(entry, 119);
         cell(pocket, 121, FlowDirection.SOUTH);
@@ -72,19 +72,36 @@ class LakeRoutingTest {
     }
 
     @Test
-    void closedCoastalLakeCutsThroughToTheOcean() {
+    void closedCoastalLakeKeepsItsFootprintAndCutsAnOutletAtTheSpillLevel() {
         cell(lip, 124, FlowDirection.WEST);
         cell(new CellPos(4, 1), 125, FlowDirection.SOUTHWEST);
         CellPos fifth = new CellPos(5, 1);
         cell(fifth, 128, FlowDirection.WEST);
 
+        CellPos sill = new CellPos(4, 3);
         BlockPos entrance = source.getCrossingBlockPosition(entry, 0);
-        RiverRegion region = build(pos -> pos.equals(entrance) ? 117 : 131);
+        BlockPos exit = entry.getCrossingBlockPosition(sill, 0);
+        RiverRegion region = build(pos -> pos.equals(entrance) || pos.equals(exit) ? 117 : 131);
 
-        assertEquals(List.of(source, entry, lip, fifth, outlet), region.flowlines().get(0).cells());
-        assertTrue(region.flowlines().get(0).lakes().isEmpty());
-        assertEquals(117, region.watershedAt(source).cellY(lip).orElseThrow());
-        assertEquals(117, region.watershedAt(source).cellY(fifth).orElseThrow());
+        Flowline path = region.flowlines().get(0);
+        assertEquals(List.of(source, entry, sill, new CellPos(5, 3), outlet), path.cells());
+        assertEquals(List.of(new Flowline.Lake(Feature.KETTLE,
+            Map.of(entry, 9, pocket, 7, lip, 4, new CellPos(4, 1), 3), true)), region.lakes());
+        assertEquals(Feature.KETTLE, region.cells().get(pocket).feature());
+        assertFalse(region.lakeFills().isEmpty());
+        assertTrue(region.lakeFills().values().stream().flatMap(List::stream).allMatch(fill -> fill.surfaceY() == 127));
+
+        Watershed watershed = region.watershedAt(source);
+        assertEquals(outlet, watershed.terminus(source).orElseThrow());
+        assertTrue(watershed.hasSpillway(entry));
+        assertEquals(128, watershed.cellY(sill).orElseThrow());
+        var spillway = watershed.waterlineSplines(entry).get(1);
+        assertEquals(127, spillway.pointAt(0).y);
+        var sourcePaths = watershed.waterlineSplines(source);
+        assertEquals(127, sourcePaths.get(sourcePaths.size() - 1).pointAt(1).y);
+        assertEquals(127, watershed.waterlineSplines(entry).get(0).pointAt(0).y);
+        assertEquals(spillway.pointAt(1), watershed.waterlineSplines(sill).get(0).pointAt(0));
+        assertEquals(62, watershed.waterlineSplines(outlet).get(0).pointAt(1).y);
     }
 
     @Test

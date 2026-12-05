@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
@@ -35,6 +36,11 @@ interface LakeInlet extends FeatureHandler {
             if (flow.isPresent()) {
                 cuts.addAll(CourseCarver.inlet(paths.get(i), flow.getAsDouble(), chunk));
             }
+        }
+        OptionalDouble outflow = watershed.flow(lake.pos());
+        if (watershed.hasSpillway(lake.pos()) && paths.size() > entries.size() && outflow.isPresent()) {
+            double flow = outflow.getAsDouble();
+            cuts.addAll(CourseCarver.carve(List.of(paths.get(paths.size() - 1)), flow, flow, chunk, CommonConfig.get().cellBlocks()));
         }
         return cuts;
     }

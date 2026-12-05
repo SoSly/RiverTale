@@ -15,6 +15,8 @@ final class ChunkWaterPlacement {
     private final double[] influences = new double[256];
     private final int[] floors = new int[256];
     private final RiverCurrents.Builder currents = new RiverCurrents.Builder();
+    @Nullable
+    private boolean[] flooded;
 
     ChunkWaterPlacement(ChunkAccess chunk) {
         this.chunk = chunk;
@@ -51,6 +53,15 @@ final class ChunkWaterPlacement {
         floors[index] = y;
     }
 
+    void setFloodFloors(boolean[] flooded) {
+        this.flooded = flooded;
+        for (int index = 0; index < flooded.length; index++) {
+            if (flooded[index]) {
+                floors[index] = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, index / 16, index % 16);
+            }
+        }
+    }
+
     void fillBeds(@Nullable RiverBiomePainting painting) {
         for (int index = 0; index < fills.length; index++) {
             WaterFill fill = fills[index];
@@ -63,7 +74,15 @@ final class ChunkWaterPlacement {
             if (painting != null && top > floors[index]) {
                 painting.paint(x, z, floors[index], top + 1);
             }
+            if (top > floors[index] && isFloodEdge(index, x, z)) {
+                chunk.markPosForPostprocessing(chunk.getPos().getBlockAt(x, top, z));
+            }
         }
+    }
+
+    private boolean isFloodEdge(int index, int x, int z) {
+        return flooded != null && flooded[index] && (x == 0 || x == 15 || z == 0 || z == 15
+            || !flooded[index - 16] || !flooded[index + 16] || !flooded[index - 1] || !flooded[index + 1]);
     }
 
     int fill(int x, int z, int from, int to, int direction) {

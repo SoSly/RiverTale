@@ -38,7 +38,12 @@ public class RiverShaping {
     }
 
     public static void init(int waterLevel, RandomState state, long meanderSeed, @Nullable Holder<Biome> riverBiome) {
-        world = new ActiveWorld(state, waterLevel, meanderSeed, new RiverRegionCache(meanderSeed), riverBiome);
+        init(waterLevel, state, meanderSeed, riverBiome, null);
+    }
+
+    public static void init(int waterLevel, RandomState state, long meanderSeed, @Nullable Holder<Biome> riverBiome,
+                            @Nullable LakeTerrain lakeTerrain) {
+        world = new ActiveWorld(state, waterLevel, meanderSeed, new RiverRegionCache(meanderSeed, lakeTerrain), riverBiome);
     }
 
     public static void shutdown() {
@@ -87,7 +92,10 @@ public class RiverShaping {
             LakeCarver.searchReach(config.cellBlocks()));
         int reach = Math.max(minimumReach, config.carvingSearchRadius());
         List<CarveProposal> proposals = carveNearby(pos, reach, active.meanderSeed(), active.rivers()::getOrBuild,
-            feature -> feature.handler);
+            feature -> feature.handler, false);
+        if (config.maxLakeCells() > 0) {
+            floodNearby(pos, active.rivers()::getOrBuild, proposals);
+        }
         if (!proposals.isEmpty()) {
             RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, proposals, ground, active.riverBiome()));
         }
@@ -95,6 +103,11 @@ public class RiverShaping {
 
     static List<CarveProposal> carveNearby(ChunkPos chunk, int radius, long meanderSeed,
                                           Function<RegionPos, RiverRegion> regions, Function<Feature, FeatureHandler> handlers) {
+        return carveNearby(chunk, radius, meanderSeed, regions, handlers, true);
+    }
+
+    private static List<CarveProposal> carveNearby(ChunkPos chunk, int radius, long seed, Function<RegionPos, RiverRegion> regions,
+                                                    Function<Feature, FeatureHandler> handlers, boolean fillBowl) {
         CellPos min = new CellPos(new BlockPos(chunk.getMinBlockX() - radius, 0, chunk.getMinBlockZ() - radius));
         CellPos max = new CellPos(new BlockPos(chunk.getMaxBlockX() + radius, 0, chunk.getMaxBlockZ() + radius));
         RegionPos first = min.getRegion();
@@ -106,14 +119,28 @@ public class RiverShaping {
                 if (pos.containsOutOfBoundsCells()) {
                     continue;
                 }
-                carveRegion(regions.apply(pos), min, max, chunk, meanderSeed, handlers, proposals);
+                carveRegion(regions.apply(pos), min, max, chunk, seed, handlers, proposals, fillBowl);
             }
         }
         return proposals;
     }
 
+    private static void floodNearby(ChunkPos chunk, Function<RegionPos, RiverRegion> regions, List<CarveProposal> proposals) {
+        int reach = LakeFloodplain.SEARCH_REACH;
+        RegionPos min = new RegionPos(new BlockPos(chunk.getMinBlockX() - reach, 0, chunk.getMinBlockZ() - reach));
+        RegionPos max = new RegionPos(new BlockPos(chunk.getMaxBlockX() + reach, 0, chunk.getMaxBlockZ() + reach));
+        for (int x = min.x(); x <= max.x(); x++) {
+            for (int z = min.z(); z <= max.z(); z++) {
+                RegionPos pos = new RegionPos(x, z);
+                if (!pos.containsOutOfBoundsCells()) {
+                    regions.apply(pos).lakeFills().getOrDefault(chunk, List.of()).forEach(fill -> fill.propose(chunk, proposals));
+                }
+            }
+        }
+    }
+
     private static void carveRegion(RiverRegion region, CellPos min, CellPos max, ChunkPos chunk, long meanderSeed,
-                                    Function<Feature, FeatureHandler> handlers, List<CarveProposal> proposals) {
+                                    Function<Feature, FeatureHandler> handlers, List<CarveProposal> proposals, boolean fillBowl) {
         CellPos start = region.region().pos().getMinCell();
         int side = CommonConfig.get().cellsPerRegion();
         int maxX = Math.min(max.x(), start.x() + side - 1);
@@ -126,8 +153,8 @@ public class RiverShaping {
                     continue;
                 }
                 if (data.feature() == Feature.KETTLE || data.feature() == Feature.ENDORHEIC) {
-                    int inletCap = region.lakeInletCaps().getOrDefault(pos, Integer.MAX_VALUE);
-                    proposals.addAll(LakeCarver.carve(pos, data, region.cells(), region.lakes(), chunk, meanderSeed, inletCap));
+                    proposals.addAll(LakeCarver.carve(pos, data, region.cells(), region.lakes(), chunk, meanderSeed,
+                        Integer.MAX_VALUE, fillBowl));
                 }
                 Watershed watershed = region.watershedAt(pos);
                 if (watershed != null) {

@@ -26,6 +26,7 @@ public class Watershed {
     private final Map<CellPos, Cell> elevatedCells;
     private final Map<CellPos, Double> flows;
     private final Map<CellPos, List<RiverSpline>> waterlines;
+    private final Set<CellPos> spillways;
 
     private Watershed(CellPos terminus, Map<CellPos, CellPos> links) {
         downstream = new HashMap<>();
@@ -34,6 +35,7 @@ public class Watershed {
         elevatedCells = Map.of();
         flows = Map.of();
         waterlines = Map.of();
+        spillways = Set.of();
         if (links.containsKey(terminus) || links.values().stream().anyMatch(value -> value == null)) {
             throw new IllegalArgumentException("Only nonterminal downstream links are accepted");
         }
@@ -60,13 +62,14 @@ public class Watershed {
     }
 
     private Watershed(Watershed topology, Map<CellPos, Cell> elevatedCells, Map<CellPos, Double> flows,
-                      Map<CellPos, List<RiverSpline>> waterlines) {
+                      Map<CellPos, List<RiverSpline>> waterlines, Set<CellPos> spillways) {
         downstream = topology.downstream;
         upstream = topology.upstream;
         upstreamCountCache = topology.upstreamCountCache;
         this.elevatedCells = Map.copyOf(elevatedCells);
         this.flows = Map.copyOf(flows);
         this.waterlines = Map.copyOf(waterlines);
+        this.spillways = Set.copyOf(spillways);
     }
 
     public static Watershed fromLinks(CellPos terminus, Map<CellPos, CellPos> links) {
@@ -74,15 +77,34 @@ public class Watershed {
     }
 
     Watershed withElevations(PreparedRiverData data, double riseRunRatio, ToIntFunction<BlockPos> crossingHeight) {
+        return withElevations(data, riseRunRatio, crossingHeight, Map.of());
+    }
+
+    Watershed withElevations(PreparedRiverData data, double riseRunRatio, ToIntFunction<BlockPos> crossingHeight,
+                             Map<CellPos, Integer> lakeSurfaces) {
         int floor = data.seaLevel() - 1;
         List<CellPos> ordered = outletToSources();
-        Map<CellPos, Integer> assigned = terrainElevations(data, floor, ordered, crossingHeight);
+        Map<CellPos, Integer> fixed = new HashMap<>();
+        Set<CellPos> outlets = new HashSet<>();
+        lakeSurfaces.forEach((pos, level) -> {
+            if (!contains(pos)) {
+                return;
+            }
+            int surface = Math.max(data.seaLevel(), level);
+            fixed.put(pos, surface);
+            CellPos next = downstream(pos);
+            if (next != null && !lakeSurfaces.containsKey(next)) {
+                fixed.merge(next, surface, Math::min);
+                outlets.add(pos);
+            }
+        });
+        Map<CellPos, Integer> assigned = terrainElevations(data, floor, ordered, crossingHeight, fixed);
         if (riseRunRatio > 0) {
-            applyMinimumGrade(assigned, floor, ordered, BigDecimal.valueOf(riseRunRatio));
+            applyMinimumGrade(assigned, floor, ordered, BigDecimal.valueOf(riseRunRatio), fixed);
         }
         Map<CellPos, Cell> cells = new HashMap<>();
         assigned.forEach((pos, height) -> cells.put(pos, data.cell(pos).cell().withCellY(height)));
-        return new Watershed(this, cells, flows, waterlines);
+        return new Watershed(this, cells, flows, waterlines, outlets);
     }
 
     Watershed withFlowAccumulation(double sourceFlow, double flowPerCell) {
@@ -98,23 +120,39 @@ public class Watershed {
                 assigned.merge(next, flow, Double::sum);
             }
         }
-        return new Watershed(this, elevatedCells, assigned, waterlines);
+        return new Watershed(this, elevatedCells, assigned, waterlines, spillways);
     }
 
     Watershed withWaterlines(Map<CellPos, PreparedRiverData.CellData> classified, ToIntFunction<BlockPos> ground,
                             int seaLevel, long seed, Runnable checkCancelled) {
-        return new Watershed(this, elevatedCells, flows, WaterlinePlanner.plan(this, classified, ground, seaLevel, seed, checkCancelled));
+        return withWaterlines(classified, ground, seaLevel, seed, Map.of(), Map.of(), checkCancelled);
+    }
+
+    Watershed withWaterlines(Map<CellPos, PreparedRiverData.CellData> classified, ToIntFunction<BlockPos> ground,
+                            int seaLevel, long seed, Map<CellPos, Integer> lakeSurfaces, Map<CellPos, CellPos> seaCrossings,
+                            Runnable checkCancelled) {
+        return new Watershed(this, elevatedCells, flows,
+            WaterlinePlanner.plan(this, classified, ground, seaLevel, seed, lakeSurfaces, seaCrossings, checkCancelled), spillways);
     }
 
     public List<RiverSpline> waterlineSplines(CellPos cell) {
         return waterlines.getOrDefault(cell, List.of());
     }
 
+    public boolean hasSpillway(CellPos pos) {
+        return spillways.contains(pos);
+    }
+
     private Map<CellPos, Integer> terrainElevations(PreparedRiverData data, int floor, List<CellPos> ordered,
-                                                    ToIntFunction<BlockPos> crossingHeight) {
+                                                    ToIntFunction<BlockPos> crossingHeight, Map<CellPos, Integer> fixed) {
         Map<CellPos, Integer> assigned = new HashMap<>();
         for (int i = ordered.size() - 1; i >= 0; i--) {
             CellPos cell = ordered.get(i);
+            Integer level = fixed.get(cell);
+            if (level != null) {
+                assigned.put(cell, level);
+                continue;
+            }
             Set<CellPos> entries = upstream(cell);
             if (entries.isEmpty()) {
                 assigned.put(cell, Math.max(floor, data.cell(cell).height()));
@@ -131,7 +169,8 @@ public class Watershed {
         return assigned;
     }
 
-    private void applyMinimumGrade(Map<CellPos, Integer> assigned, int floor, List<CellPos> ordered, BigDecimal ratio) {
+    private void applyMinimumGrade(Map<CellPos, Integer> assigned, int floor, List<CellPos> ordered, BigDecimal ratio,
+                                   Map<CellPos, Integer> fixed) {
         Grade sea = new Grade(floor, 0);
         Map<CellPos, Grade> grades = new HashMap<>();
         for (CellPos cell : ordered) {
@@ -140,7 +179,7 @@ public class Watershed {
             Grade grade = new Grade(downstreamGrade.anchorY(), downstreamGrade.steps() + 1);
             int minimumY = grade.minimumY(ratio);
             int terrainY = assigned.get(cell);
-            if (terrainY > minimumY) {
+            if (fixed.containsKey(cell) || terrainY > minimumY) {
                 grades.put(cell, new Grade(terrainY, 0));
             } else {
                 grades.put(cell, grade);

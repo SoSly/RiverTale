@@ -15,6 +15,9 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.BiFunction;
+import java.util.function.Function;
+import javax.annotation.Nullable;
+import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.core.RegionPos;
 
@@ -26,7 +29,11 @@ public final class RiverRegionCache {
     private volatile Generation generation = new Generation(CompletableFuture.completedFuture(null));
 
     public RiverRegionCache(long meanderSeed) {
-        this((roots, checkCancelled) -> RiverNetwork.build(roots, checkCancelled, meanderSeed));
+        this(meanderSeed, null);
+    }
+
+    public RiverRegionCache(long meanderSeed, @Nullable Function<ChunkPos, int[]> lakeTerrain) {
+        this((roots, checkCancelled) -> RiverNetwork.build(roots, checkCancelled, meanderSeed, lakeTerrain));
     }
 
     RiverRegionCache(BiFunction<Set<RegionPos>, Runnable, Map<RegionPos, RiverRegion>> builder) {

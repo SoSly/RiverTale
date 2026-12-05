@@ -7,7 +7,11 @@ import javax.annotation.Nullable;
 import org.sosly.rivertale.core.CellPos;
 
 public record Flowline(List<CellPos> cells, @Nullable CellPos terminus, boolean isValid, List<Lake> lakes) {
-    public record Lake(Feature feature, Map<CellPos, Integer> depths) {
+    public record Lake(Feature feature, Map<CellPos, Integer> depths, boolean forcedOutlet) {
+        public Lake(Feature feature, Map<CellPos, Integer> depths) {
+            this(feature, depths, false);
+        }
+
         public Lake {
             depths = Map.copyOf(depths);
         }

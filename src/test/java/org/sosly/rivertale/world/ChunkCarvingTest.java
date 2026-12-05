@@ -375,6 +375,54 @@ class ChunkCarvingTest {
         }
     }
 
+    @Test
+    void coastalSpillwayCutsThroughTheShoreWithoutLoweringTheLakeSurface() {
+        CellPos pos = new CellPos(0, 0);
+        CellPos sill = new CellPos(1, 0);
+        Cell lake = new Cell(pos, Set.of()).withFeature(Feature.KETTLE).withCellY(80).withOverFill(4);
+        CellData data = new CellData(lake, 76);
+        int z = pos.getMiddleBlockZ();
+        Watershed watershed = mock(Watershed.class);
+        when(watershed.hasSpillway(pos)).thenReturn(true);
+        when(watershed.flow(pos)).thenReturn(OptionalDouble.of(24));
+        when(watershed.waterlineSplines(pos)).thenReturn(List.of(t -> new Vec3(
+            pos.getMiddleBlockX() + t * (sill.getMinBlockX() - pos.getMiddleBlockX()), 79, z)));
+
+        ChunkPos chunkPos = new ChunkPos((sill.getMinBlockX() - 1) >> 4, z >> 4);
+        ProtoChunk chunk = chunk(chunkPos);
+        for (int x = 0; x < 16; x++) {
+            for (int localZ = 0; localZ < 16; localZ++) {
+                fillColumn(chunk, x, localZ, 86);
+            }
+        }
+        List<CarveProposal> cuts = new ArrayList<>(LakeCarver.carve(pos, data, Map.of(pos, data), List.of(), chunkPos, 42));
+        cuts.addAll(Feature.KETTLE.handler.carve(lake, watershed, chunkPos, 42));
+        ChunkCarving.applyWet(chunk, chunkPos, cuts, Blocks.STONE.defaultBlockState(), null);
+
+        int edge = sill.getMinBlockX() - 1;
+        assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(edge, 79, z)).getBlock());
+        assertTrue(chunk.getBlockState(new BlockPos(edge, 80, z)).isAir());
+        assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(edge, 79, chunkPos.getMaxBlockZ())).getBlock());
+    }
+
+    @Test
+    void floodWaterFillsAboveTheRealFloorWithoutCarvingOrFillingTheOtherSideOfARidge() {
+        ChunkPos pos = new ChunkPos(0, 0);
+        ProtoChunk chunk = chunk(pos);
+        fillColumn(chunk, 6, 8, 74);
+        fillColumn(chunk, 7, 8, 81);
+        fillColumn(chunk, 8, 8, 74);
+        List<CarveProposal> cuts = List.of(CarveProposal.flood(6, 8, 79, RiverCurrents.STILL),
+            CarveProposal.flood(7, 8, 79, RiverCurrents.STILL));
+        RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
+
+        assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(6, 74, 8)).getBlock());
+        assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(6, 79, 8)).getBlock());
+        assertEquals(Vec3.ZERO, currents.at(new BlockPos(6, 79, 8)));
+        assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(7, 79, 8)).getBlock());
+        assertTrue(chunk.getBlockState(new BlockPos(8, 79, 8)).isAir());
+    }
+
     private void assertSameSurface(ProtoChunk first, ProtoChunk second) {
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {

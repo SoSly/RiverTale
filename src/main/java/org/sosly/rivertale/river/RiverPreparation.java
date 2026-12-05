@@ -139,7 +139,7 @@ public final class RiverPreparation {
                 if (graph.entersDepression(current.pos(), step.pos())) {
                     prepareWalls(step.pos(), pending, targets);
                 }
-                prepareLake(current.pos(), step, pending, targets);
+                prepareLake(current.pos(), step, pending, targets, cutStarts);
                 addCrossingCorners(current.pos(), step.pos(), targets);
             }
         }
@@ -180,12 +180,13 @@ public final class RiverPreparation {
         }
     }
 
-    private void prepareLake(CellPos from, Step step, ArrayDeque<Visit> pending, Set<CellPos> targets) {
+    private void prepareLake(CellPos from, Step step, ArrayDeque<Visit> pending, Set<CellPos> targets, Set<CellPos> cutStarts) {
         LakePlan plan = graph.lake(from, step);
         if (plan == null) {
             return;
         }
         targets.addAll(plan.closed().keySet());
+        cutStarts.addAll(plan.closed().keySet());
         for (LakeFill.Spill spill : plan.spills()) {
             targets.addAll(spill.overFill().keySet());
             List<CellPos> route = spill.route();
