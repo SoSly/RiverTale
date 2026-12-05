@@ -3,9 +3,11 @@ package org.sosly.rivertale.world;
 import it.unimi.dsi.fastutil.ints.Int2IntMap;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import java.util.Arrays;
+import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 
@@ -46,6 +48,13 @@ public final class RiverCurrents {
     public Vec3 at(BlockPos pos) {
         int direction = valueAt(pos, entries, DIRECTION_BITS);
         return direction >= 0 && direction < VECTORS.length ? VECTORS[direction] : null;
+    }
+
+    void forEachWaterBlock(ChunkPos chunk, Consumer<BlockPos> consumer) {
+        for (int entry : entries) {
+            int key = entry >> DIRECTION_BITS;
+            consumer.accept(chunk.getBlockAt((key >> 4) & 15, key >> 8, key & 15));
+        }
     }
 
     public boolean holdsTaper(BlockPos pos, FluidState fluid) {

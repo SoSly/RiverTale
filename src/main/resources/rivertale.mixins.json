@@ -6,14 +6,17 @@
   "refmap": "rivertale.refmap.json",
   "mixins": [
     "BoatMixin",
+    "CarvingMaskAccessor",
     "ChunkCurrentMixin",
     "ChunkGeneratorMixin",
     "ChunkMapMixin",
     "ChunkPacketCurrentMixin",
+    "ChunkStatusMixin",
     "FlowingFluidMixin",
     "LevelChunkCurrentMixin",
     "NaturalSpawnerMixin",
     "NoiseBasedChunkGeneratorMixin",
+    "ProtoChunkCarverProtectionMixin",
     "SeagrassFeatureMixin"
   ],
   "client": [
