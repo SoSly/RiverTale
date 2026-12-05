@@ -27,7 +27,7 @@ class RunCarverTest {
         List<CarveProposal> low = CourseCarver.carve(List.of(straight), 1, 1, chunk, 16);
         List<CarveProposal> high = CourseCarver.carve(List.of(straight), 24, 24, chunk, 16);
 
-        assertTrue(high.size() > low.size());
+        assertTrue(high.stream().filter(p -> p.bank() == null).count() > low.stream().filter(p -> p.bank() == null).count());
         assertEquals(79, at(low, 8, 8).bedY(), 1e-9);
         double deep = 2;
         double factor = 1 - Math.pow(4 / 8.5, 2);
@@ -42,11 +42,22 @@ class RunCarverTest {
         List<CarveProposal> proposals = CourseCarver.carve(List.of(straight), 18, 18, new ChunkPos(0, 0), 16);
         int[] depths = new int[16];
         for (CarveProposal proposal : proposals) {
-            if (proposal.x() == 8) {
+            if (proposal.bank() == null && proposal.x() == 8) {
                 depths[proposal.z()] = 80 - (int) Math.round(proposal.bedY());
             }
         }
         assertArrayEquals(new int[]{0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 0, 0}, depths);
+    }
+
+    @Test
+    void banksExtendPastTheOldChannelSearchBounds() {
+        RiverSpline straight = t -> new Vec3(16 * t, 80, 8.5);
+        List<CarveProposal> side = CourseCarver.carve(List.of(straight), 24, 24, new ChunkPos(0, 1), 16);
+        CarveProposal bank = at(side, 8, 25);
+        assertEquals(17, bank.bank().reach());
+        assertEquals(80, bank.bank().referenceY());
+        assertTrue(bank.bank().targetY(100) < 100);
+        assertTrue(CourseCarver.carve(List.of(straight), 24, 24, new ChunkPos(0, 3), 16).isEmpty());
     }
 
     @Test
@@ -89,7 +100,7 @@ class RunCarverTest {
     }
 
     @Test
-    void carvesFromThePreparedWaterlineRatherThanRebuildingTheReferenceSpline() {
+    void bedsAndBanksBothFollowThePreparedWaterline() {
         Cell from = cell(0, 0);
         Watershed watershed = mock(Watershed.class);
         when(watershed.flow(from.pos())).thenReturn(OptionalDouble.of(1));
@@ -98,6 +109,7 @@ class RunCarverTest {
         List<CarveProposal> cuts = Feature.RUN.handler.carve(from, watershed, new ChunkPos(0, 0), 42);
 
         assertEquals(69, Math.round(at(cuts, 8, 8).bedY()));
+        assertEquals(70, at(cuts, 8, 12).bank().referenceY());
     }
 
     private void link(Watershed watershed, Cell from, Cell to, Cell next, double flow) {

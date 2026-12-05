@@ -14,7 +14,7 @@ import org.sosly.rivertale.terrain.CarveProposal;
 public interface FeatureHandler {
     boolean classify(Cell cell, @Nullable Watershed watershed);
 
-    /** Returns proposed bed heights for columns in the target chunk without changing blocks. */
+    /** Returns proposed bed and bank cuts for columns in the target chunk without changing blocks. */
     default List<CarveProposal> carve(Cell cell, Watershed watershed, ChunkPos chunk, long meanderSeed) {
         return List.of();
     }

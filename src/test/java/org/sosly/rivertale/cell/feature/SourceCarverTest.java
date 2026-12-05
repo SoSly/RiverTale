@@ -38,7 +38,7 @@ class SourceCarverTest {
                 for (int offset = -1; offset <= 1; offset++) {
                     int row = z + offset;
                     List<CarveProposal> proposals = handler.carve(cell, watershed, new ChunkPos(x >> 4, row >> 4), 42);
-                    if (proposals.stream().anyMatch(p -> p.x() == x && p.z() == row && Math.round(p.bedY()) < 80)) {
+                    if (proposals.stream().anyMatch(p -> p.bank() == null && p.x() == x && p.z() == row && Math.round(p.bedY()) < 80)) {
                         cuts++;
                     }
                 }
@@ -76,8 +76,19 @@ class SourceCarverTest {
         }
     }
 
+    @Test
+    void craterBanksReachDryTerrainOutsideTheRimAndTheSourceCell() {
+        int size = 32;
+        List<RiverSpline> paths = List.of(t -> new Vec3(20 + 2 * t, 80, 16), t -> new Vec3(22 + 10 * t, 80, 16));
+        List<CarveProposal> outside = new Crater().carveHeadwater(paths, 0, new ChunkPos(0, 2), size);
+        CarveProposal bank = outside.stream().filter(p -> p.x() == 12 && p.z() == 32).findFirst().orElseThrow();
+        assertEquals(16, bank.bank().reach());
+        assertTrue(bank.bank().targetY(100) < 100);
+        assertTrue(new Crater().carveHeadwater(paths, 0, new ChunkPos(0, 3), size).isEmpty());
+    }
+
     private long bedAt(List<RiverSpline> paths, int x, int z, int size) {
         return new Crater().carveHeadwater(paths, 0, new ChunkPos(x >> 4, z >> 4), size).stream()
-            .filter(p -> p.x() == x && p.z() == z).mapToLong(p -> Math.round(p.bedY())).min().orElse(80);
+            .filter(p -> p.bank() == null && p.x() == x && p.z() == z).mapToLong(p -> Math.round(p.bedY())).min().orElse(80);
     }
 }

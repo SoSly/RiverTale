@@ -17,6 +17,7 @@ import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.ProtoChunk;
@@ -43,6 +44,9 @@ class ChunkCarvingTest {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         Blocks.STONE.defaultBlockState().initCache();
+        Blocks.DEEPSLATE.defaultBlockState().initCache();
+        Blocks.WATER.defaultBlockState().initCache();
+        Blocks.LAVA.defaultBlockState().initCache();
     }
 
     @Test
@@ -61,7 +65,7 @@ class ChunkCarvingTest {
         LevelChunkSection noiseSection = chunk.getSection(chunk.getSectionIndex(86));
         noiseSection.acquire();
         try {
-            ChunkCarving.apply(chunk, pos, List.of(new CarveProposal(x, z, 78, 1), new CarveProposal(x, z, 82, 0.5),
+            apply(chunk, List.of(new CarveProposal(x, z, 78, 1), new CarveProposal(x, z, 82, 0.5),
                 new CarveProposal(x + 1, z, 78, 1), new CarveProposal(x + 16, z, 78, 1)));
         } finally {
             noiseSection.release();
@@ -73,6 +77,43 @@ class ChunkCarvingTest {
         assertTrue(chunk.getBlockState(new BlockPos(x, 79, z)).isAir());
         assertEquals(75, chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 1, 0));
         assertEquals(86, chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 2, 0));
+    }
+
+    @Test
+    void sealsBedGapsAndFluidsWithGeneratorGroundWithoutFillingTheWholeCave() {
+        ChunkPos pos = new ChunkPos(0, 0);
+        ProtoChunk chunk = chunk(pos);
+        for (int x = 0; x <= 3; x++) {
+            fillColumn(chunk, x, 0, 86);
+        }
+        setBlock(chunk, 0, 80, 0, Blocks.AIR.defaultBlockState());
+        setBlock(chunk, 0, 79, 0, Blocks.WATER.defaultBlockState());
+        setBlock(chunk, 0, 78, 0, Blocks.LAVA.defaultBlockState());
+        setBlock(chunk, 0, 76, 0, Blocks.AIR.defaultBlockState());
+        for (int y = 70; y <= 80; y++) {
+            setBlock(chunk, 1, y, 0, Blocks.AIR.defaultBlockState());
+        }
+        setBlock(chunk, 2, 80, 0, Blocks.AIR.defaultBlockState());
+        setBlock(chunk, 3, 80, 0, Blocks.AIR.defaultBlockState());
+
+        ChunkCarving.apply(chunk, pos, List.of(new CarveProposal(0, 0, 80, 1),
+            new CarveProposal(1, 0, 80, 1).asBedCeiling(), CarveProposal.bank(2, 0, 80, 0, 16)),
+            Blocks.DEEPSLATE.defaultBlockState());
+
+        for (int y = 78; y <= 80; y++) {
+            assertEquals(Blocks.DEEPSLATE, chunk.getBlockState(new BlockPos(0, y, 0)).getBlock());
+        }
+        assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(0, 77, 0)).getBlock());
+        assertTrue(chunk.getBlockState(new BlockPos(0, 76, 0)).isAir());
+        for (int y = 73; y <= 80; y++) {
+            assertEquals(Blocks.DEEPSLATE, chunk.getBlockState(new BlockPos(1, y, 0)).getBlock());
+        }
+        assertTrue(chunk.getBlockState(new BlockPos(1, 72, 0)).isAir());
+        assertTrue(chunk.getBlockState(new BlockPos(2, 80, 0)).isAir());
+        assertTrue(chunk.getBlockState(new BlockPos(3, 80, 0)).isAir());
+        assertEquals(80, chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 0, 0));
+        assertEquals(80, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, 0, 0));
+        assertEquals(86, chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 3, 0));
     }
 
     @Test
@@ -99,8 +140,30 @@ class ChunkCarvingTest {
         int z = (size / 2) & 15;
         assertEquals(77, leftFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 15, z));
         assertEquals(77, rightFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 0, z));
+        int bankZ = z <= 4 ? z + 11 : z - 8;
+        int bankY = leftFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 15, bankZ);
+        assertTrue(bankY >= 79 && bankY < 86);
+        assertEquals(bankY, rightFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 0, bankZ));
         assertSameSurface(leftFirst, leftSecond);
         assertSameSurface(rightFirst, rightSecond);
+    }
+
+    @Test
+    void banksOnlyCutRaisedDryGroundAndNeverReplaceABedProposal() {
+        ChunkPos pos = new ChunkPos(0, 0);
+        ProtoChunk chunk = chunk(pos);
+        fillColumn(chunk, 0, 0, 108);
+        fillColumn(chunk, 1, 0, 128);
+        fillColumn(chunk, 2, 0, 75);
+        fillColumn(chunk, 3, 0, 108);
+        apply(chunk, List.of(
+            CarveProposal.bank(0, 0, 80, 8, 16), CarveProposal.bank(1, 0, 80, 8, 16),
+            CarveProposal.bank(2, 0, 80, 0, 16), CarveProposal.bank(3, 0, 75, 0, 16), new CarveProposal(3, 0, 78, 1)));
+
+        assertEquals(94, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, 0, 0));
+        assertEquals(128, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, 1, 0));
+        assertEquals(75, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, 2, 0));
+        assertEquals(78, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, 3, 0));
     }
 
     @Test
@@ -128,7 +191,7 @@ class ChunkCarvingTest {
                 for (int x = 0; x < 16; x++) {
                     fillColumn(chunk, x, z & 15, 86);
                 }
-                ChunkCarving.apply(chunk, pos, cuts);
+                apply(chunk, cuts);
                 for (int x = Math.max(-1, pos.getMinBlockX()); x <= Math.min(lakePos.getMiddleBlockX(), pos.getMaxBlockX()); x++) {
                     int bed = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x & 15, z & 15);
                     assertTrue(bed <= previous, type + " inlet rose from " + previous + " to " + bed + " at x=" + x);
@@ -141,7 +204,7 @@ class ChunkCarvingTest {
             assertEquals(79 - CommonConfig.get().maxLakeCells(), previous);
             ChunkPos shore = new ChunkPos(0, 0);
             assertTrue(type.handler.carve(lake, watershed, shore, 42).stream()
-                .noneMatch(cut -> cut.x() == 0 && cut.z() == 0));
+                .noneMatch(cut -> cut.bank() == null && cut.x() == 0 && cut.z() == 0));
         }
     }
 
@@ -163,8 +226,12 @@ class ChunkCarvingTest {
         }
         List<CarveProposal> proposals = new ArrayList<>(Feature.RUN.handler.carve(west, watershed, pos, 42));
         proposals.addAll(Feature.RUN.handler.carve(east, watershed, pos, 42));
-        ChunkCarving.apply(chunk, pos, proposals);
+        apply(chunk, proposals);
         return chunk;
+    }
+
+    private void apply(ProtoChunk chunk, List<CarveProposal> proposals) {
+        ChunkCarving.apply(chunk, chunk.getPos(), proposals, Blocks.STONE.defaultBlockState());
     }
 
     private ProtoChunk chunk(ChunkPos pos) {
@@ -177,8 +244,11 @@ class ChunkCarvingTest {
 
     private void fillColumn(ProtoChunk chunk, int x, int z, int top) {
         for (int y = 70; y <= top; y++) {
-            chunk.setBlockState(new BlockPos(chunk.getPos().getBlockX(x), y, chunk.getPos().getBlockZ(z)),
-                Blocks.STONE.defaultBlockState(), false);
+            setBlock(chunk, x, y, z, Blocks.STONE.defaultBlockState());
         }
+    }
+
+    private void setBlock(ProtoChunk chunk, int x, int y, int z, BlockState state) {
+        chunk.setBlockState(new BlockPos(chunk.getPos().getBlockX(x), y, chunk.getPos().getBlockZ(z)), state, false);
     }
 }

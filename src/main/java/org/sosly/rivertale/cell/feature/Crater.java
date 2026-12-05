@@ -12,6 +12,7 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.config.SourceConfig;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
+import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
 import org.sosly.rivertale.world.RiverShaping;
 
@@ -53,9 +54,15 @@ public class Crater implements SourceFeature {
                 double dz = z + 0.5 - center.z;
                 double along = (dx * downstream.x + dz * downstream.z) / lengthRadius;
                 double across = (dz * downstream.x - dx * downstream.z) / widthRadius;
-                double profile = 1 - along * along - across * across;
-                if (profile > 0) {
+                double radiusSquared = along * along + across * across;
+                if (radiusSquared < 1) {
+                    double profile = 1 - radiusSquared;
                     proposals.add(new CarveProposal(x, z, lip.y - Math.max(1, depth * profile), profile));
+                    continue;
+                }
+                double distance = Math.hypot(dx, dz) * (1 - 1 / Math.sqrt(radiusSquared));
+                if (distance < BankProfile.BASIN_REACH) {
+                    proposals.add(CarveProposal.bank(x, z, lip.y, distance, BankProfile.BASIN_REACH));
                 }
             }
         }

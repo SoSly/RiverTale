@@ -91,7 +91,8 @@ class ConfluenceCarverTest {
     }
 
     private List<CarveProposal> column(int x, int z) {
-        return carve(new ChunkPos(x >> 4, z >> 4)).stream().filter(p -> p.x() == x && p.z() == z).toList();
+        return carve(new ChunkPos(x >> 4, z >> 4)).stream()
+            .filter(p -> p.bank() == null && p.x() == x && p.z() == z).toList();
     }
 
     private List<CarveProposal> carve(ChunkPos chunk) {

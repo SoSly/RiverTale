@@ -20,6 +20,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.PositionalRandomFactory;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -358,7 +359,7 @@ class FlowlinePreviewTest {
     private void shape(CellPos cell) {
         ChunkAccess chunk = mock(ChunkAccess.class);
         when(chunk.getPos()).thenReturn(new ChunkPos(cell.x(), cell.z()));
-        RiverShaping.shape(chunk, randomState);
+        RiverShaping.shape(chunk, randomState, Blocks.STONE.defaultBlockState());
     }
 
     private void tick(MinecraftServer server, int tick) {

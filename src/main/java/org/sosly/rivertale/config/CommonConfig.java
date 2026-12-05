@@ -232,7 +232,7 @@ public record CommonConfig(
                 .defineInRange("flowPerCell", DEFAULT_FLOW_PER_CELL, 0.0, Double.MAX_VALUE);
 
             CARVING_SEARCH_RADIUS = builder
-                .comment("Blocks beyond each chunk edge to search for river features during terrain generation.")
+                .comment("Minimum blocks beyond each chunk edge to search for river features. Banks and shores can require searching farther.")
                 .defineInRange("carvingSearchRadius", DEFAULT_CARVING_SEARCH_RADIUS, 0, MAX_CARVING_SEARCH_RADIUS);
 
             builder.comment("Source classification thresholds. Preserve existing comparison boundaries and source precedence.").push("sources");
