@@ -41,7 +41,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.feature.Feature;
-import org.sosly.rivertale.cell.feature.PlungePool;
+import org.sosly.rivertale.cell.feature.Waterfall;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
@@ -51,7 +51,6 @@ import org.sosly.rivertale.terrain.CarveProposal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -529,12 +528,13 @@ class ChunkCarvingTest {
         Cell falls = new Cell(new CellPos(0, 0), Set.of()).withCellY(100).withFeature(Feature.WATERFALL);
         List<RiverSpline> paths = List.of(t -> new Vec3(5.5 + t, 100, 8.5), t -> new Vec3(6.5 + 9 * t, 100, 8.5),
             t -> new Vec3(15.5 + 2 * t, 100 - 20 * t, 8.5), t -> new Vec3(17.5 + 14 * t, 80, 8.5));
-        PlungePool pool = PlungePool.plan(paths, 1, 1, CommonConfig.get().cellBlocks(), ignored -> 84, ignored -> false, () -> { });
-        assertNotNull(pool);
+        OptionalDouble pool = Waterfall.planPoolEnd(paths, 1, 1, CommonConfig.get().cellBlocks(), 42,
+            ignored -> 84, ignored -> false, () -> { });
+        assertTrue(pool.isPresent());
         Watershed watershed = mock(Watershed.class);
         when(watershed.flow(falls.pos())).thenReturn(OptionalDouble.of(1));
         when(watershed.waterlineSplines(falls.pos())).thenReturn(paths);
-        when(watershed.plungePool(falls.pos())).thenReturn(pool);
+        when(watershed.plungePoolEnd(falls.pos())).thenReturn(pool);
         ChunkPos pos = new ChunkPos(1, 0);
         ProtoChunk landing = chunk(pos);
         for (int x = 0; x < 16; x++) {
@@ -545,12 +545,12 @@ class ChunkCarvingTest {
         List<CarveProposal> cuts = Feature.WATERFALL.handler.carve(falls, watershed, pos, 42);
         ChunkCarving.applyWet(landing, pos, cuts, Blocks.STONE.defaultBlockState(), null);
 
-        assertEquals(Blocks.WATER, landing.getBlockState(new BlockPos(21, 76, 8)).getBlock());
-        assertEquals(Blocks.WATER, landing.getBlockState(new BlockPos(21, 80, 11)).getBlock());
-        assertTrue(landing.getBlockState(new BlockPos(21, 81, 11)).isAir());
-        assertEquals(Blocks.STONE, landing.getBlockState(new BlockPos(21, 80, 13)).getBlock());
-        assertEquals(Blocks.WATER, landing.getBlockState(new BlockPos(28, 80, 8)).getBlock());
-        assertEquals(Blocks.STONE, landing.getBlockState(new BlockPos(28, 76, 8)).getBlock());
+        assertEquals(Blocks.WATER, landing.getBlockState(new BlockPos(24, 75, 8)).getBlock());
+        assertEquals(Blocks.WATER, landing.getBlockState(new BlockPos(24, 80, 14)).getBlock());
+        assertTrue(landing.getBlockState(new BlockPos(24, 81, 14)).isAir());
+        assertEquals(Blocks.STONE, landing.getBlockState(new BlockPos(18, 80, 0)).getBlock());
+        assertEquals(Blocks.WATER, landing.getBlockState(new BlockPos(31, 80, 8)).getBlock());
+        assertEquals(Blocks.STONE, landing.getBlockState(new BlockPos(31, 76, 8)).getBlock());
     }
 
     @Test
