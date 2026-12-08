@@ -48,6 +48,7 @@ final class ChunkCarving {
         double[] banks = null;
         boolean[] flooded = null;
         List<CarveProposal> faces = new ArrayList<>();
+        List<CarveProposal> bowls = new ArrayList<>();
         for (CarveProposal proposal : proposals) {
             int x = proposal.x() - pos.getMinBlockX();
             int z = proposal.z() - pos.getMinBlockZ();
@@ -74,7 +75,11 @@ final class ChunkCarving {
                 continue;
             }
             if (water != null && proposal.water() != null) {
-                water.propose(index, proposal.water(), proposal.influence());
+                if (proposal.water().lakeBowl()) {
+                    bowls.add(proposal);
+                } else {
+                    water.propose(index, proposal.water(), proposal.influence());
+                }
             }
             if (Double.isNaN(proposal.bedY())) {
                 if (flooded == null) {
@@ -149,6 +154,11 @@ final class ChunkCarving {
         if (water != null) {
             if (flooded != null) {
                 water.setFloodFloors(flooded);
+            }
+            for (CarveProposal bowl : bowls) {
+                int x = bowl.x() - pos.getMinBlockX();
+                int z = bowl.z() - pos.getMinBlockZ();
+                water.proposeBowl(x * 16 + z, bowl.water(), bowl.influence());
             }
             water.fillBeds(painting, protection);
             for (CarveProposal proposal : faces) {

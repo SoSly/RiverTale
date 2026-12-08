@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.SplittableRandom;
+import javax.annotation.Nullable;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.cell.feature.Feature;
@@ -11,7 +12,6 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.Flowline.Lake;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
-import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
 
@@ -25,17 +25,7 @@ final class LakeCarver {
     }
 
     static List<CarveProposal> carve(CellPos pos, CellData lake, Map<CellPos, CellData> cells,
-                                    List<Lake> lakes, ChunkPos chunk, long seed) {
-        return carve(pos, lake, cells, lakes, chunk, seed, Integer.MAX_VALUE);
-    }
-
-    static List<CarveProposal> carve(CellPos pos, CellData lake, Map<CellPos, CellData> cells,
-                                    List<Lake> lakes, ChunkPos chunk, long seed, int inletCap) {
-        return carve(pos, lake, cells, lakes, chunk, seed, inletCap, true);
-    }
-
-    static List<CarveProposal> carve(CellPos pos, CellData lake, Map<CellPos, CellData> cells,
-                                     List<Lake> lakes, ChunkPos chunk, long seed, int inletCap, boolean fillBowl) {
+                                     List<Lake> lakes, ChunkPos chunk, long seed, @Nullable Integer waterY) {
         int extra = CommonConfig.get().maxLakeCells();
         int size = CommonConfig.get().cellBlocks();
         int radius = size / SHORE_SCALE;
@@ -72,8 +62,7 @@ final class LakeCarver {
                 }
             }
         }
-        int waterY = Math.min(inletCap, Mth.floor(RiverSpline.waterlineY(surface, RiverShaping.getSeaLevel())));
-        return footprint.proposals(surface, waterY, fillBowl);
+        return footprint.proposals(surface, waterY);
     }
 
     private static void carveQuadrant(Quadrant q, Bank bank, Footprint footprint, double xMeander, double zMeander) {
@@ -168,7 +157,7 @@ final class LakeCarver {
             depths[row][column] = Math.max(depth, depths[row][column]);
         }
 
-        private List<CarveProposal> proposals(double surface, int waterY, boolean fillBowl) {
+        private List<CarveProposal> proposals(double surface, @Nullable Integer waterY) {
             if (wetColumns == 0) {
                 return List.of();
             }
@@ -181,8 +170,8 @@ final class LakeCarver {
                         int worldX = minX + x;
                         int worldZ = minZ + z;
                         double influence = Math.min(1, depth);
-                        proposals.add(fillBowl ? CarveProposal.wetBed(worldX, worldZ, surface - depth, influence, waterY, RiverCurrents.STILL)
-                            : new CarveProposal(worldX, worldZ, surface - depth, influence));
+                        proposals.add(waterY == null ? new CarveProposal(worldX, worldZ, surface - depth, influence)
+                            : CarveProposal.lakeBed(worldX, worldZ, surface - depth, influence, waterY, RiverCurrents.STILL));
                         continue;
                     }
                     if (horizontal == null) {

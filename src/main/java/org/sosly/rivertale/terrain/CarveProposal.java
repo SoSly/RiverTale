@@ -19,7 +19,11 @@ public record CarveProposal(int x, int z, double bedY, double influence, boolean
 
     public static CarveProposal tunnelBed(int x, int z, double bedY, double influence, int waterY, int current,
                                           int surfaceLowering, int roofY) {
-        return new CarveProposal(x, z, bedY, influence, false, null, null, new WaterFill(waterY, current, surfaceLowering), roofY);
+        return new CarveProposal(x, z, bedY, influence, false, null, null, new WaterFill(waterY, current, surfaceLowering, false), roofY);
+    }
+
+    public static CarveProposal lakeBed(int x, int z, double bedY, double influence, int waterY, int still) {
+        return new CarveProposal(x, z, bedY, influence, false, null, null, new WaterFill(waterY, still, 0, true), Integer.MAX_VALUE);
     }
 
     public static CarveProposal flood(int x, int z, int waterY, int still) {
@@ -36,7 +40,7 @@ public record CarveProposal(int x, int z, double bedY, double influence, boolean
     }
 
     public static CarveProposal wetFace(int x, int z, int minY, int maxY, int current) {
-        return new CarveProposal(x, z, Double.NaN, 1, false, null, new FaceCut(minY, maxY), new WaterFill(maxY, current, 0),
+        return new CarveProposal(x, z, Double.NaN, 1, false, null, new FaceCut(minY, maxY), new WaterFill(maxY, current, 0, false),
             Integer.MAX_VALUE);
     }
 
@@ -47,5 +51,5 @@ public record CarveProposal(int x, int z, double bedY, double influence, boolean
     /** Inclusive block heights for a cut that leaves the rest of the column untouched. */
     public record FaceCut(int minY, int maxY) {}
 
-    public record WaterFill(int topY, int current, int surfaceLowering) {}
+    public record WaterFill(int topY, int current, int surfaceLowering, boolean lakeBowl) {}
 }

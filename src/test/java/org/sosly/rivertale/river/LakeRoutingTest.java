@@ -90,6 +90,7 @@ class LakeRoutingTest {
         assertEquals(List.of(new Flowline.Lake(Feature.KETTLE,
             Map.of(entry, 9, pocket, 7, lip, 4, new CellPos(4, 1), 3), true)), region.lakes());
         assertEquals(Feature.KETTLE, region.cells().get(pocket).feature());
+        assertEquals(Map.of(entry, 127, pocket, 127, lip, 127, new CellPos(4, 1), 127), region.lakeWaterlines());
         assertFalse(region.lakeFills().isEmpty());
         assertTrue(region.lakeFills().values().stream().flatMap(List::stream).allMatch(fill -> fill.surfaceY() == 127));
 
@@ -104,6 +105,75 @@ class LakeRoutingTest {
         assertEquals(127, watershed.waterlineSplines(entry).get(0).pointAt(0).y);
         assertEquals(spillway.pointAt(1), watershed.waterlineSplines(sill).get(0).pointAt(0));
         assertEquals(62, watershed.waterlineSplines(outlet).get(0).pointAt(1).y);
+    }
+
+    @Test
+    void aLakeThatExitsIntoASwalletLosesTheWholeBowlWithoutLosingTheRiver() {
+        cell(lip, 124, FlowDirection.WEST);
+        cell(new CellPos(4, 1), 125, FlowDirection.SOUTHWEST);
+        cell(new CellPos(5, 1), 128, FlowDirection.WEST);
+        CellPos sill = new CellPos(4, 3);
+        CellPos slope = new CellPos(5, 3);
+        BlockPos entrance = source.getCrossingBlockPosition(entry, 0);
+        BlockPos exit = entry.getCrossingBlockPosition(sill, 0);
+        ToIntFunction<BlockPos> ground = pos -> {
+            if (pos.equals(entrance) || pos.equals(exit)) {
+                return 117;
+            }
+            return sill.equals(new CellPos(pos)) ? 170 : 131;
+        };
+        RiverRegion region = build(ground);
+
+        assertEquals(List.of(source, entry, sill, slope, outlet), region.flowlines().get(0).cells());
+        assertTrue(region.flowlines().get(0).lakes().isEmpty());
+        assertTrue(region.lakes().isEmpty());
+        assertTrue(region.lakeWaterlines().isEmpty());
+        assertTrue(region.lakeFills().isEmpty());
+        for (CellPos cell : List.of(entry, pocket, lip, new CellPos(4, 1))) {
+            assertEquals(0, region.cells().get(cell).cell().overFill());
+            assertEquals(Feature.RUN, region.cells().get(cell).feature());
+        }
+        Watershed watershed = region.watershedAt(source);
+        assertEquals(outlet, watershed.terminus(source).orElseThrow());
+        assertFalse(watershed.hasSpillway(entry));
+        assertTrue(watershed.cellY(entry).orElseThrow() < 128);
+        var coast = watershed.waterlineSplines(outlet).get(0).pointAt(1);
+        assertEquals(outlet.getCrossingBlockPosition(new CellPos(7, 2), 0).getX(), coast.x);
+        assertEquals(62, coast.y);
+    }
+
+    @Test
+    void aSeparateUpstreamLakeKeepsItsOwnOutlet() {
+        CellPos head = new CellPos(1, 3);
+        CellPos betweenLakes = new CellPos(2, 2);
+        CellPos sill = new CellPos(4, 3);
+        cell(head, 135, FlowDirection.EAST);
+        cell(betweenLakes, 130, FlowDirection.EAST);
+        var upstreamLake = new Flowline.Lake(Feature.KETTLE, Map.of(source, 0));
+        var lakeToDrain = new Flowline.Lake(Feature.KETTLE, Map.of(entry, 9, pocket, 7), true);
+        List<CellPos> channel = List.of(head, source, betweenLakes, entry, sill, new CellPos(5, 3), outlet);
+        var throughBoth = new Flowline(channel, outlet, true, List.of(upstreamLake, lakeToDrain));
+        var root = source.getRegion();
+        var data = world.prepare(root, head).data();
+        BlockPos spill = entry.getCrossingBlockPosition(sill, 0);
+        ToIntFunction<BlockPos> ground = pos -> {
+            if (pos.equals(spill)) {
+                return 117;
+            }
+            return sill.equals(new CellPos(pos)) ? 170 : 131;
+        };
+
+        try (var traces = mockStatic(SourceTrace.class)) {
+            traces.when(() -> SourceTrace.trace(any(Region.class), any(FlowlineTracer.class)))
+                .thenAnswer(call -> call.getArgument(0, Region.class).pos().equals(root) ? List.of(throughBoth) : List.of());
+            RiverRegion region = RiverNetwork.assemble(Set.of(root), data, ground).get(root);
+
+            assertEquals(List.of(new Flowline(channel, outlet, true, List.of(upstreamLake))), region.flowlines());
+            assertEquals(List.of(upstreamLake), region.lakes());
+            assertEquals(Map.of(source, 129), region.lakeWaterlines());
+            assertTrue(region.watershedAt(head).hasSpillway(source));
+            assertFalse(region.watershedAt(head).hasSpillway(entry));
+        }
     }
 
     @Test
@@ -130,6 +200,7 @@ class LakeRoutingTest {
             RiverRegion dry = RiverNetwork.assemble(Set.of(root), data, pos -> 80).get(root);
             assertEquals(List.of(separate), dry.flowlines());
             assertTrue(dry.lakes().isEmpty());
+            assertTrue(dry.lakeWaterlines().isEmpty());
             assertTrue(dry.lakeFills().isEmpty());
             assertEquals(1, dry.watersheds().size());
             assertEquals(Set.copyOf(separate.cells()), dry.watersheds().get(0).allCells());
@@ -187,7 +258,7 @@ class LakeRoutingTest {
         CellPos crest = new CellPos(5, 2);
         cell(crest, 66, FlowDirection.EAST, FlowDirection.WEST);
         cell(outlet, 63);
-        RiverRegion region = build();
+        RiverRegion region = build(pos -> 67);
         assertEquals(outlet, region.watershedAt(source).terminus(source).orElseThrow());
         assertEquals(Feature.KETTLE, region.cells().get(entry).feature());
         assertEquals(3, region.cells().get(entry).cell().overFill());
