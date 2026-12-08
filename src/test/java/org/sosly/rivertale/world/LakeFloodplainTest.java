@@ -3,6 +3,7 @@ package org.sosly.rivertale.world;
 import java.util.BitSet;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
@@ -53,6 +54,33 @@ class LakeFloodplainTest {
         assertTrue(floods(lake, 31, Z));
         assertFalse(floods(lake, 32, Z));
         assertFalse(floods(lake, 35, Z));
+    }
+
+    @Test
+    void aDisconnectedBowlsOceanEscapeCapsBothComponents() {
+        CellPos pocket = new CellPos(0, 1);
+        Lake lake = new Lake(Feature.KETTLE, Map.of(MEMBER, 5, pocket, 1));
+        Map<CellPos, CellData> members = Map.of(MEMBER, MEMBERS.get(MEMBER), pocket,
+            new CellData(new Cell(pocket, Set.of()).withFeature(Feature.KETTLE).withOverFill(1), 79));
+        int shoreZ = pocket.getMiddleBlockZ();
+        int sillX = pocket.getMaxBlockX() + 4;
+        BlockPos escape = new BlockPos(sillX + 1, 0, shoreZ);
+        LakeFloodplain.Result flood = LakeFloodplain.plan(lake, members, chunk -> LakeFloodplain.sample(chunk, point -> {
+            if (point.equals(escape)) {
+                return 60;
+            }
+            if (point.getZ() == shoreZ && point.getX() >= pocket.getMiddleBlockX() && point.getX() <= sillX) {
+                return point.getX() == sillX ? 76 : 75;
+            }
+            return 100;
+        }), 42, 79, 62, escape::equals, () -> { });
+
+        assertEquals(76, flood.surfaceY());
+        assertTrue(floods(flood, MEMBER.getMiddleBlockX(), Z));
+        assertTrue(floods(flood, pocket.getMiddleBlockX(), shoreZ));
+        assertTrue(floods(flood, sillX - 1, shoreZ));
+        assertFalse(floods(flood, sillX, shoreZ));
+        assertFalse(floods(flood, escape.getX(), shoreZ));
     }
 
     @Test

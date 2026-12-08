@@ -2,11 +2,14 @@ package org.sosly.rivertale.world;
 
 import com.mojang.serialization.Lifecycle;
 import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.ToIntFunction;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderSet;
@@ -44,7 +47,11 @@ import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.cell.feature.Waterfall;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
+import org.sosly.rivertale.region.Region;
+import org.sosly.rivertale.region.RegionType;
+import org.sosly.rivertale.river.Flowline.Lake;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
+import org.sosly.rivertale.river.RiverRegion;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
@@ -619,7 +626,7 @@ class ChunkCarvingTest {
                 fillColumn(chunk, x, localZ, 86);
             }
         }
-        List<CarveProposal> cuts = new ArrayList<>(LakeCarver.carve(pos, data, Map.of(pos, data), List.of(), chunkPos, 42));
+        List<CarveProposal> cuts = new ArrayList<>(LakeCarver.carve(pos, data, Map.of(pos, data), List.of(), chunkPos, 42, 79));
         cuts.addAll(Feature.KETTLE.handler.carve(lake, watershed, chunkPos, 42));
         ChunkCarving.applyWet(chunk, chunkPos, cuts, Blocks.STONE.defaultBlockState(), null);
 
@@ -645,6 +652,112 @@ class ChunkCarvingTest {
         assertEquals(Vec3.ZERO, currents.at(new BlockPos(6, 79, 8)));
         assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(7, 79, 8)).getBlock());
         assertTrue(chunk.getBlockState(new BlockPos(8, 79, 8)).isAir());
+    }
+
+    @Test
+    void disconnectedBowlSpreadsToItsShoreAtTheSpillCapButStopsAtTheRidge() {
+        CellPos seed = new CellPos(-1, -1);
+        CellPos pocket = new CellPos(0, 0);
+        Lake lake = new Lake(Feature.KETTLE, Map.of(seed, 10, pocket, 4));
+        Map<CellPos, CellData> members = Map.of(
+            seed, new CellData(new Cell(seed, Set.of()).withFeature(Feature.KETTLE).withOverFill(10), 74),
+            pocket, new CellData(new Cell(pocket, Set.of()).withFeature(Feature.KETTLE).withOverFill(4), 80));
+        BlockPos pocketWater = pocket.getMiddleBlockPosition(79);
+        BlockPos cornerWater = new BlockPos(0, 79, -1);
+        BlockPos wetShore = new BlockPos(pocket.getMaxBlockX(), 79, pocket.getMiddleBlockZ());
+        BlockPos ridge = wetShore.east(2);
+        BlockPos dryGround = ridge.east();
+        BlockPos diagonalLowGround = ridge.south();
+        BlockPos escape = seed.getMiddleBlockPosition(0).offset(-50, 0, 0);
+        ToIntFunction<BlockPos> ground = point -> {
+            if (point.equals(escape)) {
+                return 60;
+            }
+            if (point.getZ() == escape.getZ() && point.getX() > escape.getX() && point.getX() <= seed.getMiddleBlockX()) {
+                return 79;
+            }
+            if (point.equals(diagonalLowGround.atY(0))) {
+                return 74;
+            }
+            if (point.getZ() == wetShore.getZ() && point.getX() >= pocket.getMiddleBlockX() && point.getX() <= dryGround.getX()) {
+                return point.getX() == ridge.getX() ? 79 : 74;
+            }
+            return 100;
+        };
+        LakeFloodplain.Result flood = LakeFloodplain.plan(lake, members, chunk -> LakeFloodplain.sample(chunk, ground),
+            42, 83, 62, escape::equals, () -> { });
+        assertEquals(79, flood.surfaceY());
+        List<BlockPos> wet = List.of(pocketWater, cornerWater, wetShore, wetShore.east());
+        for (BlockPos point : wet) {
+            assertFalse(new LakeFloodplain.Fill(flood.surfaceY(), flood.primaryColumns().getOrDefault(new ChunkPos(point), new BitSet()))
+                .covers(point));
+        }
+        assertFalse(lake.depths().containsKey(new CellPos(cornerWater)));
+        assertFalse(lake.depths().containsKey(new CellPos(wetShore)));
+        Map<CellPos, Integer> waterlines = Map.of(seed, flood.surfaceY(), pocket, flood.surfaceY());
+        Map<ChunkPos, ProtoChunk> chunks = new HashMap<>();
+        for (BlockPos point : wet) {
+            chunks.computeIfAbsent(new ChunkPos(point), pos -> {
+                ProtoChunk chunk = new ProtectedProtoChunk(pos, biomeRegistry());
+                for (int x = 0; x < 16; x++) {
+                    for (int z = 0; z < 16; z++) {
+                        fillColumn(chunk, x, z, ground.applyAsInt(pos.getBlockAt(x, 0, z)));
+                    }
+                }
+                List<CarveProposal> cuts = RiverShaping.carveNearby(pos, LakeCarver.searchReach(CommonConfig.get().cellBlocks()), 42,
+                    region -> new RiverRegion(new Region(region, RegionType.INLAND), members, List.of(), List.of(), List.of(lake),
+                        waterlines, Map.of()), feature -> feature.handler);
+                if (pos.equals(new ChunkPos(wetShore))) {
+                    assertTrue(cuts.stream().anyMatch(cut -> cut.x() == wetShore.getX() && cut.z() == wetShore.getZ() && cut.bank() != null));
+                    assertFalse(cuts.stream().anyMatch(cut -> cut.x() == wetShore.getX() && cut.z() == wetShore.getZ() && cut.bank() == null));
+                }
+                flood.byRegion().values().stream().map(owned -> owned.get(pos)).filter(columns -> columns != null)
+                    .forEach(columns -> new LakeFloodplain.Fill(flood.surfaceY(), columns).propose(pos, cuts));
+                RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null));
+                return chunk;
+            });
+        }
+        chunks.values().forEach(chunk -> RiverCarverProtection.get(chunk).sealBanks(chunk,
+            pos -> chunks.containsKey(pos) ? RiverCurrentStorage.get(chunks.get(pos)) : RiverCurrents.EMPTY, Blocks.STONE.defaultBlockState()));
+        for (BlockPos point : wet) {
+            ProtoChunk chunk = chunks.get(new ChunkPos(point));
+            int floor = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, point.getX() & 15, point.getZ() & 15);
+            assertTrue(floor < point.getY());
+            for (int y = floor + 1; y <= point.getY(); y++) {
+                assertEquals(Blocks.WATER, chunk.getBlockState(point.atY(y)).getBlock());
+            }
+            assertEquals(Vec3.ZERO, RiverCurrentStorage.get(chunk).at(point));
+            assertTrue(chunk.getBlockState(point.above()).isAir());
+        }
+        ProtoChunk shore = chunks.get(new ChunkPos(wetShore));
+        assertEquals(74, shore.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, wetShore.getX() & 15, wetShore.getZ() & 15));
+        assertEquals(Blocks.STONE, shore.getBlockState(ridge).getBlock());
+        assertTrue(shore.getBlockState(dryGround).isAir());
+        assertTrue(shore.getBlockState(diagonalLowGround).isAir());
+    }
+
+    @Test
+    void lakeBowlOnlyOffersFillWhenTheCombinedBedIsBelowTheLakeWaterline() {
+        ChunkPos pos = new ChunkPos(0, 0);
+        ProtoChunk chunk = chunk(pos);
+        fillColumn(chunk, 0, 0, 90);
+        fillColumn(chunk, 1, 0, 90);
+        int current = RiverCurrents.heading(new Vec3(1, 0, 0));
+        List<CarveProposal> cuts = List.of(
+            CarveProposal.lakeBed(0, 0, 80, 1, 79, RiverCurrents.STILL),
+            CarveProposal.wetBed(0, 0, 80, 1, 83, current),
+            CarveProposal.lakeBed(1, 0, 80, 1, 79, RiverCurrents.STILL),
+            CarveProposal.wetBed(1, 0, 76, 1, 83, current));
+
+        RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
+
+        BlockPos riverTop = new BlockPos(0, 83, 0);
+        BlockPos lakeTop = new BlockPos(1, 79, 0);
+        assertEquals(Blocks.WATER, chunk.getBlockState(riverTop).getBlock());
+        assertFalse(Vec3.ZERO.equals(currents.at(riverTop)));
+        assertEquals(Blocks.WATER, chunk.getBlockState(lakeTop).getBlock());
+        assertEquals(Vec3.ZERO, currents.at(lakeTop));
+        assertTrue(chunk.getBlockState(lakeTop.above()).isAir());
     }
 
     private void assertSameSurface(ProtoChunk first, ProtoChunk second) {

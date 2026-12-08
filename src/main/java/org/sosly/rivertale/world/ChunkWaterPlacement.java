@@ -31,6 +31,12 @@ final class ChunkWaterPlacement {
         }
     }
 
+    void proposeBowl(int index, WaterFill fill, double influence) {
+        if (floors[index] < fill.topY()) {
+            propose(index, fill, influence);
+        }
+    }
+
     private boolean preferred(WaterFill candidate, double influence, WaterFill existing, double existingInfluence) {
         boolean still = candidate.current() == RiverCurrents.STILL;
         boolean existingStill = existing.current() == RiverCurrents.STILL;
