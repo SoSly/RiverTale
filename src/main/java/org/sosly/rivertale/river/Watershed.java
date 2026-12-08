@@ -16,11 +16,10 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
-import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.feature.Feature;
-import org.sosly.rivertale.cell.feature.PlungePool;
+import org.sosly.rivertale.cell.feature.Waterfall;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 
@@ -32,7 +31,7 @@ public class Watershed {
     private final Map<CellPos, Double> flows;
     private final Map<CellPos, List<RiverSpline>> waterlines;
     private final Map<CellPos, Feature> underground;
-    private final Map<CellPos, PlungePool> plungePools;
+    private final Map<CellPos, Double> plungePoolEnds;
     private final Set<CellPos> spillways;
 
     private Watershed(CellPos terminus, Map<CellPos, CellPos> links) {
@@ -43,7 +42,7 @@ public class Watershed {
         flows = Map.of();
         waterlines = Map.of();
         underground = Map.of();
-        plungePools = Map.of();
+        plungePoolEnds = Map.of();
         spillways = Set.of();
         if (links.containsKey(terminus) || links.values().stream().anyMatch(value -> value == null)) {
             throw new IllegalArgumentException("Only nonterminal downstream links are accepted");
@@ -72,7 +71,7 @@ public class Watershed {
 
     private Watershed(Watershed topology, Map<CellPos, Cell> elevatedCells, Map<CellPos, Double> flows,
                       Map<CellPos, List<RiverSpline>> waterlines, Map<CellPos, Feature> underground,
-                      Map<CellPos, PlungePool> plungePools, Set<CellPos> spillways) {
+                      Map<CellPos, Double> plungePoolEnds, Set<CellPos> spillways) {
         downstream = topology.downstream;
         upstream = topology.upstream;
         upstreamCountCache = topology.upstreamCountCache;
@@ -80,7 +79,7 @@ public class Watershed {
         this.flows = Map.copyOf(flows);
         this.waterlines = Map.copyOf(waterlines);
         this.underground = Map.copyOf(underground);
-        this.plungePools = Map.copyOf(plungePools);
+        this.plungePoolEnds = Map.copyOf(plungePoolEnds);
         this.spillways = Set.copyOf(spillways);
     }
 
@@ -116,7 +115,7 @@ public class Watershed {
         }
         Map<CellPos, Cell> cells = new HashMap<>();
         assigned.forEach((pos, height) -> cells.put(pos, data.cell(pos).cell().withCellY(height)));
-        return new Watershed(this, cells, flows, waterlines, underground, plungePools, outlets);
+        return new Watershed(this, cells, flows, waterlines, underground, plungePoolEnds, outlets);
     }
 
     Watershed withFlowAccumulation(double sourceFlow, double flowPerCell) {
@@ -132,7 +131,7 @@ public class Watershed {
                 assigned.merge(next, flow, Double::sum);
             }
         }
-        return new Watershed(this, elevatedCells, assigned, waterlines, underground, plungePools, spillways);
+        return new Watershed(this, elevatedCells, assigned, waterlines, underground, plungePoolEnds, spillways);
     }
 
     Watershed withWaterlines(Map<CellPos, PreparedRiverData.CellData> classified, ToIntFunction<BlockPos> ground,
@@ -152,14 +151,14 @@ public class Watershed {
                             Map<CellPos, CellPos> seaCrossings, Predicate<BlockPos> lakeWater, Runnable checkCancelled) {
         SubterraneanPlanner.Result plan = WaterlinePlanner.plan(this, classified, ground, roofGround, seaLevel, seed, lakeSurfaces,
             seaCrossings, checkCancelled);
-        Map<CellPos, PlungePool> pools = planPlungePools(classified, plan.waterlines(), roofGround, lakeWater, checkCancelled);
+        Map<CellPos, Double> pools = planPlungePools(classified, plan.waterlines(), roofGround, lakeWater, seed, checkCancelled);
         return new Watershed(this, elevatedCells, flows, plan.waterlines(), plan.features(), pools, spillways);
     }
 
-    private Map<CellPos, PlungePool> planPlungePools(Map<CellPos, PreparedRiverData.CellData> classified,
-                                                  Map<CellPos, List<RiverSpline>> planned, ToIntFunction<BlockPos> ground,
-                                                  Predicate<BlockPos> lakeWater, Runnable checkCancelled) {
-        Map<CellPos, PlungePool> pools = new HashMap<>();
+    private Map<CellPos, Double> planPlungePools(Map<CellPos, PreparedRiverData.CellData> classified,
+                                                Map<CellPos, List<RiverSpline>> planned, ToIntFunction<BlockPos> ground,
+                                                Predicate<BlockPos> lakeWater, long seed, Runnable checkCancelled) {
+        Map<CellPos, Double> pools = new HashMap<>();
         int size = CommonConfig.get().cellBlocks();
         planned.forEach((pos, reaches) -> {
             if (classified.get(pos).feature() != Feature.WATERFALL || !flows.containsKey(pos) || upstream(pos).size() != 1) {
@@ -167,17 +166,15 @@ public class Watershed {
             }
             checkCancelled.run();
             double inflow = flows.get(upstream(pos).iterator().next());
-            PlungePool pool = PlungePool.plan(reaches, inflow, flows.get(pos), size, ground, lakeWater, checkCancelled);
-            if (pool != null) {
-                pools.put(pos, pool);
-            }
+            Waterfall.planPoolEnd(reaches, inflow, flows.get(pos), size, seed ^ pos.toLong(), ground, lakeWater, checkCancelled)
+                .ifPresent(end -> pools.put(pos, end));
         });
         return pools;
     }
 
-    @Nullable
-    public PlungePool plungePool(CellPos cell) {
-        return plungePools.get(cell);
+    public OptionalDouble plungePoolEnd(CellPos cell) {
+        Double end = plungePoolEnds.get(cell);
+        return end == null ? OptionalDouble.empty() : OptionalDouble.of(end);
     }
 
     public Optional<Feature> undergroundFeature(CellPos cell) {

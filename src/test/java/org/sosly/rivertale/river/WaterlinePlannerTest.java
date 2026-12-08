@@ -21,8 +21,6 @@ import org.sosly.rivertale.river.PreparedRiverData.CellData;
 import org.sosly.rivertale.terrain.CarveProposal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WaterlinePlannerTest {
@@ -159,9 +157,9 @@ class WaterlinePlannerTest {
         Watershed valley = topology.withWaterlines(classified, ground, 63, 42, () -> { });
         Watershed lake = topology.withWaterlines(classified, ground, ground, 63, 42, Map.of(), Map.of(), foot::equals, () -> { });
 
-        assertNotNull(valley.plungePool(falls));
-        assertNull(lake.plungePool(falls));
-        assertNull(valley.plungePool(outlet));
+        assertTrue(valley.plungePoolEnd(falls).isPresent());
+        assertTrue(lake.plungePoolEnd(falls).isEmpty());
+        assertTrue(valley.plungePoolEnd(outlet).isEmpty());
         assertEquals(lake.waterlineSplines(falls).stream().map(RiverSpline::previewPoints).toList(),
             valley.waterlineSplines(falls).stream().map(RiverSpline::previewPoints).toList());
         ChunkPos chunk = new ChunkPos(foot.east(4));

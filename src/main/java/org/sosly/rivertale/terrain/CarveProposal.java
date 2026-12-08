@@ -27,11 +27,8 @@ public record CarveProposal(int x, int z, double bedY, double influence, boolean
     }
 
     public static CarveProposal bank(int x, int z, double referenceY, double distance, double reach) {
-        return bank(x, z, new BankProfile(referenceY, distance, reach));
-    }
-
-    public static CarveProposal bank(int x, int z, BankProfile bank) {
-        return new CarveProposal(x, z, Double.NaN, 1, false, bank, null, null, Integer.MAX_VALUE);
+        return new CarveProposal(x, z, Double.NaN, 1, false, new BankProfile(referenceY, distance, reach), null, null,
+            Integer.MAX_VALUE);
     }
 
     public static CarveProposal face(int x, int z, int minY, int maxY) {

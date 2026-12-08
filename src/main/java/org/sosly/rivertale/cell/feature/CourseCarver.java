@@ -27,6 +27,11 @@ final class CourseCarver {
     private CourseCarver() {}
 
     static List<CarveProposal> carve(FeatureHandler handler, Cell cell, Watershed watershed, ChunkPos chunk, long seed) {
+        return carve(handler, cell, watershed, chunk, seed, null, MAX_REACH);
+    }
+
+    static List<CarveProposal> carve(FeatureHandler handler, Cell cell, Watershed watershed, ChunkPos chunk, long seed,
+                                    @Nullable LandingProfile landing, int reach) {
         OptionalDouble flow = watershed.flow(cell.pos());
         if (cell.cellY().isEmpty() || flow.isEmpty()) {
             return List.of();
@@ -42,8 +47,7 @@ final class CourseCarver {
         }
         double outflow = flow.getAsDouble();
         double inflow = entries.isEmpty() ? outflow : watershed.flow(entries.get(0).pos()).orElseThrow();
-        return carve(reaches, inflow, outflow, chunk, CommonConfig.get().cellBlocks(), Profile.COURSE,
-            watershed.plungePool(cell.pos()));
+        return carve(reaches, inflow, outflow, chunk, CommonConfig.get().cellBlocks(), Profile.COURSE, landing, reach);
     }
 
     static List<CarveProposal> carve(List<RiverSpline> reaches, double inflow, double outflow, ChunkPos chunk, int cellBlocks) {
@@ -52,28 +56,26 @@ final class CourseCarver {
 
     static List<CarveProposal> carve(List<RiverSpline> reaches, double inflow, double outflow, ChunkPos chunk, int cellBlocks,
                                      Profile profile) {
-        return carve(reaches, inflow, outflow, chunk, cellBlocks, profile, null);
+        return carve(reaches, inflow, outflow, chunk, cellBlocks, profile, null, MAX_REACH);
     }
 
-    static List<CarveProposal> carve(List<RiverSpline> reaches, double inflow, double outflow, ChunkPos chunk, int cellBlocks,
-                                    Profile profile, @Nullable PlungePool pool) {
-        int reach = pool == null ? MAX_REACH : PlungePool.SEARCH_REACH;
+    private static List<CarveProposal> carve(List<RiverSpline> reaches, double inflow, double outflow, ChunkPos chunk, int cellBlocks,
+                                             Profile profile, @Nullable LandingProfile landing, int reach) {
         List<Segment> segments = nearbySegments(reaches, chunk, SAMPLES_PER_CELL_BLOCK * cellBlocks, inflow, outflow, profile, reach);
-        return carveSegments(segments, chunk, pool);
+        return carveSegments(segments, chunk, landing, reach);
     }
 
-    static Function<BlockPos, PlungePool.WetColumn> wetColumns(List<RiverSpline> reaches, double inflow, double outflow,
-                                                               int cellBlocks, PlungePool pool) {
-        List<Segment> segments = nearbySegments(reaches, null, SAMPLES_PER_CELL_BLOCK * cellBlocks, inflow, outflow,
-            Profile.COURSE, PlungePool.SEARCH_REACH);
+    static Function<BlockPos, WetColumn> wetColumns(List<RiverSpline> reaches, double inflow, double outflow,
+                                                     int cellBlocks, LandingProfile landing, int reach) {
+        List<Segment> segments = nearbySegments(reaches, null, SAMPLES_PER_CELL_BLOCK * cellBlocks, inflow, outflow, Profile.COURSE, reach);
         return point -> {
-            Projection nearest = nearestAt(point.getX(), point.getZ(), segments, PlungePool.SEARCH_REACH);
+            Projection nearest = nearestAt(point.getX(), point.getZ(), segments, reach);
             if (nearest == null || nearest.segment().steep()) {
                 return null;
             }
             ChannelSection section = nearest.section();
-            ChannelSection expanded = nearest.expanded(section, pool);
-            return new PlungePool.WetColumn(nearest.waterY(), nearest.depth(section) > 0.5, nearest.depth(expanded) > 0.5);
+            ChannelSection expanded = nearest.adjusted(section, landing);
+            return new WetColumn(nearest.waterY(), nearest.depth(section) > 0.5, nearest.depth(expanded) > 0.5);
         };
     }
 
@@ -86,18 +88,17 @@ final class CourseCarver {
             .map(cut -> cut.bank() == null && cut.face() == null ? cut.asBedCeiling() : cut).toList();
     }
 
-    private static List<CarveProposal> carveSegments(List<Segment> nearby, ChunkPos chunk, @Nullable PlungePool pool) {
+    private static List<CarveProposal> carveSegments(List<Segment> nearby, ChunkPos chunk, @Nullable LandingProfile landing, int reach) {
         if (nearby.isEmpty()) {
             return List.of();
         }
 
-        int reach = pool == null ? MAX_REACH : PlungePool.SEARCH_REACH;
         List<CarveProposal> proposals = new ArrayList<>();
         for (int x = chunk.getMinBlockX(); x <= chunk.getMaxBlockX(); x++) {
             for (int z = chunk.getMinBlockZ(); z <= chunk.getMaxBlockZ(); z++) {
                 Projection nearest = nearestAt(x, z, nearby, reach);
                 if (nearest != null && !nearest.segment().steep()) {
-                    proposeColumn(x, z, nearest, pool, proposals);
+                    proposeColumn(x, z, nearest, landing, proposals);
                 }
             }
         }
@@ -181,20 +182,20 @@ final class CourseCarver {
             }
         }
 
-        return nearest == null ? null : new Projection(nearest, nearestFraction, bestDistanceSquared);
+        return nearest == null ? null : new Projection(nearest, nearestFraction, bestDistanceSquared, nearest.leftOf(x + 0.5, z + 0.5));
     }
 
-    private static void proposeColumn(int x, int z, Projection nearest, @Nullable PlungePool pool, List<CarveProposal> proposals) {
-        ChannelSection section = nearest.section();
-        ChannelSection expanded = nearest.expanded(section, pool);
+    private static void proposeColumn(int x, int z, Projection nearest, @Nullable LandingProfile landing,
+                                      List<CarveProposal> proposals) {
+        ChannelSection section = nearest.adjusted(nearest.section(), landing);
         int waterY = nearest.waterY();
         double t = nearest.parameter();
         RiverSpline waterline = nearest.segment().waterline();
         int clearance = waterline.tunnelClearanceAt(t);
-        double depth = nearest.depth(expanded);
+        double depth = nearest.depth(section);
         if (depth > 0.5) {
             double bedY = waterY - depth;
-            double influence = nearest.influence(expanded);
+            double influence = nearest.influence(section);
             int current = nearest.segment().current();
             int lowering = waterline.surfaceLoweringAt(t, waterY);
             proposals.add(clearance > 0
@@ -205,29 +206,32 @@ final class CourseCarver {
         if (clearance > 0) {
             return;
         }
-        if (pool != null && expanded != section) {
-            proposeBank(x, z, waterY, nearest, expanded, pool.maxBankCut(t), proposals);
-        }
-        proposeBank(x, z, waterY, nearest, section, Double.POSITIVE_INFINITY, proposals);
+        proposeBank(x, z, waterY, nearest, section, proposals);
     }
 
-    private static void proposeBank(int x, int z, int waterY, Projection nearest, ChannelSection section, double maxCut,
-                                    List<CarveProposal> proposals) {
+    private static void proposeBank(int x, int z, int waterY, Projection nearest, ChannelSection section, List<CarveProposal> proposals) {
         double wetRadius = section.halfWidth() * Math.sqrt(1 - 0.5 / section.depth());
         double distance = Math.sqrt(nearest.distanceSquared()) - wetRadius;
         double reach = BankProfile.channelReach(section.halfWidth());
         if (distance < reach) {
-            proposals.add(CarveProposal.bank(x, z, new BankProfile(waterY, Math.max(0, distance), reach, maxCut)));
+            proposals.add(CarveProposal.bank(x, z, waterY, Math.max(0, distance), reach));
         }
     }
 
-    private record Projection(Segment segment, double fraction, double distanceSquared) {
+    @FunctionalInterface
+    interface LandingProfile {
+        ChannelSection apply(ChannelSection course, double t, boolean leftBank);
+    }
+
+    record WetColumn(int waterY, boolean river, boolean expanded) {}
+
+    private record Projection(Segment segment, double fraction, double distanceSquared, boolean leftBank) {
         ChannelSection section() {
             return segment.dimensions().at(fraction);
         }
 
-        ChannelSection expanded(ChannelSection section, @Nullable PlungePool pool) {
-            return pool == null || !segment.landing() ? section : pool.expand(section, parameter());
+        ChannelSection adjusted(ChannelSection section, @Nullable LandingProfile landing) {
+            return landing == null || !segment.landing() ? section : landing.apply(section, parameter(), leftBank);
         }
 
         double depth(ChannelSection section) {
@@ -249,6 +253,10 @@ final class CourseCarver {
 
     private record Segment(Vec3 start, Vec3 end, RiverSpline waterline, double startParam, double endParam,
                            ChannelSection.Range dimensions, boolean steep, boolean landing, int current) {
+        boolean leftOf(double x, double z) {
+            return (end.x - start.x) * (z - start.z) >= (end.z - start.z) * (x - start.x);
+        }
+
         double project(double x, double z) {
             double dx = end.x - start.x;
             double dz = end.z - start.z;

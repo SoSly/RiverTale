@@ -15,7 +15,7 @@ import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellCache;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.cell.feature.FeatureHandler;
-import org.sosly.rivertale.cell.feature.PlungePool;
+import org.sosly.rivertale.cell.feature.Waterfall;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.RegionPos;
@@ -88,7 +88,7 @@ public class RiverShaping {
         }
 
         CommonConfig config = CommonConfig.get();
-        int minimumReach = Math.max(PlungePool.SEARCH_REACH, LakeCarver.searchReach(config.cellBlocks()));
+        int minimumReach = Math.max(Waterfall.POOL_SEARCH_REACH, LakeCarver.searchReach(config.cellBlocks()));
         int reach = Math.max(minimumReach, config.carvingSearchRadius());
         List<CarveProposal> proposals = carveNearby(pos, reach, active.meanderSeed(), active.rivers()::getOrBuild,
             feature -> feature.handler, false);
