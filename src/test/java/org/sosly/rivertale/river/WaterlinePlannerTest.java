@@ -21,6 +21,7 @@ import org.sosly.rivertale.river.PreparedRiverData.CellData;
 import org.sosly.rivertale.terrain.CarveProposal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WaterlinePlannerTest {
@@ -126,6 +127,7 @@ class WaterlinePlannerTest {
         assertEquals(Optional.of(Feature.RESURGENCE), planned.undergroundFeature(mountain));
         assertEquals(Optional.empty(), planned.undergroundFeature(valley));
         List<RiverSpline> fallPaths = planned.waterlineSplines(mountain);
+        assertTrue(fallPaths.get(0).tunnelClearanceAt(0) >= 3);
         RiverSpline smoothed = fallPaths.get(2);
         RiverSpline waterfall = Feature.WATERFALL.handler.buildWaterlineSplines(classified.get(mountain).cell(),
             List.of(classified.get(approach).cell()), Optional.of(classified.get(valley).cell()), 42, 63).get(2);
@@ -169,6 +171,57 @@ class WaterlinePlannerTest {
             .anyMatch(cut -> cut.water().topY() == 80 && cut.bedY() <= 75.5));
         assertEquals(77, normal.stream().filter(cut -> cut.face() == null && cut.water() != null && cut.water().topY() == 80)
             .mapToDouble(CarveProposal::bedY).min().orElseThrow(), 0.1);
+    }
+
+    @Test
+    void everySourceTypeRejectsSwalletsButCoverCanStartOneInTheDownstreamCell() {
+        CellPos source = new CellPos(2, 0);
+        CellPos mountain = new CellPos(1, 0);
+        CellPos valley = new CellPos(0, 0);
+        Watershed topology = Watershed.fromLinks(valley, Map.of(source, mountain, mountain, valley));
+        for (Feature feature : List.of(Feature.SNOWMELT, Feature.SEEP, Feature.CRATER, Feature.SPRING)) {
+            Map<CellPos, CellData> classified = Map.of(source, cell(source, feature, 100),
+                mountain, cell(mountain, Feature.RUN, 99), valley, cell(valley, Feature.RUN, 89));
+            Watershed plan = topology.withWaterlines(classified, pos -> pos.getX() > valley.getMiddleBlockX() ? 145 : 89,
+                63, 42, () -> { });
+
+            assertOpenCell(plan, source, feature);
+            assertStartsDownstream(plan, mountain);
+        }
+    }
+
+    @Test
+    void coveredWaterfallStaysOpenUntilSwalletStartsInTheNextCell() {
+        CellPos source = new CellPos(3, 0);
+        CellPos falls = new CellPos(2, 0);
+        CellPos mountain = new CellPos(1, 0);
+        CellPos valley = new CellPos(0, 0);
+        Watershed topology = Watershed.fromLinks(valley, Map.of(source, falls, falls, mountain, mountain, valley));
+        Map<CellPos, CellData> classified = Map.of(source, cell(source, Feature.SNOWMELT, 120), falls, cell(falls, Feature.WATERFALL, 120),
+            mountain, cell(mountain, Feature.RUN, 94), valley, cell(valley, Feature.RUN, 89));
+        Watershed plan = topology.withWaterlines(classified, pos -> pos.getX() > valley.getMiddleBlockX() ? 160 : 89,
+            63, 42, () -> { });
+
+        assertOpenCell(plan, falls, Feature.WATERFALL);
+        assertStartsDownstream(plan, mountain);
+    }
+
+    private static void assertOpenCell(Watershed plan, CellPos cell, Feature feature) {
+        assertTrue(plan.undergroundFeature(cell).isEmpty(), feature.name());
+        List<RiverSpline> paths = plan.waterlineSplines(cell);
+        assertFalse(paths.isEmpty(), feature.name());
+        for (RiverSpline reach : paths) {
+            for (int i = 0; i <= 20; i++) {
+                assertEquals(0, reach.tunnelClearanceAt(i / 20.0), feature.name());
+            }
+        }
+    }
+
+    private static void assertStartsDownstream(Watershed plan, CellPos cell) {
+        RiverSpline downstream = plan.waterlineSplines(cell).get(0);
+        assertEquals(0, downstream.tunnelClearanceAt(0));
+        assertTrue(downstream.tunnelClearanceAt(0.1) > 0);
+        assertEquals(Optional.of(Feature.SWALLET), plan.undergroundFeature(cell));
     }
 
     private static CellData cell(CellPos pos, Feature feature, int height) {

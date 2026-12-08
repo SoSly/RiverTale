@@ -402,6 +402,13 @@ class FlowlinePreviewTest {
         }
 
         @Override
+        public int estimatedHeight(int x, int z) {
+            int height = SampleProvider.super.estimatedHeight(x, z);
+            int ridgeX = new CellPos(3, 2).getMiddleBlockX();
+            return Math.abs(x - ridgeX) < 5 ? height + 64 : height;
+        }
+
+        @Override
         public double sample(DensityField field, ChunkPos pos) {
             throw new AssertionError("All fields are supplied by the terrain sample");
         }

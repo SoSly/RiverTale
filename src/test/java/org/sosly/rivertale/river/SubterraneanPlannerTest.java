@@ -71,7 +71,8 @@ class SubterraneanPlannerTest {
             C, List.of(line(32, 48, 88, 88)), D, List.of(line(48, 64, 88, 88)));
         ToIntFunction<BlockPos> estimate = pos -> pos.getX() < 4 ? 120 : pos.getX() < 56 ? 140 : 97;
         ToIntFunction<BlockPos> roofGround = pos -> pos.getX() == 20 ? 98 : estimate.applyAsInt(pos);
-        SubterraneanPlanner.Result plan = SubterraneanPlanner.plan(CHAIN, waterlines, estimate, roofGround, Set.of(), 42, () -> { });
+        SubterraneanPlanner.Result plan = SubterraneanPlanner.plan(CHAIN, waterlines, estimate, roofGround,
+            Set.of(), 42, ignored -> true, () -> { });
         assertEquals(Feature.RESURGENCE, plan.features().get(B));
         assertEquals(2, plan.features().size());
         assertTrue(reach(plan, B).tunnelClearanceAt(3.5 / 16) >= 3);
@@ -152,7 +153,7 @@ class SubterraneanPlannerTest {
 
     private static SubterraneanPlanner.Result plan(Watershed watershed, Map<CellPos, List<RiverSpline>> paths,
                                                     ToIntFunction<BlockPos> ground) {
-        return SubterraneanPlanner.plan(watershed, paths, ground, ground, Set.of(), 42, () -> { });
+        return SubterraneanPlanner.plan(watershed, paths, ground, ground, Set.of(), 42, ignored -> true, () -> { });
     }
 
     private static RiverSpline line(double start, double end, double y, double exitY) {
