@@ -5,9 +5,7 @@ import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
 import javax.annotation.Nullable;
-import net.minecraft.core.Holder;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -21,28 +19,24 @@ final class ChunkCarving {
     private ChunkCarving() {}
 
     static void apply(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground) {
-        apply(chunk, pos, proposals, ground, null);
-    }
-
-    static void apply(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground, @Nullable Holder<Biome> river) {
-        apply(chunk, pos, proposals, ground, river, null, null, null);
+        apply(chunk, pos, proposals, ground, null, null, null, null);
     }
 
     static RiverCurrents applyWet(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
-                                  @Nullable Holder<Biome> river) {
+                                  @Nullable RiverBiomes riverBiomes) {
         ChunkWaterPlacement water = new ChunkWaterPlacement(chunk);
         RiverCarverProtection.Builder protection = new RiverCarverProtection.Builder(chunk);
         BitSet reserved = new BitSet();
-        apply(chunk, pos, proposals, ground, river, water, protection, reserved);
+        apply(chunk, pos, proposals, ground, riverBiomes, water, protection, reserved);
         protection.save();
         CaveBankTerrain.captureIfSupported(chunk, water.tunnelColumns(), reserved);
         return water.currents();
     }
 
     private static void apply(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
-                              @Nullable Holder<Biome> river, @Nullable ChunkWaterPlacement water,
+                              @Nullable RiverBiomes riverBiomes, @Nullable ChunkWaterPlacement water,
                               @Nullable RiverCarverProtection.Builder protection, @Nullable BitSet reserved) {
-        RiverBiomePainting painting = river == null ? null : new RiverBiomePainting(chunk, river);
+        RiverBiomePainting painting = riverBiomes == null ? null : new RiverBiomePainting(chunk, pos, riverBiomes);
         double[][] weightedHeights = new double[16][16];
         double[][] weights = new double[16][16];
         int[] roofs = new int[256];

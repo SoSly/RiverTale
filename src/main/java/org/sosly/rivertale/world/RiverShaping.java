@@ -6,9 +6,7 @@ import java.util.List;
 import java.util.function.Function;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -35,16 +33,12 @@ public class RiverShaping {
     private RiverShaping() {}
 
     public static void init(int waterLevel, RandomState state, long meanderSeed) {
-        init(waterLevel, state, meanderSeed, null);
+        init(waterLevel, state, meanderSeed, null, null);
     }
 
-    public static void init(int waterLevel, RandomState state, long meanderSeed, @Nullable Holder<Biome> riverBiome) {
-        init(waterLevel, state, meanderSeed, riverBiome, null);
-    }
-
-    public static void init(int waterLevel, RandomState state, long meanderSeed, @Nullable Holder<Biome> riverBiome,
+    public static void init(int waterLevel, RandomState state, long meanderSeed, @Nullable RiverBiomes riverBiomes,
                             @Nullable LakeTerrain lakeTerrain) {
-        world = new ActiveWorld(state, waterLevel, meanderSeed, new RiverRegionCache(meanderSeed, lakeTerrain), riverBiome);
+        world = new ActiveWorld(state, waterLevel, meanderSeed, new RiverRegionCache(meanderSeed, lakeTerrain), riverBiomes);
     }
 
     public static void shutdown() {
@@ -100,7 +94,7 @@ public class RiverShaping {
             CaveBankTerrain.captureIfSupported(chunk, null, new BitSet());
             return;
         }
-        RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, proposals, ground, active.riverBiome()));
+        RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, proposals, ground, active.riverBiomes()));
     }
 
     static List<CarveProposal> carveNearby(ChunkPos chunk, int radius, long seed,
@@ -198,7 +192,13 @@ public class RiverShaping {
 
     public static Cell qualify(CellPos pos, @Nullable Watershed watershed) {
         CellCache cache = CellCache.get();
-        Cell cell = watershed == null ? cache.getOrComputeWithFlow(pos) : cache.getOrCompute(pos);
+        Cell cell = watershed == null ? null : watershed.elevatedCell(pos);
+        if (cell == null || cell.feature() != Feature.SNOWMELT) {
+            cell = watershed == null ? cache.getOrComputeWithFlow(pos) : cache.getOrCompute(pos);
+        }
+        if (watershed != null && cell.feature() == Feature.SNOWMELT) {
+            return Feature.classify(cell, watershed);
+        }
         if (cell.feature() != Feature.NONE) {
             return cell;
         }
@@ -207,6 +207,6 @@ public class RiverShaping {
     }
 
     private record ActiveWorld(RandomState state, int seaLevel, long meanderSeed, RiverRegionCache rivers,
-                               @Nullable Holder<Biome> riverBiome) {
+                               @Nullable RiverBiomes riverBiomes) {
     }
 }

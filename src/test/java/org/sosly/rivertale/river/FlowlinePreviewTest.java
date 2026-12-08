@@ -307,7 +307,11 @@ class FlowlinePreviewTest {
         assertNotNull(ready);
         CellPos remoteSource = new CellPos(-9, 2);
         assertTrue(ready.flowlines().stream().anyMatch(path -> path.cells().get(0).equals(remoteSource)));
-        assertTrue(ready.watershedAt(source).contains(remoteSource));
+        Watershed sourceWatershed = ready.watershedAt(source);
+        assertTrue(sourceWatershed.contains(remoteSource));
+        assertTrue(sourceWatershed.upstream(source).isEmpty());
+        assertTrue(CellCache.get().getOrCompute(source).hasInflowingNeighbor());
+        assertEquals(Feature.SNOWMELT, ready.cells().get(source).feature());
         ClientRegionCache.Region preview = ClientRegionCache.Region.decode(ready.encode());
         assertTrue(preview.cells().stream().anyMatch(cell -> cell.feature().type == CellType.COURSE));
         assertTrue(preview.cells().stream().anyMatch(cell -> cell.feature().type == CellType.UNDERGROUND));
@@ -392,11 +396,18 @@ class FlowlinePreviewTest {
         public Sample sampleCore(ChunkPos pos) {
             boolean ocean = pos.x >= 7;
             int height = ocean ? 40 : 200 - 15 * pos.x - 3 * Math.abs(pos.z - 2);
-            if (pos.x == 1 && pos.z == 2) {
-                height = 250;
+            int sourceX = pos.x >= -4 ? 1 : -9;
+            int sourceHeight = sourceX == 1 ? 250 : 600;
+            int dx = pos.x - sourceX;
+            int dz = pos.z - 2;
+            if (dx == 0 && dz == 0) {
+                return new Sample(pos, 0.5, sourceHeight, false, 0.5, 0.1, -0.6, 0.1);
             }
-            if (pos.x == -9 && pos.z == 2) {
-                height = 600;
+            if (dz == -1 && (dx == 0 || dx == -1)) {
+                return new Sample(pos, 0.5, sourceHeight + 1, false, 0.5, 0.5, -0.6, 0.1);
+            }
+            if (dx >= -2 && dx <= 1 && dz >= -2 && dz <= 0) {
+                return new Sample(pos, 0.5, sourceHeight + 2, false, 0.5, 0.5, 0.1, 0.1);
             }
             return new Sample(pos, ocean ? -0.5 : 0.5, height, ocean, 0.5, 0.1, 0.1, 0.1);
         }
@@ -404,7 +415,7 @@ class FlowlinePreviewTest {
         @Override
         public int estimatedHeight(int x, int z) {
             int height = SampleProvider.super.estimatedHeight(x, z);
-            int ridgeX = new CellPos(3, 2).getMiddleBlockX();
+            int ridgeX = new CellPos(6, 2).getMiddleBlockX();
             return Math.abs(x - ridgeX) < 5 ? height + 64 : height;
         }
 

@@ -49,6 +49,7 @@ import static org.mockito.Mockito.when;
 
 class RiverShapingTest {
     private static final CellPos CENTER = new CellPos(1000, -1000);
+    private static final CellPos UPHILL = CENTER.relative(FlowDirection.WEST);
     private CommonConfig originalConfig;
     private TestSampleProvider provider;
     private RandomState overworldState;
@@ -245,6 +246,23 @@ class RiverShapingTest {
     }
 
     @Test
+    void qualifyReclassifiesSnowmeltOnlyWithActualUpstreamEdges() {
+        CellPos outlet = CENTER.relative(FlowDirection.EAST);
+        Watershed headwater = Watershed.fromLinks(outlet, Map.of(CENTER, outlet));
+        Watershed course = Watershed.fromLinks(outlet, Map.of(UPHILL, CENTER, CENTER, outlet));
+        Watershed junction = Watershed.fromLinks(outlet, Map.of(
+            UPHILL, CENTER, CENTER.relative(FlowDirection.NORTH), CENTER, CENTER, outlet));
+
+        Cell candidate = RiverShaping.preclassify(CENTER);
+        assertEquals(Feature.SNOWMELT, candidate.feature());
+        assertTrue(candidate.hasInflowingNeighbor());
+        assertEquals(Feature.SNOWMELT, RiverShaping.qualify(CENTER, headwater).feature());
+        assertEquals(Feature.RUN, RiverShaping.qualify(CENTER, course).feature());
+        assertEquals(Feature.CONFLUENCE, RiverShaping.qualify(CENTER, junction).feature());
+        assertSame(candidate, RiverShaping.preclassify(CENTER));
+    }
+
+    @Test
     void qualifyKeepsAnExistingFeature() {
         CellPos cell = new CellPos(CENTER.x() + 1, CENTER.z());
         CellPos outlet = new CellPos(CENTER.x() + 2, CENTER.z());
@@ -274,8 +292,19 @@ class RiverShapingTest {
         @Override
         public Sample sampleCore(ChunkPos pos) {
             requested.add(pos);
-            int height = pos.x == CENTER.x() && pos.z == CENTER.z() ? 180 : 120;
-            return new Sample(pos, 0.5, height, ocean, 0.5, 0.1, 0.1, 0.1);
+            CellPos cell = new CellPos(pos.x, pos.z);
+            if (cell.equals(CENTER)) {
+                return new Sample(pos, 0.5, 180, ocean, 0.5, 0.1, -0.6, 0.1);
+            }
+            if (cell.equals(UPHILL) || cell.equals(CENTER.relative(FlowDirection.NORTHWEST))) {
+                return new Sample(pos, 0.5, 181, ocean, 0.5, 0.5, -0.6, 0.1);
+            }
+            int dx = pos.x - CENTER.x();
+            int dz = pos.z - CENTER.z();
+            if (dx >= -2 && dx <= 0 && dz >= -2 && dz <= 1) {
+                return new Sample(pos, 0.5, 182, ocean, 0.5, 0.5, 0.1, 0.1);
+            }
+            return new Sample(pos, 0.5, 120, ocean, 0.5, 0.1, 0.1, 0.1);
         }
 
         @Override

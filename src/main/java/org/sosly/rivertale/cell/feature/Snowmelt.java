@@ -3,11 +3,16 @@ package org.sosly.rivertale.cell.feature;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.SplittableRandom;
+import javax.annotation.Nullable;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.CellCache;
 import org.sosly.rivertale.cell.feature.ChannelSection.Profile;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.config.SourceConfig;
+import org.sosly.rivertale.core.CellPos;
+import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
@@ -17,16 +22,53 @@ public class Snowmelt implements SourceFeature {
     @Override
     public boolean classify(Cell cell, Watershed watershed) {
         SourceConfig config = CommonConfig.get().sources();
-        if (cell.averageEstimatedTerrainHeight() < config.snowmeltMinHeight()) {
+        int height = cell.averageEstimatedTerrainHeight();
+        if (height < config.snowmeltMinHeight() || !isCold(cell, config) || !isLand(cell)) {
             return false;
         }
-        if (cell.hasInflowingNeighbor()) {
-            return false;
+
+        int contributors = 0;
+        List<Cell> directInflows = new ArrayList<>();
+        for (FlowDirection direction : FlowDirection.D8) {
+            Cell inflow = primaryInflow(cell.pos(), height, direction);
+            if (inflow == null) {
+                continue;
+            }
+            if (isCold(inflow, config) && ++contributors == 2) {
+                return true;
+            }
+            directInflows.add(inflow);
         }
-        if (cell.averageTemperature() >= config.snowmeltMaxTemperature()) {
-            return false;
+        for (Cell connector : directInflows) {
+            int connectorHeight = connector.averageEstimatedTerrainHeight();
+            for (FlowDirection direction : FlowDirection.D8) {
+                Cell inflow = primaryInflow(connector.pos(), connectorHeight, direction);
+                if (inflow != null && isCold(inflow, config) && ++contributors == 2) {
+                    return true;
+                }
+            }
         }
-        return true;
+        return false;
+    }
+
+    @Nullable
+    private Cell primaryInflow(CellPos target, int height, FlowDirection direction) {
+        CellCache cache = CellCache.get();
+        CellPos pos = target.relative(direction);
+        Cell neighbor = cache.getOrCompute(pos);
+        if (neighbor.averageEstimatedTerrainHeight() <= height || !isLand(neighbor)) {
+            return null;
+        }
+        List<FlowDirection> arrows = cache.getOrComputeWithFlow(pos).flowDirections();
+        return !arrows.isEmpty() && arrows.get(0) == direction.opposite() ? neighbor : null;
+    }
+
+    private boolean isLand(Cell cell) {
+        return !cell.isOcean() && !cell.isBasin();
+    }
+
+    private boolean isCold(Cell cell, SourceConfig config) {
+        return cell.averageTemperature() < config.snowmeltMaxTemperature();
     }
 
     @Override
@@ -48,7 +90,14 @@ public class Snowmelt implements SourceFeature {
         }
         SourceChannel channel = new SourceChannel(cell, exit.get(), meanderSeed);
         RiverSpline main = channel.toExit(channel.origin(-0.6, 0));
-        return List.of(channel.rill(main, -0.125, 0.5), channel.rill(main, 0.125, 0.5),
-            t -> main.pointAt(0.5 + t * 0.5));
+        SplittableRandom layout = new SplittableRandom(meanderSeed ^ cell.pos().toLong()).split();
+        double mergeAt = layout.nextDouble(0.39, 0.63);
+        double stagger = layout.nextDouble(0.07, 0.18);
+        boolean leftStartsFirst = layout.nextBoolean();
+        double left = layout.nextDouble(-0.19, -0.095);
+        double right = layout.nextDouble(0.095, 0.19);
+        return List.of(channel.rill(main, left, leftStartsFirst ? 0 : stagger, mergeAt),
+            channel.rill(main, right, leftStartsFirst ? stagger : 0, mergeAt),
+            t -> main.pointAt(mergeAt + t * (1 - mergeAt)));
     }
 }

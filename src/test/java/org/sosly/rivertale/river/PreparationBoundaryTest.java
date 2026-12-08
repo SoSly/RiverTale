@@ -190,7 +190,7 @@ class PreparationBoundaryTest {
     }
 
     @Test
-    void firstPublishedWatershedResolvesBothUpstreamsRegardlessOfRequestedRegion() {
+    void firstPublishedWatershedRecategorizesSnowmeltAtTheConfluenceRegardlessOfRequestedRegion() {
         CommonConfig.set(new CommonConfig(8, 1, 1, false, false, 0, 0, 8, SourceConfig.DEFAULT, CacheConfig.DEFAULT));
         CellPos east = new CellPos(0, 2);
         CellPos west = new CellPos(-3, 3);
@@ -206,12 +206,13 @@ class PreparationBoundaryTest {
         cells.put(west, land(west, Feature.SNOWMELT, FlowDirection.EAST));
         cells.put(east, land(east, Feature.SNOWMELT, FlowDirection.WEST));
         flowing(bend, FlowDirection.NORTHEAST, FlowDirection.NORTH);
-        flowing(join, FlowDirection.SOUTHWEST, FlowDirection.NORTH);
+        cells.put(join, land(join, Feature.SNOWMELT, FlowDirection.SOUTHWEST, FlowDirection.NORTH));
         flowing(alternate, FlowDirection.NORTHEAST);
 
         for (List<RegionPos> order : List.of(List.of(east.getRegion(), west.getRegion()),
                 List.of(west.getRegion(), east.getRegion()))) {
             CellCache.get().clear();
+            CellCache.get().setFeatureIfNone(cells.get(join));
             for (RegionPos root : order) {
                 Set<RegionPos> roots = Set.of(root);
                 PreparedRiverData data = RiverPreparation.prepare(roots, graph());
@@ -226,6 +227,7 @@ class PreparationBoundaryTest {
                 assertEquals(RiverWorld.LAND_HEIGHT, published.cells().get(join).height());
                 assertEquals(3.0, watershed.flow(join).orElseThrow());
                 assertEquals(Feature.CONFLUENCE, published.cells().get(join).feature());
+                assertEquals(Feature.SNOWMELT, CellCache.get().getIfPresent(join).feature());
             }
         }
     }

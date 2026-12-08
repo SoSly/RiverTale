@@ -69,6 +69,9 @@ public enum Feature {
             if (underground != NONE && underground.handler.classify(cell, watershed)) {
                 return cell.withFeature(underground);
             }
+            if (cell.feature() == SNOWMELT && watershed.upstream(cell.pos()).isEmpty()) {
+                return cell;
+            }
         }
 
         Timer.Record record = Store.getTimer(Feature.class, "classify").start();

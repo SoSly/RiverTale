@@ -552,24 +552,40 @@ class ChunkCarvingTest {
     }
 
     @Test
-    void riverBiomeFollowsBedsBanksAndFacesWithoutReplacingEntireColumns() {
+    void riverBiomesFollowLocalTemperatureWithoutChangingThePaintedFootprint() {
         ChunkPos pos = new ChunkPos(-2, 1);
         Registry<Biome> registry = biomeRegistry();
         var plains = registry.getHolderOrThrow(Biomes.PLAINS);
         var river = registry.getHolderOrThrow(Biomes.RIVER);
+        var frozen = registry.getHolderOrThrow(Biomes.FROZEN_RIVER);
         ProtoChunk chunk = chunk(pos, registry);
         int x = pos.getMinBlockX();
         int z = pos.getMinBlockZ();
-        for (int localX : List.of(0, 4, 8, 12)) {
+        for (int localX : List.of(0, 4, 5, 8, 12)) {
             fillColumn(chunk, localX, 0, 86);
         }
+        List<BlockPos> sampled = new ArrayList<>();
+        RiverBiomes riverBiomes = new RiverBiomes(river, frozen, point -> {
+            sampled.add(point);
+            return switch (point.getX() - x) {
+                case 2 -> Math.nextUp(-0.5);
+                case 6 -> -0.5;
+                case 10 -> -0.75;
+                default -> throw new AssertionError("Unexpected climate sample at " + point);
+            };
+        });
 
-        ChunkCarving.apply(chunk, pos, List.of(new CarveProposal(x, z, 79, 1), CarveProposal.bank(x + 4, z, 79, 0, 4),
-            CarveProposal.face(x + 8, z, 76, 80), new CarveProposal(x + 12, z, 91, 1)), Blocks.STONE.defaultBlockState(), river);
+        ChunkCarving.applyWet(chunk, pos, List.of(CarveProposal.wetBed(x, z, 79, 1, 82, RiverCurrents.STILL),
+            CarveProposal.bank(x + 4, z, 79, 0, 4), CarveProposal.wetBed(x + 5, z, 79, 1, 82, RiverCurrents.STILL),
+            CarveProposal.face(x + 9, z + 1, 76, 80), CarveProposal.face(x + 8, z, 76, 80), new CarveProposal(x + 12, z, 91, 1)),
+            Blocks.STONE.defaultBlockState(), riverBiomes);
 
+        assertEquals(List.of(new BlockPos(x + 2, 0, z + 2), new BlockPos(x + 6, 0, z + 2), new BlockPos(x + 10, 0, z + 2)), sampled);
+        assertEquals(Blocks.WATER.defaultBlockState(), chunk.getBlockState(new BlockPos(x + 5, 82, z)));
         for (int localX : List.of(0, 4, 8)) {
-            assertEquals(river, chunk.getNoiseBiome((x + localX) >> 2, 79 >> 2, z >> 2));
-            assertEquals(river, chunk.getNoiseBiome((x + localX) >> 2, 80 >> 2, z >> 2));
+            var expected = localX == 0 ? river : frozen;
+            assertEquals(expected, chunk.getNoiseBiome((x + localX) >> 2, 79 >> 2, z >> 2));
+            assertEquals(expected, chunk.getNoiseBiome((x + localX) >> 2, 80 >> 2, z >> 2));
             assertEquals(plains, chunk.getNoiseBiome((x + localX) >> 2, 84 >> 2, z >> 2));
         }
         assertEquals(plains, chunk.getNoiseBiome((x + 12) >> 2, 91 >> 2, z >> 2));
@@ -967,6 +983,7 @@ class ChunkCarvingTest {
         Registry<Biome> registry = new MappedRegistry<>(Registries.BIOME, Lifecycle.stable());
         Registry.register(registry, Biomes.PLAINS, mock(Biome.class));
         Registry.register(registry, Biomes.RIVER, mock(Biome.class));
+        Registry.register(registry, Biomes.FROZEN_RIVER, mock(Biome.class));
         return registry;
     }
 

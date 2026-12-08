@@ -355,7 +355,7 @@ final class RiverNetwork {
                 checkCancelled.run();
                 CellData cell = data.cell(pos);
                 Cell elevated = watershed.elevatedCell(pos);
-                if (elevated.feature() == Feature.NONE) {
+                if (elevated.feature() == Feature.NONE || elevated.feature() == Feature.SNOWMELT) {
                     elevated = elevated.withFeature(RiverShaping.qualify(pos, watershed).feature());
                 }
                 classified.put(pos, new CellData(elevated, cell.height()));

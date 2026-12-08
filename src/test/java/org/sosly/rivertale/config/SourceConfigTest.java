@@ -61,17 +61,32 @@ class SourceConfigTest {
     @Test
     void snowmeltUsesConfiguredHeightAndTemperatureBoundaries() {
         Snowmelt handler = new Snowmelt();
+        CellCache cellCache = mock(CellCache.class);
+        CellPos center = new CellPos(0, 0);
+        when(cell.pos()).thenReturn(center);
+        Cell lowerLand = mock(Cell.class);
+        when(cellCache.getOrCompute(any(CellPos.class))).thenReturn(lowerLand);
+        for (FlowDirection direction : List.of(FlowDirection.NORTH, FlowDirection.SOUTH)) {
+            Cell neighbor = mock(Cell.class);
+            CellPos pos = center.relative(direction);
+            when(neighbor.pos()).thenReturn(pos);
+            when(neighbor.averageEstimatedTerrainHeight()).thenReturn(211);
+            when(neighbor.averageTemperature()).thenReturn(-0.11);
+            when(neighbor.flowDirections()).thenReturn(List.of(direction.opposite()));
+            when(cellCache.getOrCompute(pos)).thenReturn(neighbor);
+            when(cellCache.getOrComputeWithFlow(pos)).thenReturn(neighbor);
+        }
         when(cell.averageEstimatedTerrainHeight()).thenReturn(210);
         when(cell.averageTemperature()).thenReturn(-0.11);
-        assertTrue(handler.classify(cell, null));
-        when(cell.averageEstimatedTerrainHeight()).thenReturn(209);
-        assertFalse(handler.classify(cell, null));
-        when(cell.averageEstimatedTerrainHeight()).thenReturn(210);
-        when(cell.averageTemperature()).thenReturn(-0.1);
-        assertFalse(handler.classify(cell, null));
-        when(cell.averageTemperature()).thenReturn(-0.11);
-        when(cell.hasInflowingNeighbor()).thenReturn(true);
-        assertFalse(handler.classify(cell, null));
+        try (MockedStatic<CellCache> cache = mockStatic(CellCache.class)) {
+            cache.when(CellCache::get).thenReturn(cellCache);
+            assertTrue(handler.classify(cell, null));
+            when(cell.averageEstimatedTerrainHeight()).thenReturn(209);
+            assertFalse(handler.classify(cell, null));
+            when(cell.averageEstimatedTerrainHeight()).thenReturn(210);
+            when(cell.averageTemperature()).thenReturn(-0.1);
+            assertFalse(handler.classify(cell, null));
+        }
     }
 
     @Test

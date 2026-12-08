@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CellFlowTest {
+    private static final CellPos CENTER = new CellPos(0, 0);
     private TestSampleProvider provider;
     private CommonConfig originalConfig;
 
@@ -89,38 +90,95 @@ class CellFlowTest {
     }
 
     @Test
-    void classificationIsIndependentOfNeighborVisitOrder() {
-        CellPos center = new CellPos(0, 0);
-        provider.put(center, 180, false);
-        provider.put(center.relative(FlowDirection.NORTH), 190, false);
-        Feature coldResult = Feature.classify(CellCache.get().getOrCompute(center), null).feature();
+    void snowmeltAcceptsTwoDirectPrimaryTerrainArrowsWithoutAWatershed() {
+        CellPos southwest = CENTER.relative(FlowDirection.SOUTHWEST);
+        CellPos northeast = CENTER.relative(FlowDirection.NORTHEAST);
+        provider.put(CENTER, 80, false, Math.nextDown(-0.5));
+        provider.put(southwest, 81, false, -0.6);
+        provider.put(northeast, 82, false, -0.6);
 
-        CellCache.get().clear();
-        SampleCache.get().clear();
-        for (FlowDirection direction : FlowDirection.D8) {
-            CellCache.get().getOrComputeWithFlow(center.relative(direction));
-        }
-        Feature warmResult = Feature.classify(CellCache.get().getOrCompute(center), null).feature();
-
-        assertEquals(Feature.NONE, coldResult);
-        assertEquals(coldResult, warmResult);
+        Cell cell = CellCache.get().getOrCompute(CENTER);
+        assertEquals(Feature.SNOWMELT, Feature.classify(cell, null).feature());
+        assertEquals(FlowDirection.NORTHEAST, primaryArrow(southwest));
+        assertEquals(FlowDirection.SOUTHWEST, primaryArrow(northeast));
     }
 
     @Test
-    void coldHighPointIsSnowmeltWithColdOrWarmNeighborCache() {
-        CellPos center = new CellPos(0, 0);
-        provider.put(center, 180, false);
-        Cell cell = CellCache.get().getOrCompute(center);
+    void snowmeltCountsBothColdCellsInATwoHopChain() {
+        CellPos connector = new CellPos(0, 1);
+        CellPos uphill = new CellPos(0, 2);
+        provider.put(CENTER, 80, false, -0.6);
+        provider.put(connector, 90, false, -0.6);
+        provider.put(uphill, 100, false, -0.6);
 
-        // Cold: no neighbor has been computed yet, so classify has to populate the cache itself.
-        for (FlowDirection direction : FlowDirection.D8) {
-            assertEquals(null, CellCache.get().getIfPresent(center.relative(direction)));
+        assertEquals(FlowDirection.NORTH, primaryArrow(uphill));
+        assertEquals(FlowDirection.NORTH, primaryArrow(connector));
+        assertTrue(isSnowmeltCandidate());
+    }
+
+    @Test
+    void snowmeltCanReceiveRunoffThroughAWarmLandConnector() {
+        provider.put(CENTER, 80, false, -0.6);
+        provider.put(new CellPos(0, 1), 90, false, -0.5);
+        provider.put(new CellPos(0, 2), 100, false, -0.6);
+        provider.put(CENTER.relative(FlowDirection.NORTH), 81, false, -0.6);
+
+        assertTrue(isSnowmeltCandidate());
+    }
+
+    @Test
+    void snowmeltRejectsOneColdContributorEvenThroughAWarmConnector() {
+        provider.put(CENTER, 80, false, -0.6);
+        provider.put(new CellPos(0, 1), 90, false, -0.5);
+        provider.put(new CellPos(0, 2), 100, false, -0.6);
+
+        assertFalse(isSnowmeltCandidate());
+    }
+
+    @Test
+    void snowmeltUsesTheExistingTieBreakInsteadOfCountingASecondaryArrow() {
+        CellPos tied = CENTER.relative(FlowDirection.NORTHEAST);
+        provider.put(CENTER, 80, false, -0.6);
+        provider.put(CENTER.relative(FlowDirection.WEST), 81, false, -0.6);
+        provider.put(tied, 90, false, -0.6);
+        provider.put(tied.relative(FlowDirection.NORTH), 80, false);
+
+        assertEquals(List.of(FlowDirection.NORTH, FlowDirection.SOUTHWEST),
+            CellCache.get().getOrComputeWithFlow(tied).flowDirections());
+        assertFalse(isSnowmeltCandidate());
+    }
+
+    @Test
+    void snowmeltDoesNotCountRunoffThreePrimaryStepsAway() {
+        provider.put(CENTER, 80, false, -0.6);
+        provider.put(new CellPos(1, 0), 90, false, -0.6);
+        provider.put(new CellPos(2, 0), 100, false);
+        provider.put(new CellPos(3, 0), 110, false, -0.6);
+
+        for (int x = 1; x <= 3; x++) {
+            assertEquals(FlowDirection.WEST, primaryArrow(new CellPos(x, 0)));
         }
-        assertEquals(Feature.SNOWMELT, Feature.classify(cell, null).feature());
+        assertFalse(isSnowmeltCandidate());
+    }
 
-        // Warm: the neighbor cache now holds all eight neighbors with flow.
-        assertFalse(cell.hasInflowingNeighbor());
-        assertEquals(Feature.SNOWMELT, Feature.classify(cell, null).feature());
+    @Test
+    void snowmeltDoesNotCountLevelWarmOrOceanNeighbors() {
+        provider.put(CENTER, 80, false, -0.6);
+        provider.put(CENTER.relative(FlowDirection.NORTH), 80, false, -0.6);
+        provider.put(CENTER.relative(FlowDirection.SOUTHEAST), 85, false, -0.5);
+        provider.put(CENTER.relative(FlowDirection.WEST), 90, true, -0.6);
+        provider.put(CENTER.relative(FlowDirection.SOUTH), 81, false, -0.6);
+
+        assertEquals(FlowDirection.NORTH, primaryArrow(CENTER.relative(FlowDirection.SOUTH)));
+        assertFalse(isSnowmeltCandidate());
+    }
+
+    private boolean isSnowmeltCandidate() {
+        return Feature.SNOWMELT.handler.classify(CellCache.get().getOrCompute(CENTER), null);
+    }
+
+    private FlowDirection primaryArrow(CellPos pos) {
+        return CellCache.get().getOrComputeWithFlow(pos).flowDirections().get(0);
     }
 
     @Test
@@ -181,8 +239,12 @@ class CellFlowTest {
         private int defaultHeight = 120;
 
         void put(CellPos pos, int height, boolean ocean) {
+            put(pos, height, ocean, 0.1);
+        }
+
+        void put(CellPos pos, int height, boolean ocean, double temperature) {
             ChunkPos chunk = new ChunkPos(pos.x(), pos.z());
-            samples.put(chunk.toLong(), new Sample(chunk, 0.5, height, ocean, 0.5, 0.1, 0.1, 0.1));
+            samples.put(chunk.toLong(), new Sample(chunk, 0.5, height, ocean, 0.5, 0.1, temperature, 0.1));
         }
 
         @Override
