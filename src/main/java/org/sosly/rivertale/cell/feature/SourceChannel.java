@@ -49,8 +49,15 @@ final class SourceChannel {
         };
     }
 
-    RiverSpline rill(RiverSpline channel, double separation, double mergeAt) {
-        Vec3 offset = across.scale(separation * size);
-        return t -> channel.pointAt(t * mergeAt).add(offset.scale((1 - t) * (1 - t)));
+    RiverSpline rill(RiverSpline channel, double lateral, double startAt, double mergeAt) {
+        Vec3 offset = across.scale(lateral * size);
+        return t -> {
+            if (t == 1) {
+                return channel.pointAt(mergeAt);
+            }
+            Vec3 point = channel.pointAt(startAt + t * (mergeAt - startAt));
+            double remaining = 1 - t;
+            return point.add(offset.scale(remaining * remaining * (1 + 2 * t)));
+        };
     }
 }

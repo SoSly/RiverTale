@@ -1,5 +1,6 @@
 package org.sosly.rivertale.density;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.metric.Store;
 import org.sosly.rivertale.metric.Timer;
@@ -22,11 +23,7 @@ public class RtfSampleProvider implements SampleProvider {
     public Sample sampleCore(ChunkPos pos) {
         Timer.Record timer = Store.getTimer(RtfSampleProvider.class, "sampleCore").start();
         try {
-            Cell cell = new Cell();
-            int x = pos.getMiddleBlockX();
-            int z = pos.getMiddleBlockZ();
-            heightmap.applyTerrain(cell, x, z);
-            heightmap.applyClimate(cell, x, z, true);
+            Cell cell = sampleClimate(pos.getMiddleBlockX(), pos.getMiddleBlockZ());
 
             return new Sample(
                 pos,
@@ -41,6 +38,17 @@ public class RtfSampleProvider implements SampleProvider {
         } finally {
             timer.stop();
         }
+    }
+
+    public double temperatureAt(BlockPos pos) {
+        return sampleClimate(pos.getX(), pos.getZ()).temperature;
+    }
+
+    private Cell sampleClimate(int x, int z) {
+        Cell cell = new Cell();
+        heightmap.applyTerrain(cell, x, z);
+        heightmap.applyClimate(cell, x, z, true);
+        return cell;
     }
 
     @Override

@@ -13,7 +13,7 @@ public record SourceConfig(
     double craterMinTemperature,
     double craterChance
 ) {
-    public static final SourceConfig DEFAULT = new SourceConfig(175, 0.2, 0.125, 0.5, 0.4, 0.3, 100, 0.2, 0.05);
+    public static final SourceConfig DEFAULT = new SourceConfig(80, -0.5, 0.125, 0.5, 0.4, 0.3, 100, 0.2, 0.05);
 
     public SourceConfig {
         if (!Double.isFinite(snowmeltMaxTemperature)) {

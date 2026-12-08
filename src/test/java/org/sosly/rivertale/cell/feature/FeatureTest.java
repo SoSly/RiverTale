@@ -1,5 +1,8 @@
 package org.sosly.rivertale.cell.feature;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,6 +13,7 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.config.CacheConfig;
 import org.sosly.rivertale.config.SourceConfig;
 import org.sosly.rivertale.core.CellPos;
+import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.density.DensityField;
 import org.sosly.rivertale.density.Sample;
 import org.sosly.rivertale.density.SampleCache;
@@ -17,6 +21,10 @@ import org.sosly.rivertale.density.SampleProvider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 class FeatureTest {
 
@@ -51,8 +59,12 @@ class FeatureTest {
     }
 
     @Test
-    void raisingOnlyTheHeightOfTheNoMatchCellMakesItASource() {
-        Cell cell = cellWith(new CellPos(10, 20), 180, 0.1);
+    void classifiesAColdCellWithTwoPrimaryRunoffContributors() {
+        CellPos pos = new CellPos(10, 20);
+        provider.defaultHeight = 190;
+        Cell cell = cellWith(pos, 180, 0.1);
+        cellWith(pos.relative(FlowDirection.NORTH), 181, 0.1);
+        cellWith(pos.relative(FlowDirection.SOUTH), 182, 0.1);
 
         assertEquals(Feature.SNOWMELT, Feature.classify(cell, null).feature());
     }
@@ -68,42 +80,41 @@ class FeatureTest {
 
     @Test
     void classifyPicksTheFirstMatchingHandlerInDeclarationOrder() {
-        Cell cell = cellWith(new CellPos(10, 20), 180, 0.1);
+        Cell cell = cellWith(new CellPos(10, 20), 180, 0.5);
 
-        assertTrue(Feature.SNOWMELT.handler.classify(cell, null));
+        assertTrue(Feature.SEEP.handler.classify(cell, null));
         assertTrue(Feature.SPRING.handler.classify(cell, null));
-        assertEquals(Feature.SNOWMELT, Feature.classify(cell, null).feature());
+        assertEquals(Feature.SEEP, Feature.classify(cell, null).feature());
     }
 
     @Test
     void classifyShortCircuitsOceanCellsBeforeAnyHandlerRuns() {
-        Cell cell = cellWith(new CellPos(10, 20), 180, 0.1, true).withFeature(Feature.RUN);
+        Cell ocean = mock(Cell.class);
+        Cell unclassified = new Cell(new CellPos(10, 20), Set.of());
+        when(ocean.isOcean()).thenReturn(true);
+        when(ocean.withFeature(Feature.NONE)).thenReturn(unclassified);
 
-        assertTrue(cell.isOcean());
-        // The same cell would be SNOWMELT if it were land.
-        assertTrue(Feature.SNOWMELT.handler.classify(cell, null));
-        assertEquals(Feature.NONE, Feature.classify(cell, null).feature());
-    }
-
-    private Cell cellWith(CellPos pos, int height, double vegetation) {
-        return cellWith(pos, height, vegetation, false);
+        assertEquals(unclassified, Feature.classify(ocean, null));
+        verify(ocean).isOcean();
+        verify(ocean).withFeature(Feature.NONE);
+        verifyNoMoreInteractions(ocean);
     }
 
     /**
      * Builds the cell through CellCache so its sample chunks are the ones production would assign
      * for this CellPos under the configured cellSize, then supplies samples for those chunks.
      */
-    private Cell cellWith(CellPos pos, int height, double vegetation, boolean ocean) {
+    private Cell cellWith(CellPos pos, int height, double vegetation) {
         Cell cell = CellCache.get().getOrCompute(pos);
         for (ChunkPos chunk : cell.samplePositions()) {
-            // erosion 0.1, ridges 0.1, temperature 0.1: none of these block snowmelt/spring, and erosion allows seep.
-            provider.putSample(chunk, new Sample(chunk, ocean ? -0.5 : 0.5, height, ocean, 0.1, 0.1, 0.1, vegetation));
+            provider.putSample(chunk, new Sample(chunk, 0.5, height, false, 0.1, 0.1, -0.6, vegetation));
         }
         return CellCache.get().getOrComputeWithFlow(pos);
     }
 
     private static class TestSampleProvider implements SampleProvider {
-        private final java.util.Map<Long, Sample> samples = new java.util.HashMap<>();
+        private final Map<Long, Sample> samples = new HashMap<>();
+        private int defaultHeight = 70;
 
         void putSample(ChunkPos pos, Sample sample) {
             samples.put(pos.toLong(), sample);
@@ -116,7 +127,7 @@ class FeatureTest {
             if (cached != null) {
                 return cached;
             }
-            return new Sample(pos, 0.0, 70, false);
+            return new Sample(pos, 0.0, defaultHeight, false);
         }
 
         @Override

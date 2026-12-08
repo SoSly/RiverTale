@@ -3,7 +3,7 @@ package org.sosly.rivertale.event;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,6 +27,7 @@ import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.region.RegionCache;
 import org.sosly.rivertale.region.RegionTypeCache;
 import org.sosly.rivertale.world.LakeTerrain;
+import org.sosly.rivertale.world.RiverBiomes;
 import org.sosly.rivertale.world.RiverShaping;
 import raccoonman.reterraforged.world.worldgen.GeneratorContext;
 import raccoonman.reterraforged.world.worldgen.RTFRandomState;
@@ -61,15 +62,18 @@ public class ServerLifecycleHandler {
             return;
         }
 
-        SampleCache.init(new RtfSampleProvider(context));
+        RtfSampleProvider terrain = new RtfSampleProvider(context);
+        SampleCache.init(terrain);
         CellCache.init();
         RegionTypeCache.init();
         RegionCache.init();
 
-        Holder<Biome> riverBiome = serverLevel.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.RIVER);
+        Registry<Biome> biomes = serverLevel.registryAccess().registryOrThrow(Registries.BIOME);
+        RiverBiomes riverBiomes = new RiverBiomes(biomes.getHolderOrThrow(Biomes.RIVER), biomes.getHolderOrThrow(Biomes.FROZEN_RIVER),
+            terrain::temperatureAt);
         LakeTerrain lakeTerrain = serverLevel.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator noise
             ? new LakeTerrain(randomState, noise.generatorSettings().value(), serverLevel) : null;
-        RiverShaping.init(context.levels.waterLevel, randomState, BiomeManager.obfuscateSeed(serverLevel.getSeed()), riverBiome, lakeTerrain);
+        RiverShaping.init(context.levels.waterLevel, randomState, BiomeManager.obfuscateSeed(serverLevel.getSeed()), riverBiomes, lakeTerrain);
         RiverTale.LOGGER.info("Rivertale initialized with RTF base terrain samples and sea level {}", context.levels.waterLevel);
     }
 

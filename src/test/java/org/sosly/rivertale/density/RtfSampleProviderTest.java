@@ -2,6 +2,7 @@ package org.sosly.rivertale.density;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class RtfSampleProviderTest {
@@ -150,6 +152,14 @@ class RtfSampleProviderTest {
         assertEquals(0.625, provider.sample(DensityField.RIDGES, pos));
         assertEquals(-0.75, provider.sample(DensityField.TEMPERATURE, pos));
         assertEquals(0.375, provider.sample(DensityField.VEGETATION, pos));
+    }
+
+    @Test
+    void localTemperatureUsesNativeClimateAtTheRequestedColumn() {
+        assertEquals(-0.75, provider.temperatureAt(new BlockPos(-30, 0, 18)));
+        assertEquals(List.of(-30F), terrainX);
+        assertEquals(List.of(18F), terrainZ);
+        verify(heightmap).applyClimate(terrainCells.get(0), -30F, 18F, true);
     }
 
     @Test
