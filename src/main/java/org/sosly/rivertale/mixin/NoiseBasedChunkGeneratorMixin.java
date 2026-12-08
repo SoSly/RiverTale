@@ -34,7 +34,8 @@ public abstract class NoiseBasedChunkGeneratorMixin {
         + "Lnet/minecraft/world/level/levelgen/RandomState;Lnet/minecraft/world/level/chunk/ChunkAccess;)V", at = @At("HEAD"))
     private void rivertaleSealBanks(WorldGenRegion level, StructureManager structures, RandomState random, ChunkAccess chunk, CallbackInfo ci) {
         if (RiverShaping.isActive(random)) {
-            RiverCarverProtection.get(chunk).sealBanks(chunk, pos -> rivertaleNeighborWater(level, pos), generatorSettings().value().defaultBlock());
+            RiverCarverProtection.prepareBanks(chunk, pos -> level.getChunk(pos.x, pos.z, ChunkStatus.NOISE, true),
+                generatorSettings().value().defaultBlock());
         }
     }
 

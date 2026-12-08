@@ -2,6 +2,7 @@ package org.sosly.rivertale.world;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.core.Holder;
@@ -24,21 +25,23 @@ final class ChunkCarving {
     }
 
     static void apply(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground, @Nullable Holder<Biome> river) {
-        apply(chunk, pos, proposals, ground, river, null, null);
+        apply(chunk, pos, proposals, ground, river, null, null, null);
     }
 
     static RiverCurrents applyWet(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
                                   @Nullable Holder<Biome> river) {
         ChunkWaterPlacement water = new ChunkWaterPlacement(chunk);
         RiverCarverProtection.Builder protection = new RiverCarverProtection.Builder(chunk);
-        apply(chunk, pos, proposals, ground, river, water, protection);
+        BitSet reserved = new BitSet();
+        apply(chunk, pos, proposals, ground, river, water, protection, reserved);
         protection.save();
+        CaveBankTerrain.captureIfSupported(chunk, water.tunnelColumns(), reserved);
         return water.currents();
     }
 
     private static void apply(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
                               @Nullable Holder<Biome> river, @Nullable ChunkWaterPlacement water,
-                              @Nullable RiverCarverProtection.Builder protection) {
+                              @Nullable RiverCarverProtection.Builder protection, @Nullable BitSet reserved) {
         RiverBiomePainting painting = river == null ? null : new RiverBiomePainting(chunk, river);
         double[][] weightedHeights = new double[16][16];
         double[][] weights = new double[16][16];
@@ -55,11 +58,14 @@ final class ChunkCarving {
             if (x < 0 || x >= 16 || z < 0 || z >= 16 || proposal.influence() <= 0) {
                 continue;
             }
+            int index = x * 16 + z;
+            if (reserved != null && proposal.bank() == null) {
+                reserved.set(index);
+            }
             if (proposal.face() != null) {
                 faces.add(proposal);
                 continue;
             }
-            int index = x * 16 + z;
             if (proposal.bank() != null) {
                 if (protection != null && proposal.bank().distance() < proposal.bank().reach()) {
                     protection.addBank(x, z);
@@ -113,9 +119,14 @@ final class ChunkCarving {
                 if (Double.isFinite(bed)) {
                     int bedY = (int) Math.round(bed);
                     int originalGround = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
-                    carveBed(chunk, x, z, bedY, originalGround, roofs[x * 16 + z], ground);
+                    int roof = roofs[x * 16 + z];
+                    boolean tunnel = water != null && roof != Integer.MAX_VALUE;
+                    carveBed(chunk, x, z, bedY, originalGround, roof, ground, tunnel);
                     if (water != null) {
-                        water.setFloor(x * 16 + z, Math.min(bedY, originalGround));
+                        water.setFloor(x * 16 + z, tunnel ? bedY : Math.min(bedY, originalGround));
+                        if (tunnel) {
+                            water.markTunnel(x * 16 + z);
+                        }
                     }
                     if (bedY <= originalGround) {
                         if (protection != null) {
@@ -178,10 +189,11 @@ final class ChunkCarving {
         return heights;
     }
 
-    private static void carveBed(ChunkAccess chunk, int x, int z, int bedY, int originalGround, int roofY, BlockState ground) {
+    private static void carveBed(ChunkAccess chunk, int x, int z, int bedY, int originalGround, int roofY, BlockState ground,
+                                 boolean tunnel) {
         int surfaceY = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z);
         clear(chunk, x, z, bedY + 1, Math.min(surfaceY, roofY));
-        if (bedY <= originalGround && bedY >= chunk.getMinBuildHeight()) {
+        if (!tunnel && bedY <= originalGround && bedY >= chunk.getMinBuildHeight()) {
             sealBed(chunk, x, z, bedY, ground);
         }
     }

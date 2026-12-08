@@ -1,6 +1,7 @@
 package org.sosly.rivertale.world;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.function.Function;
 import javax.annotation.Nullable;
@@ -95,9 +96,11 @@ public class RiverShaping {
         if (config.maxLakeCells() > 0) {
             floodNearby(pos, active.rivers()::getOrBuild, proposals);
         }
-        if (!proposals.isEmpty()) {
-            RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, proposals, ground, active.riverBiome()));
+        if (proposals.isEmpty()) {
+            CaveBankTerrain.captureIfSupported(chunk, null, new BitSet());
+            return;
         }
+        RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, proposals, ground, active.riverBiome()));
     }
 
     static List<CarveProposal> carveNearby(ChunkPos chunk, int radius, long seed,

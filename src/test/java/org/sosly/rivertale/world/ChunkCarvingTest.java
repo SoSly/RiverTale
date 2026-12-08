@@ -280,6 +280,179 @@ class ChunkCarvingTest {
     }
 
     @Test
+    void tunnelBankBlendsToTheSs2CaveFloorWithoutClosingItsAirspace() {
+        ChunkPos pos = new ChunkPos(-2, 38);
+        ProtectedProtoChunk chunk = new ProtectedProtoChunk(pos, biomeRegistry());
+        int x = -28;
+        int z = 621;
+        for (int distance = 0; distance <= 8; distance++) {
+            caveFloor(chunk, x + distance, z, distance == 0 ? 64 : 59);
+            chunk.setBlockState(new BlockPos(x + distance, 73, z), Blocks.STONE.defaultBlockState(), false);
+        }
+        shapeTunnel(chunk, x, z, 65, 66);
+        assertTrue(chunk.getBlockState(new BlockPos(x, 65, z)).isAir());
+
+        RiverCarverProtection.prepareBanks(chunk, ignored -> null, Blocks.DEEPSLATE.defaultBlockState());
+
+        assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(x, 66, z)).getBlock());
+        assertEquals(Blocks.DEEPSLATE, chunk.getBlockState(new BlockPos(x, 65, z)).getBlock());
+        int[] crests = {66, 66, 64, 60};
+        for (int distance = 1; distance <= crests.length; distance++) {
+            int crest = crests[distance - 1];
+            for (int y = 60; y <= crest; y++) {
+                assertEquals(Blocks.DEEPSLATE, chunk.getBlockState(new BlockPos(x + distance, y, z)).getBlock());
+            }
+            assertTrue(chunk.getBlockState(new BlockPos(x + distance, crest + 1, z)).isAir());
+            assertTrue(chunk.getBlockState(new BlockPos(x + distance, 67, z)).isAir());
+            assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(x + distance, 59, z)).getBlock());
+            assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(x + distance, 73, z)).getBlock());
+        }
+        assertTrue(chunk.getBlockState(new BlockPos(x + 5, 60, z)).isAir());
+        CarvingMask.Mask mask = RiverCarverProtection.get(chunk).combine(chunk, ignored -> RiverCurrents.EMPTY, (a, b, c) -> false);
+        assertTrue(mask.test((x + 3) & 15, 59, z & 15));
+        assertTrue(mask.test((x + 3) & 15, 60, z & 15));
+        assertFalse(mask.test((x + 3) & 15, 67, z & 15));
+    }
+
+    @Test
+    void floorAtBedMinusSixteenJoinsAcrossAChunkBorderAfterEitherSurfaceOrderAndReload() {
+        ChunkPos west = new ChunkPos(-1, 0);
+        ChunkPos east = new ChunkPos(0, 0);
+        for (boolean westFirst : List.of(true, false)) {
+            ProtectedProtoChunk water = new ProtectedProtoChunk(west, biomeRegistry());
+            ProtectedProtoChunk bank = new ProtectedProtoChunk(east, biomeRegistry());
+            for (int x = -2; x <= 13; x++) {
+                caveFloor(x < 0 ? water : bank, x, 8, 49);
+            }
+            shapeTunnel(water, -2, 8, 65, 66);
+            CaveBankTerrain.captureIfSupported(bank, null, new BitSet());
+            for (ProtectedProtoChunk chunk : List.of(water, bank)) {
+                CompoundTag tag = new CompoundTag();
+                CaveBankTerrain.get(chunk).write(tag);
+                CaveBankTerrain.set(chunk, null);
+                CaveBankTerrain.load(chunk, tag);
+            }
+
+            Map<ChunkPos, ProtectedProtoChunk> neighbors = Map.of(west, water, east, bank);
+            for (ProtectedProtoChunk chunk : westFirst ? List.of(water, bank) : List.of(bank, water)) {
+                RiverCarverProtection.prepareBanks(chunk, neighbors::get, Blocks.DEEPSLATE.defaultBlockState());
+            }
+
+            assertEquals(Blocks.DEEPSLATE, water.getBlockState(new BlockPos(-2, 50, 8)).getBlock());
+            assertEquals(Blocks.DEEPSLATE, water.getBlockState(new BlockPos(-1, 66, 8)).getBlock());
+            assertEquals(Blocks.DEEPSLATE, bank.getBlockState(new BlockPos(0, 66, 8)).getBlock());
+            assertTrue(bank.getBlockState(new BlockPos(0, 67, 8)).isAir());
+            assertEquals(Blocks.DEEPSLATE, bank.getBlockState(new BlockPos(5, 50, 8)).getBlock());
+            assertEquals(Blocks.STONE, bank.getBlockState(new BlockPos(13, 49, 8)).getBlock());
+            assertTrue(bank.getBlockState(new BlockPos(13, 50, 8)).isAir());
+
+            CarvingMask.Mask mask = RiverCarverProtection.get(bank).combine(bank, ignored -> RiverCurrents.EMPTY, (a, b, c) -> false);
+            assertTrue(mask.test(0, 48, 8));
+            assertTrue(mask.test(0, 50, 8));
+            assertFalse(mask.test(0, 67, 8));
+        }
+    }
+
+    @Test
+    void caveShelfWaversAlongTheReachWithBenchesBeyondItsTwoToFourBlockLip() {
+        ProtectedProtoChunk chunk = new ProtectedProtoChunk(new ChunkPos(0, 0), biomeRegistry());
+        List<CarveProposal> proposals = new ArrayList<>();
+        for (int z = 0; z < 16; z++) {
+            for (int x = 0; x < 16; x++) {
+                caveFloor(chunk, x, z, 54);
+            }
+            proposals.add(CarveProposal.tunnelBed(0, z, 68, 1, 70, RiverCurrents.STILL, 0, 75));
+        }
+        RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, chunk.getPos(), proposals, Blocks.DEEPSLATE.defaultBlockState(), null));
+        RiverCarverProtection.prepareBanks(chunk, ignored -> null, Blocks.DEEPSLATE.defaultBlockState());
+
+        BitSet widths = new BitSet();
+        boolean bench = false;
+        int previousWidth = 0;
+        for (int z = 0; z < 16; z++) {
+            int width = 0;
+            int previousCrest = 70;
+            for (int x = 1; x < 16; x++) {
+                int crest = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+                assertTrue(crest <= previousCrest);
+                if (crest == 70) {
+                    width++;
+                } else if (crest == previousCrest && crest > 54) {
+                    bench = true;
+                }
+                previousCrest = crest;
+            }
+            assertTrue(width >= 2 && width <= 4);
+            assertTrue(z == 0 || Math.abs(width - previousWidth) <= 1);
+            widths.set(width);
+            previousWidth = width;
+        }
+        assertEquals(3, widths.cardinality());
+        assertTrue(bench);
+    }
+
+    @Test
+    void unsupportedBedAndBankStayUnfilledWhenFloorIsSeventeenBelowBed() {
+        ProtectedProtoChunk chunk = new ProtectedProtoChunk(new ChunkPos(0, 0), biomeRegistry());
+        for (int x = 3; x <= 11; x++) {
+            caveFloor(chunk, x, 8, 48);
+        }
+        shapeTunnel(chunk, 3, 8, 65, 66);
+
+        CaveBankShaping.Result result = CaveBankShaping.apply(chunk, ignored -> null, Blocks.DEEPSLATE.defaultBlockState());
+
+        assertTrue(result.protectedBlocks().isEmpty());
+        assertTrue(result.unsupportedFaces() > 0);
+        assertEquals(1, result.unsupportedBeds());
+        assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(3, 66, 8)).getBlock());
+        assertTrue(chunk.getBlockState(new BlockPos(3, 65, 8)).isAir());
+        assertTrue(chunk.getBlockState(new BlockPos(4, 66, 8)).isAir());
+        assertTrue(chunk.getBlockState(new BlockPos(4, 49, 8)).isAir());
+    }
+
+    @Test
+    void deepOpeningBlendsOnlyIntoAContiguousWallBelowTheWaterline() {
+        for (boolean contiguous : List.of(true, false)) {
+            ProtectedProtoChunk chunk = new ProtectedProtoChunk(new ChunkPos(0, 0), biomeRegistry());
+            for (int x = 4; x <= 11; x++) {
+                caveFloor(chunk, x, 8, 45);
+            }
+            for (int y = 46; y <= 84; y++) {
+                if (contiguous || y != 61) {
+                    chunk.setBlockState(new BlockPos(7, y, 8), Blocks.STONE.defaultBlockState(), false);
+                }
+                chunk.setBlockState(new BlockPos(8, y, 8), Blocks.STONE.defaultBlockState(), false);
+            }
+            shapeTunnel(chunk, 4, 8, 65, 67);
+
+            RiverCarverProtection.prepareBanks(chunk, ignored -> null, Blocks.DEEPSLATE.defaultBlockState());
+
+            assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(4, 66, 8)).getBlock());
+            assertTrue(chunk.getBlockState(new BlockPos(5, 68, 8)).isAir());
+            assertTrue(chunk.getBlockState(new BlockPos(5, 63, 8)).isAir());
+            assertTrue(chunk.getBlockState(new BlockPos(6, 61, 8)).isAir());
+            assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(7, 64, 8)).getBlock());
+            assertEquals(!contiguous, chunk.getBlockState(new BlockPos(4, 65, 8)).isAir());
+            assertEquals(!contiguous, chunk.getBlockState(new BlockPos(5, 67, 8)).isAir());
+            assertEquals(!contiguous, chunk.getBlockState(new BlockPos(6, 66, 8)).isAir());
+            CarvingMask.Mask mask = RiverCarverProtection.get(chunk).combine(chunk, ignored -> RiverCurrents.EMPTY, (a, b, c) -> false);
+            assertEquals(contiguous, mask.test(7, 60, 8));
+            assertFalse(mask.test(7, 68, 8));
+        }
+    }
+
+    private static void caveFloor(ProtoChunk chunk, int x, int z, int top) {
+        for (int y = top - 2; y <= top; y++) {
+            chunk.setBlockState(new BlockPos(x, y, z), Blocks.STONE.defaultBlockState(), false);
+        }
+    }
+
+    private static void shapeTunnel(ProtectedProtoChunk chunk, int x, int z, int bed, int water) {
+        List<CarveProposal> proposals = List.of(CarveProposal.tunnelBed(x, z, bed, 1, water, RiverCurrents.STILL, 0, water + 5));
+        RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, chunk.getPos(), proposals, Blocks.DEEPSLATE.defaultBlockState(), null));
+    }
+
+    @Test
     void levelCourseFillsWithSourceBlocksAndCarriesDownstreamCurrentAcrossChunks() {
         int size = CommonConfig.get().cellBlocks();
         Cell west = new Cell(new CellPos(0, 0), Set.of()).withCellY(81);
@@ -834,9 +1007,11 @@ class ChunkCarvingTest {
         }
     }
 
-    private static final class ProtectedProtoChunk extends ProtoChunk implements RiverCarverProtection.Storage, RiverCurrentStorage {
+    private static final class ProtectedProtoChunk extends ProtoChunk implements RiverCarverProtection.Storage, RiverCurrentStorage,
+        CaveBankTerrain.Storage {
         private RiverCarverProtection protection;
         private RiverCurrents currents = RiverCurrents.EMPTY;
+        private CaveBankTerrain caveBankTerrain;
 
         private ProtectedProtoChunk(ChunkPos pos, Registry<Biome> registry) {
             super(pos, UpgradeData.EMPTY, LevelHeightAccessor.create(-64, 384), registry, null);
@@ -851,6 +1026,16 @@ class ChunkCarvingTest {
         @Override
         public void rivertaleSetCarverProtection(RiverCarverProtection protection) {
             this.protection = protection;
+        }
+
+        @Override
+        public CaveBankTerrain rivertaleGetCaveBankTerrain() {
+            return caveBankTerrain;
+        }
+
+        @Override
+        public void rivertaleSetCaveBankTerrain(CaveBankTerrain terrain) {
+            caveBankTerrain = terrain;
         }
 
         @Override

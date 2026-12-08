@@ -3,6 +3,7 @@ package org.sosly.rivertale.world;
 import java.util.BitSet;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -12,6 +13,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.CarvingMask;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
+import org.sosly.rivertale.RiverTale;
 
 public final class RiverCarverProtection {
     private static final String FLOOR_TAG = "rivertale:carver_floor";
@@ -51,7 +53,30 @@ public final class RiverCarverProtection {
         }
     }
 
-    public void sealBanks(ChunkAccess chunk, Function<ChunkPos, RiverCurrents> neighbors, BlockState ground) {
+    public static void prepareBanks(ChunkAccess chunk, Function<ChunkPos, ChunkAccess> neighbors, BlockState ground) {
+        RiverCarverProtection existing = get(chunk);
+        CaveBankShaping.Result cave = CaveBankShaping.apply(chunk, pos -> CaveBankTerrain.get(neighbors.apply(pos)), ground);
+        if (chunk instanceof Storage storage && !cave.protectedBlocks().isEmpty()) {
+            cave.protectedBlocks().or(existing.floor);
+            storage.rivertaleSetCarverProtection(new RiverCarverProtection(cave.protectedBlocks(), existing.bankColumns));
+        }
+        if (cave.unsupportedFaces() != 0 || cave.unsupportedBeds() != 0) {
+            RiverTale.LOGGER.debug("Tunnel bank in chunk {} has {} unsupported wet faces and {} unsupported bed columns",
+                chunk.getPos(), cave.unsupportedFaces(), cave.unsupportedBeds());
+        }
+        existing.sealBanks(chunk, pos -> RiverCurrentStorage.get(neighbors.apply(pos)), ground, water -> {
+            ChunkPos source = new ChunkPos(water);
+            CaveBankTerrain terrain = CaveBankTerrain.get(source.equals(chunk.getPos()) ? chunk : neighbors.apply(source));
+            return terrain != null && terrain.tunnel(water.getX(), water.getZ());
+        });
+    }
+
+    void sealBanks(ChunkAccess chunk, Function<ChunkPos, RiverCurrents> neighbors, BlockState ground) {
+        sealBanks(chunk, neighbors, ground, water -> false);
+    }
+
+    private void sealBanks(ChunkAccess chunk, Function<ChunkPos, RiverCurrents> neighbors, BlockState ground,
+                           Predicate<BlockPos> tunnel) {
         if (bankColumns.isEmpty()) {
             return;
         }
@@ -59,7 +84,7 @@ public final class RiverCarverProtection {
         int minZ = chunk.getPos().getMinBlockZ();
         BlockPos.MutableBlockPos wall = new BlockPos.MutableBlockPos();
         forEachWater(chunk, neighbors, water -> {
-            if (chunk.isOutsideBuildHeight(water)) {
+            if (chunk.isOutsideBuildHeight(water) || tunnel.test(water)) {
                 return;
             }
             for (Direction direction : Direction.Plane.HORIZONTAL) {
@@ -118,7 +143,7 @@ public final class RiverCarverProtection {
         return Heightmap.Types.OCEAN_FLOOR_WG.isOpaque().test(chunk.getSection(chunk.getSectionIndex(y)).getBlockState(x, y & 15, z));
     }
 
-    private static int index(int x, int y, int z, int minY) {
+    static int index(int x, int y, int z, int minY) {
         return ((y - minY) << 8) | ((x & 15) << 4) | (z & 15);
     }
 
