@@ -9,9 +9,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.ToIntFunction;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.CellType;
+import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
 
@@ -55,8 +58,16 @@ final class WaterlinePlanner {
         }
         extendLakesUpriver(watershed, planned, lakeSurfaces, seaLevel, checkCancelled);
         SubterraneanPlanner.Result tunnels = SubterraneanPlanner.plan(watershed, planned, ground, roofGround, lakeSurfaces.keySet(),
-            seed, checkCancelled);
+            seed, pos -> canStartSwallet(classified.get(pos)), checkCancelled);
         return new SubterraneanPlanner.Result(SurfaceTaperPlanner.plan(watershed, tunnels.waterlines(), checkCancelled), tunnels.features());
+    }
+
+    private static boolean canStartSwallet(@Nullable CellData data) {
+        if (data == null) {
+            return true;
+        }
+        Feature feature = data.feature();
+        return feature.type != CellType.SOURCE && feature != Feature.WATERFALL;
     }
 
     private static void extendLakesUpriver(Watershed watershed, Map<CellPos, List<WaterlineReach>> planned,

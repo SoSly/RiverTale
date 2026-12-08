@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
@@ -27,7 +28,7 @@ final class SubterraneanPlanner {
 
     static Result plan(Watershed watershed, Map<CellPos, ? extends List<? extends RiverSpline>> waterlines,
                        ToIntFunction<BlockPos> ground, ToIntFunction<BlockPos> roofGround, Set<CellPos> lakes, long seed,
-                       Runnable checkCancelled) {
+                       Predicate<CellPos> canStartIn, Runnable checkCancelled) {
         List<CellPos> cells = watershed.outletToSources();
         Collections.reverse(cells);
         Map<CellPos, List<Track>> tracks = new HashMap<>();
@@ -54,7 +55,7 @@ final class SubterraneanPlanner {
         }
 
         List<Node> ordered = inFlowOrder(nodes);
-        if (!markPortals(ordered, checkCancelled)) {
+        if (!markPortals(ordered, canStartIn, checkCancelled)) {
             Map<CellPos, List<RiverSpline>> unchanged = new HashMap<>();
             waterlines.forEach((cell, paths) -> unchanged.put(cell, List.copyOf(paths)));
             return new Result(unchanged, Map.of());
@@ -119,7 +120,7 @@ final class SubterraneanPlanner {
         return ordered;
     }
 
-    private static boolean markPortals(List<Node> nodes, Runnable checkCancelled) {
+    private static boolean markPortals(List<Node> nodes, Predicate<CellPos> canStartIn, Runnable checkCancelled) {
         boolean tunnels = false;
         for (Node node : nodes) {
             if (node.cell == null) {
@@ -127,7 +128,8 @@ final class SubterraneanPlanner {
             }
             node.checkCell(checkCancelled);
             int limit = node.incomingTunnel ? RESURGENCE_COVER : SWALLET_COVER;
-            node.tunnel = !node.lake && node.ground - Mth.floor(node.point.y) >= limit;
+            node.tunnel = !node.lake && node.ground - Mth.floor(node.point.y) >= limit
+                && (node.incomingTunnel || (canStartIn.test(node.cell) && canStartIn.test(new CellPos(column(node.point)))));
             if (node.tunnel) {
                 node.next.incomingTunnel = true;
                 tunnels = true;
