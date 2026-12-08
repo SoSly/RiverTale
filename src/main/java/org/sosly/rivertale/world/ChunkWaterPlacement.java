@@ -1,6 +1,8 @@
 package org.sosly.rivertale.world;
 
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import javax.annotation.Nullable;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -15,6 +17,8 @@ final class ChunkWaterPlacement {
     private final double[] influences = new double[256];
     private final int[] floors = new int[256];
     private final RiverCurrents.Builder currents = new RiverCurrents.Builder();
+    private final BitSet tunnels = new BitSet();
+    private final IntArrayList tunnelColumns = new IntArrayList();
     @Nullable
     private boolean[] flooded;
 
@@ -59,6 +63,14 @@ final class ChunkWaterPlacement {
         floors[index] = y;
     }
 
+    void markTunnel(int index) {
+        tunnels.set(index);
+    }
+
+    int[] tunnelColumns() {
+        return tunnelColumns.toIntArray();
+    }
+
     void setFloodFloors(boolean[] flooded) {
         this.flooded = flooded;
         for (int index = 0; index < flooded.length; index++) {
@@ -79,6 +91,11 @@ final class ChunkWaterPlacement {
             int top = fill(x, z, floors[index] + 1, fill.topY(), fill.current(), fill.surfaceLowering());
             if (top <= floors[index]) {
                 continue;
+            }
+            if (tunnels.get(index) && !fill.lakeBowl() && (flooded == null || !flooded[index])) {
+                tunnelColumns.add(index);
+                tunnelColumns.add(floors[index]);
+                tunnelColumns.add(top);
             }
             if (protection != null) {
                 protection.addFloor(x, floors[index], z);
