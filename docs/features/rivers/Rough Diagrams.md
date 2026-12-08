@@ -495,7 +495,7 @@ sequenceDiagram
 
 ### Feature Classification
 
-Feature Classification evaluates all cells in a watershed now that the full river network is known. Cells are processed in topological order (sources to terminus) so upstream neighbors are always classified before downstream cells. This allows features like Plunge Pool to check their upstream neighbor's classification.
+Feature Classification evaluates all cells in a watershed now that the full river network is known. Cells are processed in topological order (sources to terminus) so upstream neighbors are always classified before downstream cells.
 
 ```mermaid
 sequenceDiagram
@@ -513,7 +513,7 @@ sequenceDiagram
             Watershed ->>+ Features: classify
             Features ->> RiverCell: get cell data (cellY, width, depth, upstreamCount, downstreamCount)
             RiverCell -->> Features: cell data
-            opt Needs neighbor context (e.g., Plunge Pool)
+            opt Needs neighbor context
                 Features ->> RiverCell: get upstream neighbor's feature
                 RiverCell -->> Features: upstream feature
             end
@@ -639,7 +639,7 @@ enum Feature {
     // Lakes
     ENDORHEIC, KETTLE, SINKHOLE, LAGOON, TECTONIC,
     // Courses
-    PLUNGE_POOL, WATERFALL, CASCADE, RAPIDS, RUN,
+    WATERFALL, CASCADE, RAPIDS, RUN,
     // Fallback
     NONE
 }

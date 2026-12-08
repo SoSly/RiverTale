@@ -14,10 +14,14 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.feature.Feature;
+import org.sosly.rivertale.cell.feature.PlungePool;
+import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 
 public class Watershed {
@@ -28,6 +32,7 @@ public class Watershed {
     private final Map<CellPos, Double> flows;
     private final Map<CellPos, List<RiverSpline>> waterlines;
     private final Map<CellPos, Feature> underground;
+    private final Map<CellPos, PlungePool> plungePools;
     private final Set<CellPos> spillways;
 
     private Watershed(CellPos terminus, Map<CellPos, CellPos> links) {
@@ -38,6 +43,7 @@ public class Watershed {
         flows = Map.of();
         waterlines = Map.of();
         underground = Map.of();
+        plungePools = Map.of();
         spillways = Set.of();
         if (links.containsKey(terminus) || links.values().stream().anyMatch(value -> value == null)) {
             throw new IllegalArgumentException("Only nonterminal downstream links are accepted");
@@ -65,7 +71,8 @@ public class Watershed {
     }
 
     private Watershed(Watershed topology, Map<CellPos, Cell> elevatedCells, Map<CellPos, Double> flows,
-                      Map<CellPos, List<RiverSpline>> waterlines, Map<CellPos, Feature> underground, Set<CellPos> spillways) {
+                      Map<CellPos, List<RiverSpline>> waterlines, Map<CellPos, Feature> underground,
+                      Map<CellPos, PlungePool> plungePools, Set<CellPos> spillways) {
         downstream = topology.downstream;
         upstream = topology.upstream;
         upstreamCountCache = topology.upstreamCountCache;
@@ -73,6 +80,7 @@ public class Watershed {
         this.flows = Map.copyOf(flows);
         this.waterlines = Map.copyOf(waterlines);
         this.underground = Map.copyOf(underground);
+        this.plungePools = Map.copyOf(plungePools);
         this.spillways = Set.copyOf(spillways);
     }
 
@@ -108,7 +116,7 @@ public class Watershed {
         }
         Map<CellPos, Cell> cells = new HashMap<>();
         assigned.forEach((pos, height) -> cells.put(pos, data.cell(pos).cell().withCellY(height)));
-        return new Watershed(this, cells, flows, waterlines, underground, outlets);
+        return new Watershed(this, cells, flows, waterlines, underground, plungePools, outlets);
     }
 
     Watershed withFlowAccumulation(double sourceFlow, double flowPerCell) {
@@ -124,26 +132,52 @@ public class Watershed {
                 assigned.merge(next, flow, Double::sum);
             }
         }
-        return new Watershed(this, elevatedCells, assigned, waterlines, underground, spillways);
+        return new Watershed(this, elevatedCells, assigned, waterlines, underground, plungePools, spillways);
     }
 
     Watershed withWaterlines(Map<CellPos, PreparedRiverData.CellData> classified, ToIntFunction<BlockPos> ground,
                             int seaLevel, long seed, Runnable checkCancelled) {
-        return withWaterlines(classified, ground, ground, seaLevel, seed, Map.of(), Map.of(), checkCancelled);
+        return withWaterlines(classified, ground, seaLevel, seed, Map.of(), Map.of(), checkCancelled);
     }
 
     Watershed withWaterlines(Map<CellPos, PreparedRiverData.CellData> classified, ToIntFunction<BlockPos> ground,
                             int seaLevel, long seed, Map<CellPos, Integer> lakeSurfaces, Map<CellPos, CellPos> seaCrossings,
                             Runnable checkCancelled) {
-        return withWaterlines(classified, ground, ground, seaLevel, seed, lakeSurfaces, seaCrossings, checkCancelled);
+        return withWaterlines(classified, ground, ground, seaLevel, seed, lakeSurfaces, seaCrossings,
+            point -> lakeSurfaces.containsKey(new CellPos(point)), checkCancelled);
     }
 
     Watershed withWaterlines(Map<CellPos, PreparedRiverData.CellData> classified, ToIntFunction<BlockPos> ground,
                             ToIntFunction<BlockPos> roofGround, int seaLevel, long seed, Map<CellPos, Integer> lakeSurfaces,
-                            Map<CellPos, CellPos> seaCrossings, Runnable checkCancelled) {
+                            Map<CellPos, CellPos> seaCrossings, Predicate<BlockPos> lakeWater, Runnable checkCancelled) {
         SubterraneanPlanner.Result plan = WaterlinePlanner.plan(this, classified, ground, roofGround, seaLevel, seed, lakeSurfaces,
             seaCrossings, checkCancelled);
-        return new Watershed(this, elevatedCells, flows, plan.waterlines(), plan.features(), spillways);
+        Map<CellPos, PlungePool> pools = planPlungePools(classified, plan.waterlines(), roofGround, lakeWater, checkCancelled);
+        return new Watershed(this, elevatedCells, flows, plan.waterlines(), plan.features(), pools, spillways);
+    }
+
+    private Map<CellPos, PlungePool> planPlungePools(Map<CellPos, PreparedRiverData.CellData> classified,
+                                                  Map<CellPos, List<RiverSpline>> planned, ToIntFunction<BlockPos> ground,
+                                                  Predicate<BlockPos> lakeWater, Runnable checkCancelled) {
+        Map<CellPos, PlungePool> pools = new HashMap<>();
+        int size = CommonConfig.get().cellBlocks();
+        planned.forEach((pos, reaches) -> {
+            if (classified.get(pos).feature() != Feature.WATERFALL || !flows.containsKey(pos) || upstream(pos).size() != 1) {
+                return;
+            }
+            checkCancelled.run();
+            double inflow = flows.get(upstream(pos).iterator().next());
+            PlungePool pool = PlungePool.plan(reaches, inflow, flows.get(pos), size, ground, lakeWater, checkCancelled);
+            if (pool != null) {
+                pools.put(pos, pool);
+            }
+        });
+        return pools;
+    }
+
+    @Nullable
+    public PlungePool plungePool(CellPos cell) {
+        return plungePools.get(cell);
     }
 
     public Optional<Feature> undergroundFeature(CellPos cell) {

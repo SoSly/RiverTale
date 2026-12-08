@@ -9,6 +9,10 @@ record ChannelSection(double halfWidth, double depth) {
     // At depth three this leaves just over five blocks inside the rounded cut.
     private static final double COURSE_HALF_WIDTH = 2.75;
 
+    static ChannelSection course(double flow) {
+        return at(flow, 1);
+    }
+
     private static ChannelSection at(double flow, double minimumShare) {
         double width = Math.max(HEADWATER_HALF_WIDTH, 1 + (BankProfile.MAX_CHANNEL_HALF_WIDTH - 1) * (flow / (flow + 24)));
         int depth = Mth.floor(1 + 5 * (flow / (flow + 40)));
