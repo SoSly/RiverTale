@@ -88,7 +88,7 @@ final class RiverNetwork {
         int seaLevel = data.seaLevel();
         List<Watershed> planned = watersheds.stream()
             .map(watershed -> watershed.withWaterlines(classified, ground, roofGround, seaLevel, meanderSeed,
-                floods.surfaces(), seaCrossings, checkCancelled)).toList();
+                floods.surfaces(), seaCrossings, floods::contains, checkCancelled)).toList();
         Map<RegionPos, List<Flowline>> pathsByRegion = index(roots, flowlines, Flowline::cells);
         Map<RegionPos, List<Watershed>> watershedsByRegion = index(roots, planned, Watershed::allCells);
         Map<RegionPos, List<Lake>> lakesByRegion = index(roots, lakes, lake -> lake.depths().keySet());
@@ -191,6 +191,7 @@ final class RiverNetwork {
                                       Function<ChunkPos, int[]> ground, long seed, Runnable checkCancelled) {
         Map<CellPos, Integer> surfaces = new HashMap<>();
         Map<RegionPos, Map<ChunkPos, List<Fill>>> regions = new HashMap<>();
+        Map<ChunkPos, List<Fill>> byChunk = new HashMap<>();
         Set<Map<CellPos, Integer>> footprints = new HashSet<>();
         Set<CellPos> rejected = new HashSet<>();
         int seaY = data.seaLevel() - 1;
@@ -218,16 +219,16 @@ final class RiverNetwork {
                 continue;
             }
             members.keySet().forEach(pos -> surfaces.merge(pos, flood.surfaceY() + 1, Math::min));
-            flood.byRegion().forEach((region, chunks) -> {
-                if (!roots.contains(region)) {
-                    return;
+            flood.byRegion().forEach((region, chunks) -> chunks.forEach((chunk, columns) -> {
+                Fill fill = new Fill(flood.surfaceY(), columns);
+                byChunk.computeIfAbsent(chunk, ignored -> new ArrayList<>()).add(fill);
+                if (roots.contains(region)) {
+                    regions.computeIfAbsent(region, ignored -> new HashMap<>())
+                        .computeIfAbsent(chunk, ignored -> new ArrayList<>()).add(fill);
                 }
-                Map<ChunkPos, List<Fill>> fills = regions.computeIfAbsent(region, ignored -> new HashMap<>());
-                chunks.forEach((chunk, columns) -> fills.computeIfAbsent(chunk, ignored -> new ArrayList<>())
-                    .add(new Fill(flood.surfaceY(), columns)));
-            });
+            }));
         }
-        return new Floods(surfaces, regions, rejected);
+        return new Floods(surfaces, regions, byChunk, rejected);
     }
 
     private static boolean isLake(Feature feature) {
@@ -238,7 +239,11 @@ final class RiverNetwork {
                             Floods floods) {}
 
     private record Floods(Map<CellPos, Integer> surfaces, Map<RegionPos, Map<ChunkPos, List<Fill>>> regions,
-                          Set<CellPos> rejected) {}
+                          Map<ChunkPos, List<Fill>> byChunk, Set<CellPos> rejected) {
+        boolean contains(BlockPos point) {
+            return byChunk.getOrDefault(new ChunkPos(point), List.of()).stream().anyMatch(fill -> fill.covers(point));
+        }
+    }
 
     static PreparedRiverData withLakes(PreparedRiverData data, List<Flowline> paths, List<Watershed> topology) {
         if (paths.stream().allMatch(path -> path.lakes().isEmpty())) {

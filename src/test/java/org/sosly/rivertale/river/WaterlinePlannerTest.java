@@ -5,8 +5,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
@@ -16,8 +18,11 @@ import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.region.Region;
 import org.sosly.rivertale.region.RegionType;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
+import org.sosly.rivertale.terrain.CarveProposal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WaterlinePlannerTest {
@@ -134,6 +139,38 @@ class WaterlinePlannerTest {
         Vec3 exit = fallPaths.get(fallPaths.size() - 1).pointAt(1);
         assertEquals(88, exit.y);
         assertEquals(exit, planned.waterlineSplines(valley).get(0).pointAt(0));
+    }
+
+    @Test
+    void attachesThePoolToTheFinalWaterfallWithoutChangingTheWaterlineUsedForPreview() {
+        CellPos source = new CellPos(-1, 0);
+        CellPos falls = new CellPos(0, 0);
+        CellPos outlet = new CellPos(1, 0);
+        Map<CellPos, CellData> classified = Map.of(source, cell(source, Feature.RUN, 100),
+            falls, cell(falls, Feature.WATERFALL, 100), outlet, cell(outlet, Feature.RUN, 81));
+        Cell waterfall = classified.get(falls).cell();
+        List<RiverSpline> raw = Feature.WATERFALL.handler.buildWaterlineSplines(waterfall,
+            List.of(classified.get(source).cell()), Optional.of(classified.get(outlet).cell()), 42, 63);
+        BlockPos foot = BlockPos.containing(raw.get(3).pointAt(0));
+        ToIntFunction<BlockPos> ground = point -> point.getX() < foot.getX() ? 100 : 81;
+        PreparedRiverData terrain = new PreparedRiverData(Map.of(), classified, Map.of(), Map.of(), Map.of(), Map.of(), 0, 63);
+        Watershed topology = Watershed.fromLinks(outlet, Map.of(source, falls, falls, outlet))
+            .withElevations(terrain, 0, ground).withFlowAccumulation(1, 0);
+        Watershed valley = topology.withWaterlines(classified, ground, 63, 42, () -> { });
+        Watershed lake = topology.withWaterlines(classified, ground, ground, 63, 42, Map.of(), Map.of(), foot::equals, () -> { });
+
+        assertNotNull(valley.plungePool(falls));
+        assertNull(lake.plungePool(falls));
+        assertNull(valley.plungePool(outlet));
+        assertEquals(lake.waterlineSplines(falls).stream().map(RiverSpline::previewPoints).toList(),
+            valley.waterlineSplines(falls).stream().map(RiverSpline::previewPoints).toList());
+        ChunkPos chunk = new ChunkPos(foot.east(4));
+        List<CarveProposal> pool = Feature.WATERFALL.handler.carve(waterfall, valley, chunk, 42);
+        List<CarveProposal> normal = Feature.WATERFALL.handler.carve(waterfall, lake, chunk, 42);
+        assertTrue(pool.stream().filter(cut -> cut.face() == null && cut.water() != null)
+            .anyMatch(cut -> cut.water().topY() == 80 && cut.bedY() <= 75.5));
+        assertEquals(77, normal.stream().filter(cut -> cut.face() == null && cut.water() != null && cut.water().topY() == 80)
+            .mapToDouble(CarveProposal::bedY).min().orElseThrow(), 0.1);
     }
 
     private static CellData cell(CellPos pos, Feature feature, int height) {

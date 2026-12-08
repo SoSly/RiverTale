@@ -129,7 +129,7 @@ Rivers aren't uniform channels. As you travel along a river, its character chang
 
 **Sources** — Where rivers begin, water emerges from the landscape. In highlands, you might find snowmelt trickling from peaks or springs bubbling up from rocky ground. The terrain tells you why water appears here: a bowl that collects runoff, a cliff face with seeping groundwater, a crater that funnels precipitation.
 
-**Courses** — The flowing sections between source and terminus. Most river length is calm runs—water moving steadily through carved channels. Where elevation drops sharply, you'll find rapids churning over rocks or waterfalls plunging down cliffs. After a waterfall, a plunge pool collects the falling water before it continues downstream. The steeper the terrain, the more dramatic the water.
+**Courses** — The flowing sections between source and terminus. Most river length is calm runs—water moving steadily through carved channels. Where elevation drops sharply, you'll find rapids churning over rocks or waterfalls plunging down cliffs. Where the ground can hold one, a plunge pool collects the falling water before it continues downstream. The steeper the terrain, the more dramatic the water.
 
 **Junctions** — Where rivers meet. Confluences are natural landmarks—two streams joining to form a larger river. Occasionally rivers split (bifurcations) where terrain forces water around obstacles. These junctions are navigation waypoints: "turn left at the confluence" makes sense in a RiverTale world.
 

@@ -38,7 +38,6 @@ public enum Feature {
     RESURGENCE(CellType.UNDERGROUND, new Resurgence()),
 
     // Courses (drop-based features first, then braid, then fallback)
-    PLUNGE_POOL(CellType.COURSE, new PlungePool()),
     WATERFALL(CellType.COURSE, new Waterfall()),
     CASCADE(CellType.COURSE, new Cascade()),
     RAPIDS(CellType.COURSE, new Rapids()),

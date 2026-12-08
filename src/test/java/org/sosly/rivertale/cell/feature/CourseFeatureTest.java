@@ -56,7 +56,6 @@ class CourseFeatureTest {
         assertTrue(Feature.RUN.handler.classify(outlet, watershed));
         assertFalse(Feature.RUN.handler.classify(cell, null));
         assertFalse(Feature.RUN.handler.classify(new Cell(new CellPos(2, 2), Set.of()), watershed));
-        assertFalse(Feature.PLUNGE_POOL.handler.classify(outlet, watershed));
         assertFalse(Feature.BRAID.handler.classify(cell, watershed));
     }
 

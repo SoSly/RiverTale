@@ -185,6 +185,10 @@ public final class LakeFloodplain {
             return (BitSet) columns.clone();
         }
 
+        public boolean covers(BlockPos point) {
+            return point.getY() <= surfaceY && columns.get(index(point.getX(), point.getZ()));
+        }
+
         public void propose(ChunkPos chunk, List<CarveProposal> proposals) {
             for (int i = columns.nextSetBit(0); i >= 0; i = columns.nextSetBit(i + 1)) {
                 proposals.add(CarveProposal.flood(chunk.getMinBlockX() + i / 16, chunk.getMinBlockZ() + i % 16,
