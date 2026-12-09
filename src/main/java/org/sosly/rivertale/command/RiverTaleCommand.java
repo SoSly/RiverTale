@@ -19,7 +19,7 @@ public class RiverTaleCommand {
         dispatcher.register(Commands.literal("rivertale")
             .executes(context -> {
                 context.getSource().sendSuccess(() -> Component.literal(
-                    "Rivertale terrain tools require an RTF overworld. Create an RTF world with River Count set to 0."
+                    "RiverTale terrain tools require a Lithosphere or ReTerraForged Overworld."
                 ), false);
                 return 1;
             })

@@ -8,8 +8,6 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.metric.Store;
 
 public class SampleCache {
-    private static final int SAMPLE_Y = 63;
-
     private static volatile SampleCache instance;
 
     private final Map<Long, Sample> cache;

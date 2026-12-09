@@ -1,10 +1,13 @@
 package org.sosly.rivertale.density;
 
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.metric.Store;
 import org.sosly.rivertale.metric.Timer;
 import raccoonman.reterraforged.world.worldgen.GeneratorContext;
+import raccoonman.reterraforged.world.worldgen.RTFRandomState;
 import raccoonman.reterraforged.world.worldgen.cell.Cell;
 import raccoonman.reterraforged.world.worldgen.cell.heightmap.Heightmap;
 import raccoonman.reterraforged.world.worldgen.cell.heightmap.Levels;
@@ -14,6 +17,16 @@ public class RtfSampleProvider implements SampleProvider {
     private final Heightmap heightmap;
     private final Levels levels;
 
+    @Nullable
+    static TerrainAccess open(ServerLevel level) {
+        if (!((Object) level.getChunkSource().randomState() instanceof RTFRandomState state) || state.generatorContext() == null) {
+            return null;
+        }
+        GeneratorContext context = state.generatorContext();
+        RtfSampleProvider samples = new RtfSampleProvider(context);
+        return new TerrainAccess("ReTerraForged", context.levels.waterLevel, samples, samples::isFrozen);
+    }
+
     public RtfSampleProvider(GeneratorContext context) {
         this.heightmap = context.generator.getHeightmap();
         this.levels = context.levels;
@@ -21,7 +34,7 @@ public class RtfSampleProvider implements SampleProvider {
 
     @Override
     public Sample sampleCore(ChunkPos pos) {
-        Timer.Record timer = Store.getTimer(RtfSampleProvider.class, "sampleCore").start();
+        Timer.Record timer = Store.getTimer(SampleProvider.class, "sampleCore").start();
         try {
             Cell cell = sampleClimate(pos.getMiddleBlockX(), pos.getMiddleBlockZ());
 
@@ -40,6 +53,10 @@ public class RtfSampleProvider implements SampleProvider {
         }
     }
 
+    boolean isFrozen(BlockPos pos) {
+        return temperatureAt(pos) <= -0.5;
+    }
+
     public double temperatureAt(BlockPos pos) {
         return sampleClimate(pos.getX(), pos.getZ()).temperature;
     }
@@ -53,7 +70,7 @@ public class RtfSampleProvider implements SampleProvider {
 
     @Override
     public int estimatedHeight(int x, int z) {
-        Timer.Record timer = Store.getTimer(RtfSampleProvider.class, "centerlineHeight").start();
+        Timer.Record timer = Store.getTimer(SampleProvider.class, "centerlineHeight").start();
         try {
             Cell cell = new Cell();
             heightmap.applyTerrain(cell, x, z);
@@ -63,15 +80,4 @@ public class RtfSampleProvider implements SampleProvider {
         }
     }
 
-    @Override
-    public double sample(DensityField field, ChunkPos pos) {
-        Sample sample = sampleCore(pos);
-        return switch (field) {
-            case CONTINENTS -> sample.continents();
-            case EROSION -> sample.erosion();
-            case RIDGES -> sample.ridges();
-            case TEMPERATURE -> sample.temperature();
-            case VEGETATION -> sample.vegetation();
-        };
-    }
 }

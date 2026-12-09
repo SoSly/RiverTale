@@ -163,10 +163,23 @@ class RtfSampleProviderTest {
     }
 
     @Test
+    void frozenRiverIncludesTheRtfCutoff() {
+        BlockPos pos = new BlockPos(-30, 0, 18);
+        for (float temperature : List.of(-0.5F, Math.nextUp(-0.5F))) {
+            doAnswer(call -> {
+                Cell cell = call.getArgument(0);
+                cell.temperature = temperature;
+                return null;
+            }).when(heightmap).applyClimate(any(Cell.class), anyFloat(), anyFloat(), eq(true));
+            assertEquals(temperature == -0.5F, provider.isFrozen(pos));
+        }
+    }
+
+    @Test
     void centerlineEstimatesSampleExactColumnsAndRecordTheirOwnCost() {
         Timer timer = new Timer();
         try (MockedStatic<Store> store = mockStatic(Store.class)) {
-            store.when(() -> Store.getTimer(RtfSampleProvider.class, "centerlineHeight")).thenReturn(timer);
+            store.when(() -> Store.getTimer(SampleProvider.class, "centerlineHeight")).thenReturn(timer);
 
             assertEquals(192, provider.estimatedHeight(40, -28));
             assertEquals(192, provider.estimatedHeight(41, -27));
@@ -180,7 +193,7 @@ class RtfSampleProviderTest {
     void recordsCoreSamplingCost() {
         Timer timer = new Timer();
         try (MockedStatic<Store> store = mockStatic(Store.class)) {
-            store.when(() -> Store.getTimer(RtfSampleProvider.class, "sampleCore")).thenReturn(timer);
+            store.when(() -> Store.getTimer(SampleProvider.class, "sampleCore")).thenReturn(timer);
 
             provider.sampleCore(new ChunkPos(0, 0));
 

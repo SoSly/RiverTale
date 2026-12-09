@@ -570,9 +570,8 @@ class ChunkCarvingTest {
         RiverBiomes riverBiomes = new RiverBiomes(river, frozen, point -> {
             sampled.add(point);
             return switch (point.getX() - x) {
-                case 2 -> Math.nextUp(-0.5);
-                case 6 -> -0.5;
-                case 10 -> -0.75;
+                case 2 -> false;
+                case 6, 10 -> true;
                 default -> throw new AssertionError("Unexpected climate sample at " + point);
             };
         });

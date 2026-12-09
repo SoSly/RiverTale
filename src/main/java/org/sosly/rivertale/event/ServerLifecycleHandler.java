@@ -22,15 +22,13 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.cell.CellCache;
 import org.sosly.rivertale.core.RegionPos;
-import org.sosly.rivertale.density.RtfSampleProvider;
+import org.sosly.rivertale.density.TerrainAccess;
 import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.region.RegionCache;
 import org.sosly.rivertale.region.RegionTypeCache;
 import org.sosly.rivertale.world.LakeTerrain;
 import org.sosly.rivertale.world.RiverBiomes;
 import org.sosly.rivertale.world.RiverShaping;
-import raccoonman.reterraforged.world.worldgen.GeneratorContext;
-import raccoonman.reterraforged.world.worldgen.RTFRandomState;
 
 public class ServerLifecycleHandler {
     private final Map<UUID, RegionPos> playerRegions = new HashMap<>();
@@ -51,30 +49,23 @@ public class ServerLifecycleHandler {
         }
 
         RandomState randomState = serverLevel.getChunkSource().randomState();
-        if (!((Object) randomState instanceof RTFRandomState rtfState)) {
-            RiverTale.LOGGER.warn("Rivertale requires an RTF overworld preset; terrain classification is inactive.");
+        TerrainAccess terrain = TerrainAccess.select(serverLevel);
+        if (terrain == null) {
+            RiverTale.LOGGER.info("No supported terrain generator in this Overworld; river shaping is inactive.");
             return;
         }
-
-        GeneratorContext context = rtfState.generatorContext();
-        if (context == null) {
-            RiverTale.LOGGER.info("This overworld has no RTF terrain context; Rivertale classification is inactive.");
-            return;
-        }
-
-        RtfSampleProvider terrain = new RtfSampleProvider(context);
-        SampleCache.init(terrain);
+        SampleCache.init(terrain.samples());
         CellCache.init();
         RegionTypeCache.init();
         RegionCache.init();
 
         Registry<Biome> biomes = serverLevel.registryAccess().registryOrThrow(Registries.BIOME);
         RiverBiomes riverBiomes = new RiverBiomes(biomes.getHolderOrThrow(Biomes.RIVER), biomes.getHolderOrThrow(Biomes.FROZEN_RIVER),
-            terrain::temperatureAt);
+            terrain.frozenRiver());
         LakeTerrain lakeTerrain = serverLevel.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator noise
             ? new LakeTerrain(randomState, noise.generatorSettings().value(), serverLevel) : null;
-        RiverShaping.init(context.levels.waterLevel, randomState, BiomeManager.obfuscateSeed(serverLevel.getSeed()), riverBiomes, lakeTerrain);
-        RiverTale.LOGGER.info("Rivertale initialized with RTF base terrain samples and sea level {}", context.levels.waterLevel);
+        RiverShaping.init(terrain.seaLevel(), randomState, BiomeManager.obfuscateSeed(serverLevel.getSeed()), riverBiomes, lakeTerrain);
+        RiverTale.LOGGER.info("RiverTale initialized with {} terrain and sea level {}", terrain.name(), terrain.seaLevel());
     }
 
     @SubscribeEvent

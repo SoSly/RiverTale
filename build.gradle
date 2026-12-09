@@ -54,6 +54,8 @@ sourceSets {
     }
 }
 
+configurations { rtfDevelopment }
+
 minecraft {
     mappings channel: "${mappings_channel}", version: "${mappings_version}"
     copyIdeResources = true
@@ -94,6 +96,27 @@ minecraft {
         gameTestServer {
             args '--nogui'
         }
+
+        vanillaGameTestServer {
+            parent runs.gameTestServer
+            workingDirectory file("$buildDir/vanilla-gametest")
+            property 'forge.enabledGameTestNamespaces', 'rivertale,minecraft'
+            property 'rivertale.testVanilla', 'true'
+        }
+        lithosphereClient {
+            parent runs.client
+            workingDirectory project.file('run/lithosphere/client')
+        }
+        lithosphereServer {
+            parent runs.server
+            workingDirectory project.file('run/lithosphere/server')
+        }
+        lithosphereGameTestServer {
+            parent runs.gameTestServer
+            workingDirectory file("$buildDir/lithosphere-gametest")
+            property 'forge.enabledGameTestNamespaces', 'rivertale,minecraft'
+            property 'rivertale.testLithosphere', 'true'
+        }
     }
 }
 
@@ -120,7 +143,10 @@ dependencies {
     testImplementation 'org.mockito:mockito-junit-jupiter:5.8.0'
 
     // ReTerraForged remains a separate mod; deobfuscate its production JAR for development.
-    implementation fg.deobf("local.reterraforged:reterraforged:${reterraforged_version}-forge-${minecraft_version}")
+    def rtf = "local.reterraforged:reterraforged:${reterraforged_version}-forge-${minecraft_version}"
+    compileOnly fg.deobf(rtf)
+    testCompileOnly fg.deobf(rtf)
+    rtfDevelopment fg.deobf(rtf)
 
     // Optional runtime dependencies for development and testing
     if (journeymap_enabled.toBoolean()) {
@@ -132,9 +158,6 @@ dependencies {
     if (jei_enabled.toBoolean()) {
         runtimeOnly fg.deobf("curse.maven:jei-${jei_projectId}:${jei_fileId}")
     }
-    if (c2me_enabled.toBoolean()) {
-        runtimeOnly fg.deobf("curse.maven:c2me-forge-${c2me_projectId}:${c2me_fileId}")
-    }
     if (fastnoise_enabled.toBoolean()) {
         runtimeOnly fg.deobf("curse.maven:zfastnoise-${fastnoise_projectId}:${fastnoise_fileId}")
     }
@@ -142,6 +165,48 @@ dependencies {
         runtimeOnly fg.deobf("curse.maven:structure-layout-optimizer-${structure_layout_optimizer_projectId}:${structure_layout_optimizer_fileId}")
         runtimeOnly fg.deobf("curse.maven:resourceful-config-${resourcefulconfig_projectId}:${resourcefulconfig_fileId}")
     }
+}
+
+// Lithosphere is a data-only Forge mod: install the unmodified release only into its own run directory.
+['Client', 'Server', 'GameTestServer'].each { target ->
+    def run = target.uncapitalize()
+    def directory = target == 'GameTestServer' ? file("$buildDir/lithosphere-gametest") : file("run/lithosphere/${run}")
+    def destination = new File(directory, 'mods/lithosphere-1.8.2.jar')
+    def install = tasks.register("installLithosphere${target}") {
+        outputs.file(destination)
+        doLast {
+            destination.parentFile.mkdirs()
+            def url = new URL('https://cdn.modrinth.com/data/iv9jp2k9/versions/aatZx6pq/lithosphere-1.8.2.jar')
+            def connection = url.openConnection()
+            connection.connectTimeout = 15000
+            connection.readTimeout = 30000
+            def bytes = connection.inputStream.withCloseable { it.bytes }
+            def digest = java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString()
+            if (digest != lithosphere_sha256) throw new GradleException('Unexpected Lithosphere 1.8.2 checksum')
+            destination.bytes = bytes
+        }
+    }
+    tasks.matching { it.name == "prepareRunLithosphere${target}" }.configureEach {
+        dependsOn install
+        if (target == 'GameTestServer') {
+            doLast { new File(directory, 'server.properties').text = 'level-seed=116\nview-distance=3\nsimulation-distance=3\n' }
+        }
+    }
+    def installRtf = tasks.register("installRtf${target}", Copy) {
+        from configurations.rtfDevelopment
+        into file("run/${run}/mods")
+    }
+    tasks.matching { it.name == "prepareRun${target}" }.configureEach { dependsOn installRtf }
+    if (target != 'GameTestServer') {
+        tasks.register("runRtf${target}") {
+            group = 'ForgeGradle runs'
+            dependsOn "run${target}"
+        }
+    }
+}
+
+tasks.matching { it.name == 'runLithosphereGameTestServer' }.configureEach {
+    doFirst { delete file("$buildDir/lithosphere-gametest/world") }
 }
 
 tasks.withType(ProcessResources).configureEach {
@@ -207,6 +272,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 test {
+    classpath += configurations.rtfDevelopment
     useJUnitPlatform()
 
     exclude '**/*GameTest*.class'

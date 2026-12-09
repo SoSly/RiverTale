@@ -25,7 +25,7 @@ import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.density.DensityField;
 import org.sosly.rivertale.density.Sample;
 import org.sosly.rivertale.density.SampleCache;
-import org.sosly.rivertale.density.SampleProvider;
+import org.sosly.rivertale.density.ChunkFixture;
 import org.sosly.rivertale.region.Region;
 import org.sosly.rivertale.region.RegionCache;
 import org.sosly.rivertale.region.RegionType;
@@ -285,7 +285,7 @@ class RiverShapingTest {
         return chunk;
     }
 
-    private static class TestSampleProvider implements SampleProvider {
+    private static class TestSampleProvider implements ChunkFixture {
         private final Set<ChunkPos> requested = new HashSet<>();
         private boolean ocean;
 

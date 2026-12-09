@@ -55,6 +55,22 @@ class WaterlinePlannerTest {
     }
 
     @Test
+    void nativeOutletsContinueIntoTheWaterColumnAtItsOwnLevel() {
+        CellPos upstream = new CellPos(0, 0);
+        CellPos shore = new CellPos(1, 0);
+        Watershed topology = Watershed.fromLinks(shore, Map.of(upstream, shore));
+        var cells = Map.of(upstream, cell(upstream, Feature.RUN, 100), shore, cell(shore, Feature.RUN, 85));
+        for (int localTop : List.of(61, 62, 72)) {
+            BlockPos wet = new BlockPos(shore.getMaxBlockX() + 3, localTop, shore.getMiddleBlockZ());
+            var targets = new ShoreOutlets(Map.of(), Map.of(shore, wet));
+            var plan = topology.withWaterlines(cells, pos -> pos.getX() < wet.getX() ? 90 : 55, pos -> 90,
+                63, 1L, Map.of(), targets, ignored -> false, () -> { });
+            var reaches = plan.waterlineSplines(shore);
+            assertEquals(wet, BlockPos.containing(reaches.get(reaches.size() - 1).pointAt(1)));
+        }
+    }
+
+    @Test
     void bothBranchesJoinTheSameWaterlineAndTheStemCantRiseFromIt() {
         List<RiverSpline> paths = List.of(t -> new Vec3(8 * t, 90, 8 - 8 * t),
             t -> new Vec3(8 * t, 90, 8 * t - 8), t -> new Vec3(8 + 8 * t, 90, 0));

@@ -149,8 +149,15 @@ public class Watershed {
     Watershed withWaterlines(Map<CellPos, PreparedRiverData.CellData> classified, ToIntFunction<BlockPos> ground,
                             ToIntFunction<BlockPos> roofGround, int seaLevel, long seed, Map<CellPos, Integer> lakeSurfaces,
                             Map<CellPos, CellPos> seaCrossings, Predicate<BlockPos> lakeWater, Runnable checkCancelled) {
+        return withWaterlines(classified, ground, roofGround, seaLevel, seed, lakeSurfaces, new ShoreOutlets(seaCrossings, Map.of()),
+            lakeWater, checkCancelled);
+    }
+
+    Watershed withWaterlines(Map<CellPos, PreparedRiverData.CellData> classified, ToIntFunction<BlockPos> ground,
+                            ToIntFunction<BlockPos> roofGround, int seaLevel, long seed, Map<CellPos, Integer> lakeSurfaces,
+                            ShoreOutlets outlets, Predicate<BlockPos> lakeWater, Runnable checkCancelled) {
         SubterraneanPlanner.Result plan = WaterlinePlanner.plan(this, classified, ground, roofGround, seaLevel, seed, lakeSurfaces,
-            seaCrossings, checkCancelled);
+            outlets, checkCancelled);
         Map<CellPos, Double> pools = planPlungePools(classified, plan.waterlines(), roofGround, lakeWater, seed, checkCancelled);
         return new Watershed(this, elevatedCells, flows, plan.waterlines(), plan.features(), pools, spillways);
     }

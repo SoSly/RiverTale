@@ -47,7 +47,7 @@ import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.density.DensityField;
 import org.sosly.rivertale.density.Sample;
 import org.sosly.rivertale.density.SampleCache;
-import org.sosly.rivertale.density.SampleProvider;
+import org.sosly.rivertale.density.ChunkFixture;
 import org.sosly.rivertale.event.ServerLifecycleHandler;
 import org.sosly.rivertale.metric.Store;
 import org.sosly.rivertale.region.Region;
@@ -391,7 +391,7 @@ class FlowlinePreviewTest {
         return links;
     }
 
-    private static class SlopingTerrain implements SampleProvider {
+    private static class SlopingTerrain implements ChunkFixture {
         @Override
         public Sample sampleCore(ChunkPos pos) {
             boolean ocean = pos.x >= 7;
@@ -414,7 +414,7 @@ class FlowlinePreviewTest {
 
         @Override
         public int estimatedHeight(int x, int z) {
-            int height = SampleProvider.super.estimatedHeight(x, z);
+            int height = ChunkFixture.super.estimatedHeight(x, z);
             int ridgeX = new CellPos(6, 2).getMiddleBlockX();
             return Math.abs(x - ridgeX) < 5 ? height + 64 : height;
         }

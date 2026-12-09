@@ -9,7 +9,7 @@ import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.density.DensityField;
 import org.sosly.rivertale.density.Sample;
 import org.sosly.rivertale.density.SampleCache;
-import org.sosly.rivertale.density.SampleProvider;
+import org.sosly.rivertale.density.ChunkFixture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -163,7 +163,7 @@ class CellTest {
         assertEquals(0.3, cell.averageErosion(), 0.0001);
     }
 
-    private static class TestSampleProvider implements SampleProvider {
+    private static class TestSampleProvider implements ChunkFixture {
         private final java.util.Map<Long, Sample> samples = new java.util.HashMap<>();
         private final java.util.Map<DensityField, Double> fieldValues = new java.util.EnumMap<>(DensityField.class);
 

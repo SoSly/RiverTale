@@ -51,7 +51,7 @@ public final class RebuildCommand {
         ServerLevel level = player.serverLevel();
         RegionPos center = new RegionPos(player.blockPosition());
         if (!RiverShaping.rebuild(center, level.getChunkSource().randomState(), tuning)) {
-            source.sendFailure(Component.literal("River rebuild requires an active ReTerraForged overworld."));
+            source.sendFailure(Component.literal("River rebuild requires an active RiverTale Overworld."));
             return 0;
         }
         VisCommand.clearOverlays(level);
