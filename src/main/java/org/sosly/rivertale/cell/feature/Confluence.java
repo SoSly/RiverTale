@@ -50,7 +50,7 @@ public class Confluence implements FeatureHandler {
         return buildRankedSplines(cell, rankEntries(cell, entries, exit), exit, meanderSeed);
     }
 
-    private List<Cell> rankEntries(Cell cell, List<Cell> entries, Optional<Cell> exit) {
+    static List<Cell> rankEntries(Cell cell, List<Cell> entries, Optional<Cell> exit) {
         Vec3 downstream = exit.map(next -> direction(cell, next)).orElse(Vec3.ZERO);
         return entries.stream().sorted(Comparator
             .comparingDouble((Cell entry) -> direction(entry, cell).dot(downstream)).reversed()

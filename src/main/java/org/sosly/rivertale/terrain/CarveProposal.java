@@ -45,16 +45,23 @@ public record CarveProposal(int x, int z, double bedY, double influence, boolean
     }
 
     public static CarveProposal wetFace(int x, int z, int minY, int maxY, int current) {
-        return new CarveProposal(x, z, Double.NaN, 1, false, null, new FaceCut(minY, maxY), new WaterFill(maxY, current, 0, false),
-            Integer.MAX_VALUE, null);
+        return wetFace(x, z, new FaceCut(minY, maxY), current);
+    }
+
+    public static CarveProposal wetFace(int x, int z, FaceCut face, int current) {
+        return new CarveProposal(x, z, Double.NaN, 1, false, null, face, new WaterFill(face.maxY(), current, 0, false), Integer.MAX_VALUE, null);
     }
 
     public CarveProposal asBedCeiling() {
         return new CarveProposal(x, z, bedY, influence, true, null, null, water, roofY, null);
     }
 
-    /** Inclusive block heights for a cut that leaves the rest of the column untouched. */
-    public record FaceCut(int minY, int maxY) {}
+    /** Inclusive face interval. Open surface columns also remove the cap above their highest wet interval. */
+    public record FaceCut(int minY, int maxY, boolean openSurface) {
+        public FaceCut(int minY, int maxY) {
+            this(minY, maxY, false);
+        }
+    }
 
     public record WaterFill(int topY, int current, int surfaceLowering, boolean lakeBowl) {}
 }

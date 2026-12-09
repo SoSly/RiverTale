@@ -1,12 +1,14 @@
 package org.sosly.rivertale.cell.feature;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.function.Function;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
@@ -71,7 +73,7 @@ final class CourseCarver {
         List<Segment> segments = nearbySegments(reaches, null, SAMPLES_PER_CELL_BLOCK * cellBlocks, inflow, outflow, Profile.COURSE, reach);
         return point -> {
             Projection nearest = nearestAt(point.getX(), point.getZ(), segments, reach);
-            if (nearest == null || nearest.segment().steep()) {
+            if (nearest == null || nearest.segment().steep() || nearest.beyondLip(point.getX(), point.getZ())) {
                 return null;
             }
             ChannelSection section = nearest.section();
@@ -95,17 +97,27 @@ final class CourseCarver {
         }
 
         List<CarveProposal> proposals = new ArrayList<>();
+        BitSet openFaces = new BitSet(256);
         for (int x = chunk.getMinBlockX(); x <= chunk.getMaxBlockX(); x++) {
             for (int z = chunk.getMinBlockZ(); z <= chunk.getMaxBlockZ(); z++) {
                 Projection nearest = nearestAt(x, z, nearby, reach);
-                if (nearest != null && !nearest.segment().steep()) {
-                    proposeColumn(x, z, nearest, landing, proposals);
+                if (nearest == null) {
+                    continue;
                 }
+                if (nearest.segment().steep()) {
+                    if (nearest.depth(nearest.section()) > 0.5 && nearest.recessed()) {
+                        openFaces.set((x & 15) * 16 + (z & 15));
+                    }
+                    continue;
+                }
+                proposeColumn(x, z, nearest, nearby, reach, landing, proposals);
             }
         }
         for (Segment segment : nearby) {
             if (segment.steep()) {
-                SteepFace.carve(segment.start(), segment.end(), segment.dimensions(), chunk, proposals);
+                RiverSpline original = segment.waterline() instanceof FaceInset.Fitted fitted ? fitted.path() : segment.waterline();
+                SteepFace.carve(segment.start(), segment.end(), segment.dimensions(), original.pointAt(segment.startParam()),
+                    original.pointAt(segment.endParam()), chunk, openFaces, proposals);
             }
         }
         return proposals;
@@ -113,6 +125,22 @@ final class CourseCarver {
 
     private static List<Segment> nearbySegments(List<RiverSpline> reaches, @Nullable ChunkPos chunk, int budget,
                                                 double inflow, double outflow, Profile profile, int reach) {
+        List<Segment> nearby = new ArrayList<>();
+        visitReaches(reaches, budget, inflow, outflow, profile, (i, steps, startFlow, endFlow, section) ->
+            addSegments(nearby, reaches.get(i), chunk, steps, startFlow, endFlow, section, i == reaches.size() - 1, reach));
+        return nearby;
+    }
+
+    static List<RiverSpline> faceTracks(List<RiverSpline> reaches, double inflow, double outflow, Profile profile) {
+        List<RiverSpline> fitted = new ArrayList<>(reaches);
+        int budget = SAMPLES_PER_CELL_BLOCK * CommonConfig.get().cellBlocks();
+        visitReaches(reaches, budget, inflow, outflow, profile, (i, steps, startFlow, endFlow, section) ->
+            fitted.set(i, new FaceInset(reaches.get(i), steps, startFlow, endFlow, section)));
+        return List.copyOf(fitted);
+    }
+
+    private static void visitReaches(List<RiverSpline> reaches, int budget, double inflow, double outflow, Profile profile,
+                                     ReachVisitor visitor) {
         double[] lengths = new double[reaches.size()];
         double total = 0;
         for (int i = 0; i < reaches.size(); i++) {
@@ -122,7 +150,6 @@ final class CourseCarver {
             lengths[i] = Math.hypot(end.x - start.x, end.z - start.z);
             total += lengths[i];
         }
-        List<Segment> nearby = new ArrayList<>();
         double distance = 0;
         for (int i = 0; i < reaches.size(); i++) {
             if (lengths[i] == 0) {
@@ -134,10 +161,8 @@ final class CourseCarver {
             double startFlow = Mth.lerp(from, inflow, outflow);
             double endFlow = Mth.lerp(to, inflow, outflow);
             boolean landing = i == reaches.size() - 1;
-            addSegments(nearby, reaches.get(i), chunk, Math.max(1, Mth.ceil(budget * (to - from))), startFlow, endFlow,
-                profile.forReach(landing), landing, reach);
+            visitor.visit(i, Math.max(1, Mth.ceil(budget * (to - from))), startFlow, endFlow, profile.forReach(landing));
         }
-        return nearby;
     }
 
     private static void addSegments(List<Segment> nearby, RiverSpline spline, @Nullable ChunkPos chunk, int steps,
@@ -186,8 +211,8 @@ final class CourseCarver {
         return nearest == null ? null : new Projection(nearest, nearestFraction, bestDistanceSquared, nearest.leftOf(x + 0.5, z + 0.5));
     }
 
-    private static void proposeColumn(int x, int z, Projection nearest, @Nullable LandingProfile landing,
-                                      List<CarveProposal> proposals) {
+    private static void proposeColumn(int x, int z, Projection nearest, List<Segment> nearby, int reach,
+                                      @Nullable LandingProfile landing, List<CarveProposal> proposals) {
         ChannelSection section = nearest.adjusted(nearest.section(), landing);
         int waterY = nearest.waterY();
         double t = nearest.parameter();
@@ -198,9 +223,16 @@ final class CourseCarver {
         }
         double depth = nearest.depth(section);
         if (depth > 0.5) {
+            if (nearest.beyondLip(x, z)) {
+                return;
+            }
             double bedY = waterY - depth;
             double influence = nearest.influence(section);
             int current = nearest.segment().current();
+            if (clearance == 0 && Math.round(waterY - section.depth()) == waterY - 1 && spillsDown(x, z, nearest, nearby, reach, waterY, landing)) {
+                bedY = waterY - 2;
+                current = RiverCurrents.falling(nearest.segment().end().subtract(nearest.segment().start()));
+            }
             int lowering = waterline.surfaceLoweringAt(t, waterY);
             proposals.add(clearance > 0
                 ? CarveProposal.tunnelBed(x, z, bedY, influence, waterY, current, lowering, waterY + clearance)
@@ -211,6 +243,27 @@ final class CourseCarver {
             return;
         }
         proposeBank(x, z, waterY, nearest, section, proposals);
+    }
+
+    private static boolean spillsDown(int x, int z, Projection upper, List<Segment> nearby, int reach, int waterY,
+                                      @Nullable LandingProfile landing) {
+        Vec3 along = upper.segment().end().subtract(upper.segment().start());
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            int dx = direction.getStepX();
+            int dz = direction.getStepZ();
+            if (dx * along.x + dz * along.z <= 0) {
+                continue;
+            }
+            Projection lower = nearestAt(x + dx, z + dz, nearby, reach);
+            if (lower == null || lower.segment().steep() || lower.beyondLip(x + dx, z + dz) || lower.waterY() != waterY - 1
+                || lower.segment().waterline().tunnelClearanceAt(lower.parameter()) > 0) {
+                continue;
+            }
+            if (lower.depth(lower.adjusted(lower.section(), landing)) > 0.5) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void proposeBank(int x, int z, int waterY, Projection nearest, ChannelSection section, List<CarveProposal> proposals) {
@@ -240,6 +293,11 @@ final class CourseCarver {
     }
 
     @FunctionalInterface
+    private interface ReachVisitor {
+        void visit(int index, int steps, double startFlow, double endFlow, Profile profile);
+    }
+
+    @FunctionalInterface
     interface LandingProfile {
         ChannelSection apply(ChannelSection course, double t, boolean leftBank);
     }
@@ -261,6 +319,22 @@ final class CourseCarver {
 
         double influence(ChannelSection section) {
             return 1 - distanceSquared / (section.halfWidth() * section.halfWidth());
+        }
+
+        boolean beyondLip(int x, int z) {
+            if (fraction != 1 || segment.endParam() != 1 || !(segment.waterline() instanceof FaceInset.Fitted fitted) || !fitted.endsAtFall()) {
+                return false;
+            }
+            Vec3 end = segment.end();
+            return (x + 0.5 - end.x) * (end.x - segment.start().x) + (z + 0.5 - end.z) * (end.z - segment.start().z) > 0;
+        }
+
+        boolean recessed() {
+            if (!(segment.waterline() instanceof FaceInset.Fitted fitted)) {
+                return false;
+            }
+            double t = parameter();
+            return fitted.pointAt(t).distanceToSqr(fitted.path().pointAt(t)) > 1e-9;
         }
 
         double parameter() {

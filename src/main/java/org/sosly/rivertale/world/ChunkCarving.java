@@ -44,6 +44,8 @@ final class ChunkCarving {
         double[] ceilings = null;
         double[] banks = null;
         boolean[] flooded = null;
+        BitSet openFaces = new BitSet();
+        int[] faceTops = null;
         List<CarveProposal> faces = new ArrayList<>();
         List<CarveProposal> cliffs = new ArrayList<>();
         List<CarveProposal> bowls = new ArrayList<>();
@@ -69,6 +71,16 @@ final class ChunkCarving {
             }
             if (proposal.face() != null) {
                 faces.add(proposal);
+                if (proposal.water() != null) {
+                    if (faceTops == null) {
+                        faceTops = new int[256];
+                        Arrays.fill(faceTops, Integer.MIN_VALUE);
+                    }
+                    faceTops[index] = Math.max(faceTops[index], proposal.face().maxY());
+                    if (proposal.face().openSurface()) {
+                        openFaces.set(index);
+                    }
+                }
                 continue;
             }
             if (proposal.bank() != null) {
@@ -151,6 +163,11 @@ final class ChunkCarving {
                         painting.paint(x, z, bankY, bankY + 1);
                     }
                 }
+            }
+        }
+        for (int i = openFaces.nextSetBit(0); i >= 0; i = openFaces.nextSetBit(i + 1)) {
+            if (roofs[i] == Integer.MIN_VALUE) {
+                cutColumn(chunk, i / 16, i % 16, faceTops[i]);
             }
         }
         for (CarveProposal proposal : faces) {

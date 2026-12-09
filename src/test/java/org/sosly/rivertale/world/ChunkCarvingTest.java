@@ -56,6 +56,7 @@ import org.sosly.rivertale.river.RiverRegion;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.terrain.CarveProposal.FaceCut;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -828,6 +829,58 @@ class ChunkCarvingTest {
         assertTrue(lower.getBlockState(new BlockPos(16, 76, 8)).isAir());
         assertTrue(lower.getBlockState(new BlockPos(17, 76, 8)).isAir());
         assertEquals(Blocks.STONE, lower.getBlockState(new BlockPos(17, 73, 8)).getBlock());
+    }
+
+    @Test
+    void shallowStepsShareWaterAcrossTheChunkSeamWithoutRaisingTheLowerSurface() {
+        Cell spring = new Cell(new CellPos(0, 0), Set.of()).withCellY(101).withFeature(Feature.SPRING);
+        Cell exit = new Cell(new CellPos(1, 0), Set.of()).withCellY(96);
+        Watershed watershed = mock(Watershed.class);
+        when(watershed.flow(spring.pos())).thenReturn(OptionalDouble.of(1));
+        when(watershed.downstream(spring.pos())).thenReturn(exit.pos());
+        when(watershed.elevatedCell(exit.pos())).thenReturn(exit);
+        RiverSpline steps = t -> new Vec3(12.5 + 8 * t, 100.75 - 4 * t, 8.5);
+        RiverSpline outlet = t -> steps.pointAt(1).add(8 * t, 0, 0);
+        when(watershed.waterlineSplines(spring.pos())).thenReturn(List.of(steps, outlet));
+        ProtoChunk upper = chunk(new ChunkPos(0, 0));
+        ProtoChunk lower = chunk(new ChunkPos(1, 0));
+        BlockPos lip = new BlockPos(15, 99, 8);
+        for (ProtoChunk chunk : List.of(lower, upper)) {
+            for (int x = 0; x < 16; x++) {
+                fillColumn(chunk, x, 8, 102);
+            }
+            RiverCurrents currents = ChunkCarving.applyWet(chunk, chunk.getPos(),
+                Feature.SPRING.handler.carve(spring, watershed, chunk.getPos(), 42), Blocks.STONE.defaultBlockState(), null);
+            if (chunk == upper) {
+                assertTrue(currents.at(lip.below()).y < 0);
+            }
+        }
+        assertFalse(upper.getFluidState(lip).isEmpty());
+        assertFalse(upper.getFluidState(lip.below()).isEmpty());
+        assertFalse(lower.getFluidState(lip.below().east()).isEmpty());
+        assertTrue(lower.getBlockState(lip.east()).isAir());
+        assertEquals(Blocks.STONE, upper.getBlockState(lip.below(2)).getBlock());
+        assertEquals(Blocks.STONE, upper.getBlockState(lip.west().below()).getBlock());
+    }
+
+    @Test
+    void clearsTheCapOverAnOpenWetFaceButKeepsSidewallsAndAnOverlyingBed() {
+        ProtoChunk chunk = chunk(new ChunkPos(0, 0));
+        for (int x = 7; x <= 9; x++) {
+            fillColumn(chunk, x, 8, 200);
+            chunk.setBlockState(new BlockPos(x, 199, 8), Blocks.DIORITE.defaultBlockState(), false);
+        }
+        FaceCut open = new FaceCut(189, 195, true);
+        int current = RiverCurrents.falling(new Vec3(1, -1, 0));
+        ChunkCarving.applyWet(chunk, chunk.getPos(), List.of(CarveProposal.wetFace(8, 8, open, current),
+            CarveProposal.wetFace(9, 8, open, current), CarveProposal.wetBed(9, 8, 199, 1, 200, current)),
+            Blocks.STONE.defaultBlockState(), null);
+        assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(8, 195, 8)).getBlock());
+        for (int y = 196; y <= 200; y++) {
+            assertTrue(chunk.getBlockState(new BlockPos(8, y, 8)).isAir());
+        }
+        assertEquals(Blocks.DIORITE, chunk.getBlockState(new BlockPos(7, 199, 8)).getBlock());
+        assertEquals(Blocks.DIORITE, chunk.getBlockState(new BlockPos(9, 199, 8)).getBlock());
     }
 
     @Test
