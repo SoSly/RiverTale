@@ -244,6 +244,11 @@ final class SurfaceTaperPlanner {
         }
 
         @Override
+        public double mouthProgressAt(double t) {
+            return path.mouthProgressAt(t);
+        }
+
+        @Override
         public int surfaceLoweringAt(double t, int waterY) {
             double u = Mth.clamp(t, 0, 1) * (distances.length - 1);
             int i = Math.min((int) u, distances.length - 2);
