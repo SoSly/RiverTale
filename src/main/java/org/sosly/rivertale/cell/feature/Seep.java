@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.config.CommonConfig;
-import org.sosly.rivertale.config.SourceConfig;
+import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 
@@ -12,17 +12,10 @@ public class Seep implements SourceFeature {
 
     @Override
     public boolean classify(Cell cell, Watershed watershed) {
-        SourceConfig config = CommonConfig.get().sources();
         if (cell.hasInflowingNeighbor()) {
             return false;
         }
-        if (cell.averageVegetation() <= config.seepMinVegetation()) {
-            return false;
-        }
-        if (cell.averageErosion() >= config.seepMaxErosion()) {
-            return false;
-        }
-        return true;
+        return SampleCache.get().provider().isSeepTerrain(cell, CommonConfig.get().sources());
     }
 
     @Override

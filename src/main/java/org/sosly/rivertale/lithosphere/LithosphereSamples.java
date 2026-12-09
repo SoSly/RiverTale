@@ -4,14 +4,18 @@ import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
 import java.util.Optional;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext;
 import net.minecraft.world.level.levelgen.NoiseRouter;
+import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.config.SourceConfig;
 import org.sosly.rivertale.core.Boundary;
 import org.sosly.rivertale.density.Sample;
+import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.density.SampleProvider;
 import org.sosly.rivertale.metric.Store;
 import org.sosly.rivertale.metric.Timer;
@@ -19,7 +23,6 @@ import org.sosly.rivertale.metric.Timer;
 final class LithosphereSamples implements SampleProvider {
     private static final double BLOCKS_PER_DENSITY = 144; // sloped_cheese: 4 density units over 576 blocks
     private static final double OCEAN_CONTINENTALNESS = -0.19;
-    private static final double FROZEN_TEMPERATURE = -0.45;
     private final NoiseRouter router;
     private final DensityFunction orogeny;
     private final int sea;
@@ -28,7 +31,11 @@ final class LithosphereSamples implements SampleProvider {
     private final LoadingCache<Long, Double> lattice;
     private final LithosphereShore shoreline;
 
-    LithosphereSamples(NoiseRouter router, DensityFunction slope, DensityFunction orogeny, int sea, int minY, int maxY, LithosphereShore shoreline) {
+    private final LithosphereWeather weather;
+
+    LithosphereSamples(NoiseRouter router, DensityFunction slope, DensityFunction orogeny, int sea, int minY, int maxY,
+                       LithosphereShore shoreline, LithosphereWeather weather) {
+        this.weather = weather;
         this.shoreline = shoreline;
         this.router = router;
         this.orogeny = orogeny;
@@ -64,8 +71,28 @@ final class LithosphereSamples implements SampleProvider {
         return !sample.isOcean() && sample.terrainHeight() < seaLevel - 1;
     }
 
-    boolean isFrozen(BlockPos pos) {
-        return router.temperature().compute(new SinglePointContext(pos.getX(), sea, pos.getZ())) < FROZEN_TEMPERATURE;
+    @Override
+    public boolean isSnowBearing(Cell cell, SourceConfig config) {
+        return majority(cell, weather::snowy);
+    }
+
+    @Override
+    public boolean isSeepTerrain(Cell cell, SourceConfig config) {
+        return !cell.isOcean() && !cell.isBasin() && majority(cell, weather::humidRain);
+    }
+
+    private boolean majority(Cell cell, Predicate<Sample> qualifies) {
+        int remaining = cell.samplePositions().size();
+        int needed = remaining / 2 + 1;
+        for (ChunkPos pos : cell.samplePositions()) {
+            if (qualifies.test(SampleCache.get().getOrCompute(pos)) && --needed == 0) {
+                return true;
+            }
+            if (--remaining < needed) {
+                return false;
+            }
+        }
+        return false;
     }
 
     @Override

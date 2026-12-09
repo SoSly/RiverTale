@@ -1,7 +1,6 @@
 package org.sosly.rivertale.lithosphere;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.DensityFunction;
@@ -37,7 +36,7 @@ class LithosphereSamplesTest {
             DensityFunction.FunctionContext point = call.getArgument(0);
             return (point.blockX() + point.blockZ() + 100.5 - point.blockY()) / 144.0;
         });
-        LithosphereSamples terrain = new LithosphereSamples(router, slope, DensityFunctions.constant(0.25), 63, -64, 512, null);
+        LithosphereSamples terrain = new LithosphereSamples(router, slope, DensityFunctions.constant(0.25), 63, -64, 512, null, null);
         assertEquals(96, terrain.estimatedHeight(-1, -3));
         assertEquals(97, terrain.estimatedHeight(-1, -2));
         Sample sample = terrain.sampleCore(new ChunkPos(-1, -1));
@@ -46,7 +45,6 @@ class LithosphereSamplesTest {
         assertEquals(0.25, sample.ridges());
         assertEquals(0.1, sample.erosion());
         assertEquals(0.8, sample.vegetation());
-        assertTrue(terrain.isFrozen(BlockPos.ZERO));
     }
 
     @Test
@@ -57,12 +55,12 @@ class LithosphereSamplesTest {
         when(router.temperature()).thenReturn(zero);
         when(router.erosion()).thenReturn(zero);
         when(router.vegetation()).thenReturn(zero);
-        LithosphereSamples coast = new LithosphereSamples(router, zero, zero, 63, -64, 512, null);
+        LithosphereSamples coast = new LithosphereSamples(router, zero, zero, 63, -64, 512, null, null);
         Sample dry = coast.sampleCore(new ChunkPos(0, 0));
         assertEquals(62, dry.terrainHeight());
         assertFalse(dry.isOcean());
         assertFalse(coast.isInlandWater(dry, 63));
-        LithosphereSamples wet = new LithosphereSamples(router, DensityFunctions.constant(-0.1), zero, 63, -64, 512, null);
+        LithosphereSamples wet = new LithosphereSamples(router, DensityFunctions.constant(-0.1), zero, 63, -64, 512, null, null);
         Sample sea = wet.sampleCore(new ChunkPos(0, 0));
         assertTrue(sea.isOcean());
         assertFalse(wet.isInlandWater(sea, 63));

@@ -6,6 +6,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
@@ -32,17 +33,32 @@ class SurfaceChannelsTest {
             {"type":"minecraft:flat_cache","argument":{"type":"cache_2d","argument":{"type":"min",
              "argument1":"lithosphere:river_valleys","argument2":"lithosphere:test_land"}}}
             """);
-        Map<ResourceLocation, Resource> inputs = Map.of(terrain, original, mask, resource("0.125"), cave, resource("2"), lake, resource("3"));
+        Map<ResourceLocation, Resource> inputs = new HashMap<>(Map.of(terrain, original, mask, resource("0.125"), cave, resource("2"), lake, resource("3")));
+        for (String name : new String[]{"swamp_placement", "roughness", "river_valley_g", "river_valley_u", "river_roughness"}) {
+            inputs.put(file("lithosphere", name), resource("0"));
+        }
+        inputs.put(file("lithosphere", "river_valleys"), resource("\"lithosphere:river_valley_c\""));
+        inputs.put(file("lithosphere", "river_valley_c"), resource("""
+            {"type":"noise","noise":"lithosphere:rivers","xz_scale":0.7,"y_scale":0}
+            """));
         Map<ResourceLocation, Resource> result = SurfaceChannels.suppress(inputs);
         assertNotSame(inputs, result);
         assertEquals(inputs.keySet(), result.keySet());
         assertSame(original, inputs.get(terrain));
         assertSame(inputs.get(cave), result.get(cave));
         assertSame(inputs.get(lake), result.get(lake));
-        assertEquals(1, read(result.get(mask)).getAsInt());
-        assertEquals(JsonParser.parseString("""
-            {"type":"minecraft:flat_cache","argument":{"type":"cache_2d","argument":"lithosphere:test_land"}}
-            """), read(result.get(terrain)));
+        assertSame(inputs.get(mask), result.get(mask));
+        var wrapper = read(result.get(terrain)).getAsJsonObject();
+        assertEquals("minecraft:flat_cache", wrapper.get("type").getAsString());
+        var cache = wrapper.getAsJsonObject("argument");
+        assertEquals("cache_2d", cache.get("type").getAsString());
+        var cap = cache.getAsJsonObject("argument");
+        assertEquals("min", cap.get("type").getAsString());
+        assertEquals("lithosphere:test_land", cap.get("argument2").getAsString());
+        var fill = cap.getAsJsonObject("argument1");
+        assertEquals("max", fill.get("type").getAsString());
+        assertEquals("lithosphere:river_valleys", fill.get("argument1").getAsString());
+        assertEquals(0.1, fill.getAsJsonObject("argument2").get("argument1").getAsDouble());
     }
 
     private static JsonElement read(Resource resource) throws IOException {

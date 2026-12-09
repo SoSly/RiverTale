@@ -24,7 +24,7 @@ public class RtfSampleProvider implements SampleProvider {
         }
         GeneratorContext context = state.generatorContext();
         RtfSampleProvider samples = new RtfSampleProvider(context);
-        return new TerrainAccess("ReTerraForged", context.levels.waterLevel, samples, samples::isFrozen);
+        return new TerrainAccess("ReTerraForged", context.levels.waterLevel, samples, (biome, surface) -> samples.isFrozen(surface));
     }
 
     public RtfSampleProvider(GeneratorContext context) {

@@ -1,7 +1,6 @@
 package org.sosly.rivertale.cell.feature;
 
 import java.util.ArrayList;
-import java.util.BitSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -97,17 +96,10 @@ final class CourseCarver {
         }
 
         List<CarveProposal> proposals = new ArrayList<>();
-        BitSet openFaces = new BitSet(256);
         for (int x = chunk.getMinBlockX(); x <= chunk.getMaxBlockX(); x++) {
             for (int z = chunk.getMinBlockZ(); z <= chunk.getMaxBlockZ(); z++) {
                 Projection nearest = nearestAt(x, z, nearby, reach);
-                if (nearest == null) {
-                    continue;
-                }
-                if (nearest.segment().steep()) {
-                    if (nearest.depth(nearest.section()) > 0.5 && nearest.recessed()) {
-                        openFaces.set((x & 15) * 16 + (z & 15));
-                    }
+                if (nearest == null || nearest.segment().steep()) {
                     continue;
                 }
                 proposeColumn(x, z, nearest, nearby, reach, landing, proposals);
@@ -117,7 +109,7 @@ final class CourseCarver {
             if (segment.steep()) {
                 RiverSpline original = segment.waterline() instanceof FaceInset.Fitted fitted ? fitted.path() : segment.waterline();
                 SteepFace.carve(segment.start(), segment.end(), segment.dimensions(), original.pointAt(segment.startParam()),
-                    original.pointAt(segment.endParam()), chunk, openFaces, proposals);
+                    original.pointAt(segment.endParam()), chunk, proposals);
             }
         }
         return proposals;
@@ -327,14 +319,6 @@ final class CourseCarver {
             }
             Vec3 end = segment.end();
             return (x + 0.5 - end.x) * (end.x - segment.start().x) + (z + 0.5 - end.z) * (end.z - segment.start().z) > 0;
-        }
-
-        boolean recessed() {
-            if (!(segment.waterline() instanceof FaceInset.Fitted fitted)) {
-                return false;
-            }
-            double t = parameter();
-            return fitted.pointAt(t).distanceToSqr(fitted.path().pointAt(t)) > 1e-9;
         }
 
         double parameter() {
