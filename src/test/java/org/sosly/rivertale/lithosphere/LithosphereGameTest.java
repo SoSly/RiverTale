@@ -12,6 +12,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext;
+import net.minecraft.world.level.levelgen.DensityFunctions;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraftforge.event.RegisterGameTestsEvent;
@@ -39,15 +40,20 @@ public class LithosphereGameTest {
     }
 
     @GameTest(templateNamespace = "minecraft", template = "igloo/top")
-    public static void lithosphereWithoutRtf(GameTestHelper test) {
+    public static void lithosphereWithoutRtf(GameTestHelper test) throws IOException {
         ServerLevel level = test.getLevel();
         var source = level.getChunkSource();
         var state = source.randomState();
         test.assertTrue(!ModList.get().isLoaded("reterraforged"), "RTF leaked onto the Lithosphere launch classpath");
         test.assertTrue(RiverShaping.isActive(state), "Lithosphere was not selected");
         var densities = level.registryAccess().registryOrThrow(Registries.DENSITY_FUNCTION);
-        var mask = densities.get(new ResourceLocation("lithosphere", "river_mask"));
-        test.assertTrue(mask.minValue() == 1 && mask.maxValue() == 1, "Native river corridor still influences swamps and erosion");
+        var seed = LithosphereTerrain.seed(state);
+        var mask = densities.get(new ResourceLocation("lithosphere", "river_mask")).mapAll(seed);
+        var valleys = new DensityFunctions.HolderHolder(densities.getHolderOrThrow(LithosphereTerrain.RIVER_VALLEYS)).mapAll(seed);
+        var stock = new OriginalLithosphere(level);
+        var nativeMask = stock.field("river_mask");
+        var nativeValleys = stock.field("river_valleys");
+        test.assertTrue(samplesPeakUnchanged(level, stock, 3840, -6784), "Seed-116 native mountain peak was changed");
         var samples = SampleCache.get().provider();
         int matched = 0;
         for (int x = -256; x <= 256; x += 32) {
@@ -59,23 +65,30 @@ public class LithosphereGameTest {
             }
             var biome = source.getGenerator().getBiomeSource().getNoiseBiome(x >> 2, actual >> 2, z >> 2, state.sampler());
             test.assertTrue(!biome.is(Biomes.RIVER) && !biome.is(Biomes.FROZEN_RIVER), "Native river biome at " + x + ", " + z);
-            test.assertTrue(mask.compute(new SinglePointContext(x, actual, z)) == 1, "Unexpected mask");
+            var point = new SinglePointContext(x, actual, z);
+            test.assertTrue(mask.compute(point) == nativeMask.compute(point), "Lithosphere's river mask changed");
+            test.assertTrue(valleys.compute(point) == nativeValleys.compute(point), "Native valley signal changed outside the channel cap");
         }
         test.assertTrue(matched >= 14, "Base height disagreed with noise-stage surface: " + matched + "/17 within two blocks");
         test.succeed();
     }
 
+    private static boolean samplesPeakUnchanged(ServerLevel level, OriginalLithosphere stock, int x, int z) throws IOException {
+        int sea = level.getSeaLevel();
+        double slope = stock.field("sloped_cheese").compute(new SinglePointContext(x, sea, z));
+        int before = (int) Math.ceil(sea + 144 * slope) - 1;
+        return before > 300 && SampleCache.get().provider().estimatedHeight(x, z) == before;
+    }
+
     @GameTest(templateNamespace = "minecraft", template = "igloo/top")
     public static void fillsNativeCutsAndPreservesControlTerrain(GameTestHelper test) throws IOException {
         ServerLevel level = test.getLevel();
-        var source = level.getChunkSource();
         var pack = new OriginalLithosphere(level);
         var original = pack.field("sloped_cheese");
         var channelMask = pack.field("river_mask");
         var samples = SampleCache.get().provider();
         int sea = RiverShaping.getSeaLevel();
         int controls = 0;
-        int restored = 0;
         int mountainControls = 0;
         int coastControls = 0;
         for (int x = -8192; x <= 8192; x += 256) {
@@ -84,6 +97,7 @@ public class LithosphereGameTest {
                 double slope = original.compute(point);
                 int before = (int) Math.ceil(sea + 144 * slope) - 1;
                 int after = samples.estimatedHeight(x, z);
+                test.assertTrue(after >= before && (before < 150 || after == before), "Modified mountain or lowered ground at " + x + ", " + z);
                 if (after == before) {
                     controls++;
                     if (before >= 110) {
@@ -92,24 +106,26 @@ public class LithosphereGameTest {
                     if (Math.abs(before - sea) <= 4) {
                         coastControls++;
                     }
-                } else if (after >= before + 12 && before < sea && after > sea + 4 && restored < 3 && Math.abs(x) <= 1536 && Math.abs(z) <= 1536
-                    && channelMask.compute(point) < 0.5) {
-                    int actual = source.getGenerator().getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, source.randomState()) - 1;
-                    if (Math.abs(after - actual) <= 2) {
-                        var chunk = level.getChunk(x >> 4, z >> 4);
-                        var ground = new BlockPos(x, actual - 2, z);
-                        if (!chunk.getBlockState(ground).isSolid() || RiverCurrentStorage.get(chunk).at(ground) != null) {
-                            continue;
-                        }
-                        var biome = chunk.getNoiseBiome(x >> 2, actual >> 2, z >> 2);
-                        test.assertTrue(!biome.is(Biomes.RIVER) && !biome.is(Biomes.FROZEN_RIVER), "Native biome strip survived at " + ground);
-                        restored++;
-                        RiverTale.LOGGER.info("Seed-116 former channel ({}, {}): original bed {}, restored ground {}", x, z, before, actual);
-                    }
                 }
             }
         }
-        test.assertTrue(restored >= 2, "Formerly submerged native valleys did not recover dry ground");
+        record NativeBed(int x, int z, int minimumRise) {}
+        for (var bed : new NativeBed[]{new NativeBed(-1276, -1488, 12), new NativeBed(768, -1536, 12), new NativeBed(-512, -512, 4)}) {
+            int x = bed.x();
+            int z = bed.z();
+            var point = new SinglePointContext(x, sea, z);
+            int before = (int) Math.ceil(sea + 144 * original.compute(point)) - 1;
+            test.assertTrue(before < sea - 1 && channelMask.compute(point) < 0.5, "Expected a submerged native channel at " + bed);
+            var source = level.getChunkSource();
+            int actual = source.getGenerator().getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, source.randomState()) - 1;
+            test.assertTrue(actual >= sea && Math.abs(samples.estimatedHeight(x, z) - actual) <= 2, "Expected dry terrain at " + bed);
+            test.assertTrue(actual >= before + bed.minimumRise(), "Native cut was not filled at " + bed);
+            var chunk = level.getChunk(x >> 4, z >> 4);
+            var ground = new BlockPos(x, actual - 2, z);
+            test.assertTrue(chunk.getBlockState(ground).isSolid() && RiverCurrentStorage.get(chunk).at(ground) == null, "Expected solid bank at " + ground);
+            var biome = chunk.getNoiseBiome(x >> 2, actual >> 2, z >> 2);
+            test.assertTrue(!biome.is(Biomes.RIVER) && !biome.is(Biomes.FROZEN_RIVER), "Native biome strip survived at " + ground);
+        }
         test.assertTrue(mountainControls > 0 && coastControls > 0, "Unchanged control columns: high ground=" + mountainControls + ", near sea=" + coastControls);
         test.assertTrue(controls > 2112, "Off-channel terrain changed: only " + controls + "/4225 columns retained their original Y");
         test.succeed();

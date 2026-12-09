@@ -56,11 +56,11 @@ import org.sosly.rivertale.river.RiverRegion;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
-import org.sosly.rivertale.terrain.CarveProposal.FaceCut;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -542,7 +542,7 @@ class ChunkCarvingTest {
         assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(x, 80, z)).getBlock());
         assertTrue(chunk.getBlockState(new BlockPos(x, 81, z)).isAir());
         assertNull(reloaded.at(new BlockPos(x, 80, z)));
-        assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(x + 4, 81, z)).getBlock());
+        assertTrue(chunk.getBlockState(new BlockPos(x + 4, 81, z)).isAir());
         assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(x + 4, 75, z)).getBlock());
         assertEquals(Blocks.WATER.defaultBlockState(), chunk.getBlockState(new BlockPos(x + 4, 76, z)));
         assertTrue(reloaded.at(new BlockPos(x + 4, 76, z)).y < 0);
@@ -567,7 +567,8 @@ class ChunkCarvingTest {
             fillColumn(chunk, localX, 0, 86);
         }
         List<BlockPos> sampled = new ArrayList<>();
-        RiverBiomes riverBiomes = new RiverBiomes(river, frozen, point -> {
+        RiverBiomes riverBiomes = new RiverBiomes(river, frozen, (original, point) -> {
+            assertSame(plains.value(), original);
             sampled.add(point);
             return switch (point.getX() - x) {
                 case 2 -> false;
@@ -581,7 +582,8 @@ class ChunkCarvingTest {
             CarveProposal.face(x + 9, z + 1, 76, 80), CarveProposal.face(x + 8, z, 76, 80), new CarveProposal(x + 12, z, 91, 1)),
             Blocks.STONE.defaultBlockState(), riverBiomes);
 
-        assertEquals(List.of(new BlockPos(x + 2, 0, z + 2), new BlockPos(x + 6, 0, z + 2), new BlockPos(x + 10, 0, z + 2)), sampled);
+        assertEquals(3, sampled.size());
+        assertEquals(Set.of(new BlockPos(x + 2, 82, z + 2), new BlockPos(x + 6, 82, z + 2), new BlockPos(x + 10, 80, z + 2)), Set.copyOf(sampled));
         assertEquals(Blocks.WATER.defaultBlockState(), chunk.getBlockState(new BlockPos(x + 5, 82, z)));
         for (int localX : List.of(0, 4, 8)) {
             var expected = localX == 0 ? river : frozen;
@@ -592,6 +594,42 @@ class ChunkCarvingTest {
         assertEquals(plains, chunk.getNoiseBiome((x + 12) >> 2, 91 >> 2, z >> 2));
         assertEquals(plains, chunk.getNoiseBiome(x >> 2, 75 >> 2, z >> 2));
         assertEquals(plains, chunk.getNoiseBiome(x >> 2, 79 >> 2, (z + 4) >> 2));
+    }
+
+    @Test
+    void stackedReachesUseTheirOwnWaterSurfaceAndNeverSamplePaintedBiomes() {
+        ChunkPos pos = new ChunkPos(-1, -3);
+        var registry = biomeRegistry();
+        var plains = registry.getHolderOrThrow(Biomes.PLAINS);
+        var peaks = registry.getHolderOrThrow(Biomes.FROZEN_PEAKS);
+        var river = registry.getHolderOrThrow(Biomes.RIVER);
+        var frozen = registry.getHolderOrThrow(Biomes.FROZEN_RIVER);
+        int x = pos.getMinBlockX() + 2;
+        int z = pos.getMinBlockZ() + 2;
+        for (boolean upperFirst : List.of(false, true)) {
+            var chunk = chunk(pos, registry);
+            chunk.getSection(chunk.getSectionIndex(252)).fillBiomesFromNoise((qx, qy, qz, sampler) -> peaks, null, x >> 2, 60, z >> 2);
+            var painter = new RiverBiomePainting(chunk, pos, new RiverBiomes(river, frozen, (original, surface) -> {
+                if (surface.getY() == 252) {
+                    assertSame(peaks.value(), original);
+                    return true;
+                }
+                assertEquals(new BlockPos(x, 82, z), surface);
+                assertSame(plains.value(), original);
+                return false;
+            }));
+            if (upperFirst) {
+                painter.paintWater(0, 0, 78, 252);
+            }
+            painter.paintWater(1, 0, 76, 82);
+            if (!upperFirst) {
+                painter.paintWater(0, 0, 78, 252);
+            }
+            painter.apply();
+            assertEquals(river, chunk.getNoiseBiome(x >> 2, 82 >> 2, z >> 2));
+            assertEquals(frozen, chunk.getNoiseBiome(x >> 2, 252 >> 2, z >> 2));
+            assertEquals(frozen, chunk.getNoiseBiome(x >> 2, 100 >> 2, z >> 2));
+        }
     }
 
     @Test
@@ -800,7 +838,7 @@ class ChunkCarvingTest {
     }
 
     @Test
-    void steepGrooveCrossesAChunkEdgeWithoutRemovingTheLipOrSidewalls() {
+    void steepGrooveCrossesAChunkEdgeWithOpenSkyAndIntactSidewalls() {
         Cell falls = new Cell(new CellPos(0, 0), Set.of()).withCellY(84).withFeature(Feature.WATERFALL);
         List<RiverSpline> paths = List.of(t -> new Vec3(10 + 5 * t, 84, 8.5),
             t -> new Vec3(15 + 2 * t, 84 - 8 * t, 8.5), t -> new Vec3(17 + 5 * t, 76, 8.5));
@@ -821,13 +859,50 @@ class ChunkCarvingTest {
         assertTrue(upper.getBlockState(new BlockPos(14, 84, 8)).isAir());
         assertTrue(upper.getBlockState(new BlockPos(15, 84, 8)).isAir());
         assertTrue(upper.getBlockState(new BlockPos(15, 80, 8)).isAir());
-        assertEquals(Blocks.STONE, upper.getBlockState(new BlockPos(15, 85, 8)).getBlock());
+        assertTrue(upper.getBlockState(new BlockPos(15, 85, 8)).isAir());
         assertEquals(Blocks.STONE, upper.getBlockState(new BlockPos(15, 80, 11)).getBlock());
         assertTrue(upper.getBlockState(new BlockPos(14, 80, 8)).isAir());
         assertEquals(Blocks.STONE, upper.getBlockState(new BlockPos(11, 80, 8)).getBlock());
         assertTrue(lower.getBlockState(new BlockPos(16, 76, 8)).isAir());
         assertTrue(lower.getBlockState(new BlockPos(17, 76, 8)).isAir());
         assertEquals(Blocks.STONE, lower.getBlockState(new BlockPos(17, 73, 8)).getBlock());
+    }
+
+    @Test
+    void everyFallingColumnHasClearSkyOnBothSidesOfAChunkBoundary() {
+        Cell falls = new Cell(new CellPos(0, 0), Set.of()).withCellY(84).withFeature(Feature.WATERFALL);
+        List<RiverSpline> paths = List.of(t -> new Vec3(10 + 5 * t, 84, 8.5),
+            t -> new Vec3(15 + 2 * t, 84 - 8 * t, 8.5), t -> new Vec3(17 + 5 * t, 76, 8.5));
+        Watershed watershed = mock(Watershed.class);
+        when(watershed.flow(falls.pos())).thenReturn(OptionalDouble.of(1));
+        when(watershed.waterlineSplines(falls.pos())).thenReturn(paths);
+        for (int chunkX : List.of(1, 0)) {
+            ChunkPos pos = new ChunkPos(chunkX, 0);
+            ProtoChunk chunk = chunk(pos);
+            for (int x = 0; x < 16; x++) {
+                for (int z = 0; z < 16; z++) {
+                    fillColumn(chunk, x, z, 86);
+                }
+            }
+            var proposals = Feature.WATERFALL.handler.carve(falls, watershed, pos, 42);
+            RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, proposals, Blocks.STONE.defaultBlockState(), null);
+            int falling = 0;
+            for (var cut : proposals) {
+                if (cut.face() == null || cut.water() == null) {
+                    continue;
+                }
+                BlockPos top = new BlockPos(cut.x(), cut.face().maxY(), cut.z());
+                assertTrue(chunk.getBlockState(top).is(Blocks.WATER));
+                if (currents.at(top).y < 0) {
+                    falling++;
+                }
+                for (int y = top.getY() + 1; y <= 86; y++) {
+                    var state = chunk.getBlockState(new BlockPos(top.getX(), y, top.getZ()));
+                    assertTrue(state.isAir() || state.is(Blocks.WATER), "Terrain bridge at " + top + " at Y=" + y);
+                }
+            }
+            assertTrue(falling > 0, "No wet waterfall face in " + pos);
+        }
     }
 
     @Test
@@ -863,23 +938,34 @@ class ChunkCarvingTest {
     }
 
     @Test
-    void clearsTheCapOverAnOpenWetFaceButKeepsSidewallsAndAnOverlyingBed() {
+    void surfaceFallsRemoveTerrainBridgesEvenBetweenWetIntervalsOrUnderAnOverlappingBed() {
         ProtoChunk chunk = chunk(new ChunkPos(0, 0));
-        for (int x = 7; x <= 9; x++) {
+        for (int x = 6; x <= 10; x++) {
             fillColumn(chunk, x, 8, 200);
             chunk.setBlockState(new BlockPos(x, 199, 8), Blocks.DIORITE.defaultBlockState(), false);
         }
-        FaceCut open = new FaceCut(189, 195, true);
         int current = RiverCurrents.falling(new Vec3(1, -1, 0));
-        ChunkCarving.applyWet(chunk, chunk.getPos(), List.of(CarveProposal.wetFace(8, 8, open, current),
-            CarveProposal.wetFace(9, 8, open, current), CarveProposal.wetBed(9, 8, 199, 1, 200, current)),
-            Blocks.STONE.defaultBlockState(), null);
+        RiverCurrents currents = ChunkCarving.applyWet(chunk, chunk.getPos(), List.of(CarveProposal.wetFace(8, 8, 189, 195, current),
+            CarveProposal.wetFace(9, 8, 189, 195, current), CarveProposal.wetBed(9, 8, 199, 1, 200, current),
+            CarveProposal.wetFace(8, 8, 180, 183, current), CarveProposal.face(7, 8, 189, 195),
+            CarveProposal.tunnelBed(10, 8, 180, 1, 183, current, 0, 189)), Blocks.STONE.defaultBlockState(), null);
         assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(8, 195, 8)).getBlock());
         for (int y = 196; y <= 200; y++) {
             assertTrue(chunk.getBlockState(new BlockPos(8, y, 8)).isAir());
         }
+        assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(8, 179, 8)).getBlock());
+        assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(8, 183, 8)).getBlock());
+        for (int y = 184; y < 189; y++) {
+            BlockPos gap = new BlockPos(8, y, 8);
+            assertTrue(chunk.getBlockState(gap).isAir());
+            assertNull(currents.at(gap));
+        }
+        assertEquals(Blocks.DIORITE, chunk.getBlockState(new BlockPos(6, 199, 8)).getBlock());
         assertEquals(Blocks.DIORITE, chunk.getBlockState(new BlockPos(7, 199, 8)).getBlock());
-        assertEquals(Blocks.DIORITE, chunk.getBlockState(new BlockPos(9, 199, 8)).getBlock());
+        assertTrue(chunk.getBlockState(new BlockPos(9, 199, 8)).isAir());
+        assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(9, 200, 8)).getBlock());
+        assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(10, 183, 8)).getBlock());
+        assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(10, 190, 8)).getBlock());
     }
 
     @Test
@@ -1147,7 +1233,8 @@ class ChunkCarvingTest {
         Registry.register(registry, Biomes.PLAINS, mock(Biome.class));
         Registry.register(registry, Biomes.RIVER, mock(Biome.class));
         Registry.register(registry, Biomes.FROZEN_RIVER, mock(Biome.class));
-        return registry;
+        Registry.register(registry, Biomes.FROZEN_PEAKS, mock(Biome.class));
+        return registry.freeze();
     }
 
     private ProtoChunk chunk(ChunkPos pos, Registry<Biome> registry) {

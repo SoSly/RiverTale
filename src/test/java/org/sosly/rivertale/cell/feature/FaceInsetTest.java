@@ -39,8 +39,6 @@ class FaceInsetTest {
         List<CarveProposal> original = cuts(descent, 1);
         List<CarveProposal> east = cuts(fitted, 1);
         List<CarveProposal> west = cuts(fitted, 0);
-        assertTrue(west.stream().anyMatch(cut -> cut.water() != null && cut.face().openSurface()));
-        assertFalse(original.stream().anyMatch(cut -> cut.face().openSurface()));
         for (int z = 6; z <= 10; z++) {
             assertTrue(wet(original, 18, 104, z));
             assertFalse(wet(east, 18, 104, z));

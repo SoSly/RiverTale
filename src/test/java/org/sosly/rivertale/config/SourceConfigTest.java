@@ -18,12 +18,15 @@ import org.sosly.rivertale.cell.feature.Snowmelt;
 import org.sosly.rivertale.cell.feature.Spring;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.FlowDirection;
+import org.sosly.rivertale.density.SampleCache;
+import org.sosly.rivertale.density.SampleProvider;
 import org.sosly.rivertale.world.RiverShaping;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -49,11 +52,14 @@ class SourceConfigTest {
             craterChance = 0.25
             """);
         load();
+        SampleCache.shutdown();
+        SampleCache.init(mock(SampleProvider.class, CALLS_REAL_METHODS));
         cell = mock(Cell.class);
     }
 
     @AfterEach
     void tearDown() {
+        SampleCache.shutdown();
         CommonConfig.Spec.SPEC.setConfig((CommentedConfig) null);
         CommonConfig.set(original);
     }

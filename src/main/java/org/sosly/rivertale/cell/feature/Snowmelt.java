@@ -13,6 +13,7 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.config.SourceConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.FlowDirection;
+import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
@@ -23,7 +24,7 @@ public class Snowmelt implements SourceFeature {
     public boolean classify(Cell cell, Watershed watershed) {
         SourceConfig config = CommonConfig.get().sources();
         int height = cell.averageEstimatedTerrainHeight();
-        if (height < config.snowmeltMinHeight() || !isCold(cell, config) || !isLand(cell)) {
+        if (height < config.snowmeltMinHeight() || !isLand(cell) || !isSnowBearing(cell, config)) {
             return false;
         }
 
@@ -34,7 +35,7 @@ public class Snowmelt implements SourceFeature {
             if (inflow == null) {
                 continue;
             }
-            if (isCold(inflow, config) && ++contributors == 2) {
+            if (isSnowBearing(inflow, config) && ++contributors == 2) {
                 return true;
             }
             directInflows.add(inflow);
@@ -43,7 +44,7 @@ public class Snowmelt implements SourceFeature {
             int connectorHeight = connector.averageEstimatedTerrainHeight();
             for (FlowDirection direction : FlowDirection.D8) {
                 Cell inflow = primaryInflow(connector.pos(), connectorHeight, direction);
-                if (inflow != null && isCold(inflow, config) && ++contributors == 2) {
+                if (inflow != null && isSnowBearing(inflow, config) && ++contributors == 2) {
                     return true;
                 }
             }
@@ -67,8 +68,8 @@ public class Snowmelt implements SourceFeature {
         return !cell.isOcean() && !cell.isBasin();
     }
 
-    private boolean isCold(Cell cell, SourceConfig config) {
-        return cell.averageTemperature() < config.snowmeltMaxTemperature();
+    private boolean isSnowBearing(Cell cell, SourceConfig config) {
+        return SampleCache.get().provider().isSnowBearing(cell, config);
     }
 
     @Override

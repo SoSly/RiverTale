@@ -44,8 +44,6 @@ final class ChunkCarving {
         double[] ceilings = null;
         double[] banks = null;
         boolean[] flooded = null;
-        BitSet openFaces = new BitSet();
-        int[] faceTops = null;
         List<CarveProposal> faces = new ArrayList<>();
         List<CarveProposal> cliffs = new ArrayList<>();
         List<CarveProposal> bowls = new ArrayList<>();
@@ -71,16 +69,6 @@ final class ChunkCarving {
             }
             if (proposal.face() != null) {
                 faces.add(proposal);
-                if (proposal.water() != null) {
-                    if (faceTops == null) {
-                        faceTops = new int[256];
-                        Arrays.fill(faceTops, Integer.MIN_VALUE);
-                    }
-                    faceTops[index] = Math.max(faceTops[index], proposal.face().maxY());
-                    if (proposal.face().openSurface()) {
-                        openFaces.set(index);
-                    }
-                }
                 continue;
             }
             if (proposal.bank() != null) {
@@ -165,18 +153,16 @@ final class ChunkCarving {
                 }
             }
         }
-        for (int i = openFaces.nextSetBit(0); i >= 0; i = openFaces.nextSetBit(i + 1)) {
-            if (roofs[i] == Integer.MIN_VALUE) {
-                cutColumn(chunk, i / 16, i % 16, faceTops[i]);
-            }
-        }
         for (CarveProposal proposal : faces) {
             CarveProposal.FaceCut face = proposal.face();
             int x = proposal.x() - pos.getMinBlockX();
             int z = proposal.z() - pos.getMinBlockZ();
-            clear(chunk, x, z, face.minY(), face.maxY());
-            if (protection != null && face.minY() <= face.maxY() && face.minY() < chunk.getMaxBuildHeight()
-                && face.maxY() >= chunk.getMinBuildHeight()) {
+            if (face.minY() > face.maxY() || face.minY() >= chunk.getMaxBuildHeight() || face.maxY() < chunk.getMinBuildHeight()) {
+                continue;
+            }
+            int ceiling = proposal.water() == null ? face.maxY() : chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z);
+            clear(chunk, x, z, face.minY(), ceiling);
+            if (protection != null) {
                 protection.excludeBank(x, z);
                 protection.addFloor(x, face.minY() - 1, z);
             }
@@ -203,8 +189,14 @@ final class ChunkCarving {
                 }
                 int x = proposal.x() - pos.getMinBlockX();
                 int z = proposal.z() - pos.getMinBlockZ();
-                water.fill(x, z, proposal.face().minY(), proposal.face().maxY(), proposal.water().current());
+                int top = water.fill(x, z, proposal.face().minY(), proposal.face().maxY(), proposal.water().current());
+                if (painting != null) {
+                    painting.paintFall(x, z, proposal.face().minY(), top);
+                }
             }
+        }
+        if (painting != null) {
+            painting.apply();
         }
     }
 

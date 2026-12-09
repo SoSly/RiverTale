@@ -101,7 +101,7 @@ final class ChunkWaterPlacement {
                 protection.addFloor(x, floors[index], z);
             }
             if (painting != null) {
-                painting.paint(x, z, floors[index], top + 1);
+                painting.paintWater(x, z, floors[index], top);
             }
             if (isFloodEdge(index, x, z)) {
                 chunk.markPosForPostprocessing(chunk.getPos().getBlockAt(x, top, z));

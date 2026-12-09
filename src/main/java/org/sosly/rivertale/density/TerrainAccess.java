@@ -1,15 +1,16 @@
 package org.sosly.rivertale.density;
 
-import java.util.function.Predicate;
+import java.util.function.BiPredicate;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraftforge.fml.ModList;
 import org.sosly.rivertale.lithosphere.LithosphereTerrain;
 
 /** World-scoped inputs for the shared river planner. Heights are block Y, never density or first-air Y. */
-public record TerrainAccess(String name, int seaLevel, SampleProvider samples, Predicate<BlockPos> frozenRiver) {
+public record TerrainAccess(String name, int seaLevel, SampleProvider samples, BiPredicate<Biome, BlockPos> frozenRiver) {
     @Nullable
     public static TerrainAccess select(ServerLevel level) {
         if (level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator noise

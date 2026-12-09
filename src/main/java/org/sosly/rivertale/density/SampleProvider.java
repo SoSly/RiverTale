@@ -3,6 +3,8 @@ package org.sosly.rivertale.density;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
+import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.config.SourceConfig;
 import org.sosly.rivertale.core.Boundary;
 
 /** Seeded, world-scoped terrain queries. Preparation and chunk workers may query concurrently. */
@@ -12,6 +14,14 @@ public interface SampleProvider {
 
     /** Estimated solid base terrain at this block column, without loading or generating chunks. */
     int estimatedHeight(int x, int z);
+
+    default boolean isSnowBearing(Cell cell, SourceConfig config) {
+        return cell.averageTemperature() < config.snowmeltMaxTemperature();
+    }
+
+    default boolean isSeepTerrain(Cell cell, SourceConfig config) {
+        return cell.averageVegetation() > config.seepMinVegetation() && cell.averageErosion() < config.seepMaxErosion();
+    }
 
     default boolean isInlandWater(Sample sample, int seaLevel) {
         return !sample.isOcean() && sample.terrainHeight() < seaLevel;
