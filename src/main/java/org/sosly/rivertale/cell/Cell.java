@@ -126,12 +126,9 @@ public record Cell(
 
     public boolean isBasin() {
         int seaLevel = RiverShaping.getSeaLevel();
+        SampleCache cache = SampleCache.get();
         for (ChunkPos pos : samplePositions) {
-            Sample sample = SampleCache.get().getOrCompute(pos);
-            if (sample.isOcean()) {
-                return false;
-            }
-            if (sample.terrainHeight() >= seaLevel) {
+            if (!cache.provider().isInlandWater(cache.getOrCompute(pos), seaLevel)) {
                 return false;
             }
         }

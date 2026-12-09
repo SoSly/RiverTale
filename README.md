@@ -5,26 +5,25 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 ![Version](https://img.shields.io/badge/Version-0.1.0--alpha-red.svg)
 
-**RiverTale** is working toward rivers that flow from high ground to the ocean. This branch is an early prototype on [ReTerraForged](libs/README.md) terrain. RiverTale and ReTerraForged stay separate mods.
-
-## Requirements
-
-- Minecraft 1.20.1
-- Forge 47.1 or newer, below 48. Development uses Forge 47.1.100.
-- Java 17
-- ReTerraForged `0.0.6-sosly-1.0.0` for Forge 1.20.1, on both client and server
+RiverTale generates rivers that run from high ground into lakes and the ocean. It supports two Overworld terrain generators: **Lithosphere** and **ReTerraForged**. RiverTale does not replace either generator or bundle either mod.
 
 ## Setup
 
-1. Build with `./gradlew build` (`.\gradlew.bat build` on Windows).
-2. Put the RiverTale JAR and `libs/reterraforged-0.0.6-sosly-1.0.0-forge-1.20.1.jar` in the instance's `mods` folder. ReTerraForged is not bundled inside RiverTale.
-3. Remove Lithosphere from that instance.
-4. Create a fresh ReTerraForged world. Keep the default MULTI_IMPROVED continent generator, and set River Count to 0 before generating. The Fancy generator in this ReTerraForged build ignores that setting.
-5. Use the diagnostic commands and manual prototypes to inspect the result.
+Use Minecraft **1.20.1**, Java **17**, and Forge **47.1 or newer, below 48**. Install the RiverTale JAR on the client and server, then choose one terrain setup:
 
-`./gradlew runClient` loads the pinned ReTerraForged JAR itself. You do not need a second copy in `run/client/mods`.
+- **[Lithosphere 1.8.2](https://modrinth.com/datapack/lithosphere/version/aatZx6pq):** Install `lithosphere-1.8.2.jar` and create a normal Overworld. If using the datapack edition instead, enable the pack when creating the world. RiverTale removes Lithosphere's native surface channels and paints its own rivers. No preset edits or ReTerraForged installation required.
+- **[ReTerraForged `0.0.6-sosly-1.0.0`](libs/README.md):** Install the pinned Forge JAR on client and server. Create a ReTerraForged world with the default **MULTI_IMPROVED** continent generator and **River Count = 0**. The Fancy generator in this build ignores that setting.
 
-This branch does not suppress ReTerraForged rivers in code. It relies on the preset. An existing world keeps its original settings.
+In a vanilla Overworld, RiverTale's terrain shaping stays inactive. In a supported world, `/rivertale sample all` shows the terrain samples and feature classification at your position.
+
+## Running from this checkout
+
+| | Client | Dedicated server |
+| --- | --- | --- |
+| Lithosphere | `./gradlew runLithosphereClient` | `./gradlew runLithosphereServer` |
+| ReTerraForged | `./gradlew runRtfClient` | `./gradlew runRtfServer` |
+
+The launches use separate game directories and install their own terrain mod. The first Lithosphere launch downloads the pinned JAR from Modrinth. Build the distributable RiverTale JAR with `./gradlew build` (`gradlew.bat build` on Windows).
 
 ## License
 

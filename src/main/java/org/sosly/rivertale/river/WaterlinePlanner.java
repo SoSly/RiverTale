@@ -24,7 +24,7 @@ final class WaterlinePlanner {
 
     static SubterraneanPlanner.Result plan(Watershed watershed, Map<CellPos, CellData> classified,
                                            ToIntFunction<BlockPos> ground, ToIntFunction<BlockPos> roofGround, int seaLevel, long seed,
-                                           Map<CellPos, Integer> lakeSurfaces, Map<CellPos, CellPos> seaCrossings,
+                                           Map<CellPos, Integer> lakeSurfaces, ShoreOutlets outlets,
                                            Runnable checkCancelled) {
         List<CellPos> ordered = watershed.outletToSources();
         Collections.reverse(ordered);
@@ -36,11 +36,14 @@ final class WaterlinePlanner {
             Cell cell = classified.get(pos).cell();
             List<Cell> entries = upstream.stream().map(entry -> classified.get(entry).cell()).toList();
             Optional<Cell> exit = Optional.ofNullable(watershed.downstream(pos)).map(next -> classified.get(next).cell());
-            CellPos sea = seaCrossings.get(pos);
+            CellPos sea = outlets.crossings().get(pos);
             if (exit.isEmpty() && sea != null) {
                 exit = Optional.of(new Cell(sea, Set.of()).withCellY(seaLevel));
             }
             List<RiverSpline> paths = cell.feature().handler.buildWaterlineSplines(cell, entries, exit, seed, seaLevel);
+            if (exit.isEmpty()) {
+                paths = outlets.connect(cell, paths, seaLevel);
+            }
             List<WaterlineReach> reaches;
             if (lakeSurfaces.containsKey(pos)) {
                 reaches = planLake(paths, upstream, exits, ground, seaLevel, cell.cellY().orElseThrow(), exit.isPresent());
@@ -57,7 +60,13 @@ final class WaterlinePlanner {
                 }
             }
         }
-        extendLakesUpriver(watershed, planned, lakeSurfaces, seaLevel, checkCancelled);
+        Map<CellPos, Integer> standingWater = new HashMap<>(lakeSurfaces);
+        outlets.water().forEach((cell, top) -> {
+            if (top.getY() >= seaLevel) {
+                standingWater.merge(cell, top.getY() + 1, Math::max);
+            }
+        });
+        extendLakesUpriver(watershed, planned, standingWater, seaLevel, checkCancelled);
         SubterraneanPlanner.Result tunnels = SubterraneanPlanner.plan(watershed, planned, ground, roofGround, lakeSurfaces.keySet(),
             seed, pos -> canStartSwallet(classified.get(pos)), checkCancelled);
         Map<CellPos, List<RiverSpline>> surfaces = SurfaceTaperPlanner.plan(watershed, tunnels.waterlines(), checkCancelled);

@@ -17,7 +17,7 @@ import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.density.DensityField;
 import org.sosly.rivertale.density.Sample;
 import org.sosly.rivertale.density.SampleCache;
-import org.sosly.rivertale.density.SampleProvider;
+import org.sosly.rivertale.density.ChunkFixture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -112,7 +112,7 @@ class FeatureTest {
         return CellCache.get().getOrComputeWithFlow(pos);
     }
 
-    private static class TestSampleProvider implements SampleProvider {
+    private static class TestSampleProvider implements ChunkFixture {
         private final Map<Long, Sample> samples = new HashMap<>();
         private int defaultHeight = 70;
 

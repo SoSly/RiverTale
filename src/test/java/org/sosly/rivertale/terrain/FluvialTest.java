@@ -24,7 +24,7 @@ import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.density.DensityField;
 import org.sosly.rivertale.density.Sample;
 import org.sosly.rivertale.density.SampleCache;
-import org.sosly.rivertale.density.SampleProvider;
+import org.sosly.rivertale.density.ChunkFixture;
 import org.sosly.rivertale.metric.Store;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -141,7 +141,7 @@ class FluvialTest {
         return new Cell(pos, Set.of(chunk));
     }
 
-    private static class TestSampleProvider implements SampleProvider {
+    private static class TestSampleProvider implements ChunkFixture {
         private final java.util.Map<Long, Sample> samples = new java.util.HashMap<>();
 
         void putSample(ChunkPos pos, Sample sample) {

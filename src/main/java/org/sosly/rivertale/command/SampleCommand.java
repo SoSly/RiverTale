@@ -89,12 +89,12 @@ public class SampleCommand {
         int y = pos.getY();
 
         player.sendSystemMessage(withTeleport("Sample " + chunk, sampleX, y, sampleZ));
-        player.sendSystemMessage(Component.literal("  ocean (RTF): " + sample.isOcean()));
+        player.sendSystemMessage(Component.literal("  ocean: " + sample.isOcean()));
         player.sendSystemMessage(Component.literal("  continents: " + format(sample.continents())));
-        player.sendSystemMessage(Component.literal("  RTF base terrain height (before erosion/smoothing): " + sample.terrainHeight()));
+        player.sendSystemMessage(Component.literal("  Estimated base terrain Y: " + sample.terrainHeight()));
         player.sendSystemMessage(Component.literal("  erosion: " + formatNullable(sample.erosion())));
-        player.sendSystemMessage(Component.literal("  ridges: " + formatNullable(sample.ridges())));
-        player.sendSystemMessage(Component.literal("  ridgesFolded: " + (sample.ridges() != null ? format(sample.ridgesFolded()) : "null")));
+        player.sendSystemMessage(Component.literal("  Source ridge signal: " + formatNullable(sample.ridges())));
+        player.sendSystemMessage(Component.literal("  Folded ridge signal (diagnostic): " + (sample.ridges() != null ? format(sample.ridgesFolded()) : "null")));
         player.sendSystemMessage(Component.literal("  temperature: " + formatNullable(sample.temperature())));
         player.sendSystemMessage(Component.literal("  vegetation: " + formatNullable(sample.vegetation())));
     }
@@ -106,7 +106,7 @@ public class SampleCommand {
 
         player.sendSystemMessage(withTeleport("=== Cell at " + cellPos + " ===", cellPos.getMiddleBlockX(), y, cellPos.getMiddleBlockZ()));
         player.sendSystemMessage(Component.literal("  Samples: " + cell.samplePositions().size()));
-        player.sendSystemMessage(Component.literal("  Average RTF base terrain height (before erosion/smoothing): " + cell.averageEstimatedTerrainHeight()));
+        player.sendSystemMessage(Component.literal("  Average estimated base terrain Y: " + cell.averageEstimatedTerrainHeight()));
         player.sendSystemMessage(Component.literal("  Average continents: " + format(cell.averageContinents())));
         player.sendSystemMessage(Component.literal("  Feature: " + cell.feature().name()));
         player.sendSystemMessage(Component.literal("  Flow directions: " + cell.flowDirections() + " (sorted by steepness)"));
@@ -114,7 +114,7 @@ public class SampleCommand {
 
         try {
             player.sendSystemMessage(Component.literal("  Average erosion: " + format(cell.averageErosion())));
-            player.sendSystemMessage(Component.literal("  Average ridges: " + format(cell.averageRidges())));
+            player.sendSystemMessage(Component.literal("  Average source ridge signal: " + format(cell.averageRidges())));
             player.sendSystemMessage(Component.literal("  Average temperature: " + format(cell.averageTemperature())));
             player.sendSystemMessage(Component.literal("  Average vegetation: " + format(cell.averageVegetation())));
         } catch (IllegalStateException e) {
