@@ -15,6 +15,7 @@ import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellType;
 import org.sosly.rivertale.cell.feature.Feature;
+import org.sosly.rivertale.cell.feature.SteepFacePlanning;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
 
@@ -59,7 +60,10 @@ final class WaterlinePlanner {
         extendLakesUpriver(watershed, planned, lakeSurfaces, seaLevel, checkCancelled);
         SubterraneanPlanner.Result tunnels = SubterraneanPlanner.plan(watershed, planned, ground, roofGround, lakeSurfaces.keySet(),
             seed, pos -> canStartSwallet(classified.get(pos)), checkCancelled);
-        return new SubterraneanPlanner.Result(SurfaceTaperPlanner.plan(watershed, tunnels.waterlines(), checkCancelled), tunnels.features());
+        Map<CellPos, List<RiverSpline>> surfaces = SurfaceTaperPlanner.plan(watershed, tunnels.waterlines(), checkCancelled);
+        Map<CellPos, List<RiverSpline>> fitted = SteepFacePlanning.fit(surfaces, watershed, pos -> classified.get(pos).cell(),
+            roofGround, checkCancelled);
+        return new SubterraneanPlanner.Result(fitted, tunnels.features());
     }
 
     private static boolean canStartSwallet(@Nullable CellData data) {

@@ -157,20 +157,50 @@ class WaterlinePlannerTest {
         Watershed topology = Watershed.fromLinks(outlet, Map.of(source, falls, falls, outlet))
             .withElevations(terrain, 0, ground).withFlowAccumulation(1, 0);
         Watershed valley = topology.withWaterlines(classified, ground, 63, 42, () -> { });
-        Watershed lake = topology.withWaterlines(classified, ground, ground, 63, 42, Map.of(), Map.of(), foot::equals, () -> { });
+        BlockPos fittedFoot = BlockPos.containing(valley.waterlineSplines(falls).get(3).pointAt(0));
+        Watershed lake = topology.withWaterlines(classified, ground, ground, 63, 42, Map.of(), Map.of(), fittedFoot::equals, () -> { });
 
         assertTrue(valley.plungePoolEnd(falls).isPresent());
         assertTrue(lake.plungePoolEnd(falls).isEmpty());
         assertTrue(valley.plungePoolEnd(outlet).isEmpty());
         assertEquals(lake.waterlineSplines(falls).stream().map(RiverSpline::previewPoints).toList(),
             valley.waterlineSplines(falls).stream().map(RiverSpline::previewPoints).toList());
-        ChunkPos chunk = new ChunkPos(foot.east(4));
+        ChunkPos chunk = new ChunkPos(fittedFoot.east(4));
         List<CarveProposal> pool = Feature.WATERFALL.handler.carve(waterfall, valley, chunk, 42);
         List<CarveProposal> normal = Feature.WATERFALL.handler.carve(waterfall, lake, chunk, 42);
         assertTrue(pool.stream().filter(cut -> cut.face() == null && cut.water() != null)
             .anyMatch(cut -> cut.water().topY() == 80 && cut.bedY() <= 75.5));
         assertEquals(77, normal.stream().filter(cut -> cut.face() == null && cut.water() != null && cut.water().topY() == 80)
             .mapToDouble(CarveProposal::bedY).min().orElseThrow(), 0.1);
+    }
+
+    @Test
+    void usesNoiseTerrainForTheWetFaceEvenWhenTheEstimatedCenterlineIsFullySupported() {
+        CellPos source = new CellPos(-1, 0);
+        CellPos falls = new CellPos(0, 0);
+        CellPos outlet = new CellPos(1, 0);
+        Map<CellPos, CellData> classified = Map.of(source, cell(source, Feature.RUN, 100),
+            falls, cell(falls, Feature.WATERFALL, 100), outlet, cell(outlet, Feature.RUN, 81));
+        PreparedRiverData data = new PreparedRiverData(Map.of(), classified, Map.of(), Map.of(), Map.of(), Map.of(), 0, 63);
+        ToIntFunction<BlockPos> estimate = ignored -> 101;
+        Watershed topology = Watershed.fromLinks(outlet, Map.of(source, falls, falls, outlet))
+            .withElevations(data, 0, estimate).withFlowAccumulation(1, 0);
+        Watershed supported = topology.withWaterlines(classified, estimate, 63, 42, () -> { });
+        RiverSpline baseline = supported.waterlineSplines(falls).get(2);
+        BlockPos middle = BlockPos.containing(baseline.pointAt(0.5));
+        ToIntFunction<BlockPos> noise = pos -> pos.getX() < middle.getX() - 1 || pos.getZ() >= middle.getZ() ? 101 : 79;
+        Watershed fitted = topology.withWaterlines(classified, estimate, noise, 63, 42, Map.of(), Map.of(), ignored -> false, () -> { });
+        RiverSpline face = fitted.waterlineSplines(falls).get(2);
+        List<Vec3> preview = face.previewPoints();
+        assertEquals(fitted.waterlineSplines(falls).get(1).pointAt(1), preview.get(0));
+        assertEquals(fitted.waterlineSplines(falls).get(3).pointAt(0), preview.get(preview.size() - 1));
+        assertTrue(preview.get(preview.size() / 2).x < baseline.pointAt(0.5).x - 1);
+        ChunkPos chunk = new ChunkPos(middle);
+        Cell cell = classified.get(falls).cell();
+        assertTrue(Feature.WATERFALL.handler.carve(cell, fitted, chunk, 42).stream()
+            .anyMatch(cut -> cut.face() != null && cut.water() == null));
+        assertFalse(Feature.WATERFALL.handler.carve(cell, supported, chunk, 42).stream()
+            .anyMatch(cut -> cut.face() != null && cut.water() == null));
     }
 
     @Test
