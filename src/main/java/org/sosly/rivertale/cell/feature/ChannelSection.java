@@ -9,6 +9,10 @@ record ChannelSection(double halfWidth, double depth) {
     // At depth three this leaves just over five blocks inside the rounded cut.
     private static final double COURSE_HALF_WIDTH = 2.75;
 
+    double wetRadius() {
+        return halfWidth * Math.sqrt(1 - 0.5 / depth);
+    }
+
     static ChannelSection course(double flow) {
         return at(flow, 1);
     }

@@ -20,6 +20,11 @@ public interface RiverSpline {
         return 0;
     }
 
+    /** Zero at a cave mouth, rising to one where the normal tunnel profile resumes. */
+    default double mouthProgressAt(double t) {
+        return 1;
+    }
+
     default RiverSpline asWaterline(int seaLevel) {
         return t -> {
             Vec3 point = pointAt(t);

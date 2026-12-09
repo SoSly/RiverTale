@@ -15,6 +15,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.core.CellPos;
+import org.sosly.rivertale.terrain.CaveSection;
 
 final class SubterraneanPlanner {
     private static final int SWALLET_COVER = 32;
@@ -62,6 +63,7 @@ final class SubterraneanPlanner {
         }
         gradeTunnels(ordered, checkCancelled);
         Map<CellPos, Feature> features = findBreakouts(ordered, ground == roofGround ? null : roofGround, seed, checkCancelled);
+        measureMouthDistances(ordered, checkCancelled);
         Map<CellPos, List<RiverSpline>> result = new HashMap<>();
         tracks.forEach((cell, paths) -> result.put(cell, paths.stream().map(track -> track.finish(seed)).toList()));
         return new Result(result, features);
@@ -187,10 +189,32 @@ final class SubterraneanPlanner {
                 node.grade = Math.min(node.grade, node.point.y);
             }
             if (node.incomingRoof && (node.next != null || node.ground - Mth.floor(node.grade) < RESURGENCE_COVER)) {
+                node.toExit = 0;
                 label(features, node.cell == null ? node.previousCell : node.cell, Feature.RESURGENCE);
             }
         }
         return features;
+    }
+
+    private static void measureMouthDistances(List<Node> nodes, Runnable checkCancelled) {
+        for (Node node : nodes) {
+            if (!node.roof) {
+                continue;
+            }
+            node.checkCell(checkCancelled);
+            if (!node.incomingRoof) {
+                node.fromEntry = 0;
+            }
+            double length = horizontalDistance(node.point, node.next.point);
+            node.next.fromEntry = Math.min(node.next.fromEntry, node.fromEntry + length);
+        }
+        for (int i = nodes.size() - 1; i >= 0; i--) {
+            Node node = nodes.get(i);
+            if (node.roof) {
+                node.checkCell(checkCancelled);
+                node.toExit = node.next.toExit + horizontalDistance(node.point, node.next.point);
+            }
+        }
     }
 
     private static void label(Map<CellPos, Feature> features, CellPos cell, Feature feature) {
@@ -254,6 +278,8 @@ final class SubterraneanPlanner {
         private boolean tunnel;
         private boolean incomingRoof;
         private boolean roof;
+        private double fromEntry = Double.POSITIVE_INFINITY;
+        private double toExit = Double.POSITIVE_INFINITY;
         private double grade;
 
         Node(Vec3 point, int ground) {
@@ -279,20 +305,31 @@ final class SubterraneanPlanner {
             double[] grades = new double[samples.length];
             boolean[] roof = new boolean[steps];
             boolean[] graded = new boolean[steps];
+            double[] mouthProgress = new double[samples.length];
             boolean changed = false;
             for (int i = 0; i < steps; i++) {
                 Node sample = samples[i];
                 grades[i] = sample.grade;
                 roof[i] = sample.roof;
+                mouthProgress[i] = CaveSection.progress(sample.fromEntry, sample.toExit);
                 graded[i] = sample.tunnel;
                 changed |= sample.tunnel;
             }
             grades[steps] = end().grade;
-            return changed ? new TunnelSpline(path, grades, roof, graded, seed) : path;
+            mouthProgress[steps] = CaveSection.progress(end().fromEntry, end().toExit);
+            return changed ? new TunnelSpline(path, grades, roof, graded, mouthProgress, seed) : path;
         }
     }
 
-    private record TunnelSpline(RiverSpline path, double[] grades, boolean[] roof, boolean[] graded, long seed) implements RiverSpline {
+    private record TunnelSpline(RiverSpline path, double[] grades, boolean[] roof, boolean[] graded,
+                                double[] mouthProgress, long seed) implements RiverSpline {
+        @Override
+        public double mouthProgressAt(double t) {
+            double u = Mth.clamp(t, 0, 1) * roof.length;
+            int i = Math.min((int) u, roof.length - 1);
+            return roof[i] ? Mth.lerp(u - i, mouthProgress[i], mouthProgress[i + 1]) : 1;
+        }
+
         @Override
         public Vec3 pointAt(double t) {
             Vec3 point = path.pointAt(t);

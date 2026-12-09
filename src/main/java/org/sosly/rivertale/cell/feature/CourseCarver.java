@@ -17,6 +17,7 @@ import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.terrain.CaveSection;
 import org.sosly.rivertale.world.RiverCurrents;
 import org.sosly.rivertale.world.RiverShaping;
 
@@ -85,7 +86,7 @@ final class CourseCarver {
         return carve(List.of(waterline), flow, flow, chunk, CommonConfig.get().cellBlocks()).stream()
             .filter(cut -> (cut.x() + 0.5 - crossing.x) * (center.x - crossing.x)
                 + (cut.z() + 0.5 - crossing.z) * (center.z - crossing.z) >= 0)
-            .map(cut -> cut.bank() == null && cut.face() == null ? cut.asBedCeiling() : cut).toList();
+            .map(cut -> Double.isFinite(cut.bedY()) ? cut.asBedCeiling() : cut).toList();
     }
 
     private static List<CarveProposal> carveSegments(List<Segment> nearby, ChunkPos chunk, @Nullable LandingProfile landing, int reach) {
@@ -192,6 +193,9 @@ final class CourseCarver {
         double t = nearest.parameter();
         RiverSpline waterline = nearest.segment().waterline();
         int clearance = waterline.tunnelClearanceAt(t);
+        if (clearance > 0) {
+            clearance = proposeCave(x, z, nearest, section, waterline.mouthProgressAt(t), waterY, clearance, proposals);
+        }
         double depth = nearest.depth(section);
         if (depth > 0.5) {
             double bedY = waterY - depth;
@@ -210,12 +214,29 @@ final class CourseCarver {
     }
 
     private static void proposeBank(int x, int z, int waterY, Projection nearest, ChannelSection section, List<CarveProposal> proposals) {
-        double wetRadius = section.halfWidth() * Math.sqrt(1 - 0.5 / section.depth());
-        double distance = Math.sqrt(nearest.distanceSquared()) - wetRadius;
-        double reach = BankProfile.channelReach(section.halfWidth());
-        if (distance < reach) {
-            proposals.add(CarveProposal.bank(x, z, waterY, Math.max(0, distance), reach));
+        BankProfile bank = bankProfile(nearest, section, waterY);
+        if (bank.distance() < bank.reach()) {
+            proposals.add(CarveProposal.bank(x, z, waterY, bank.distance(), bank.reach()));
         }
+    }
+
+    private static int proposeCave(int x, int z, Projection nearest, ChannelSection section, double progress,
+                                   int waterY, int clearance, List<CarveProposal> proposals) {
+        BankProfile bank = bankProfile(nearest, section, waterY);
+        if (bank.distance() >= bank.reach() || (progress >= 1 && bank.distance() >= CaveSection.MAX_SHOULDER)) {
+            return clearance;
+        }
+        double offset = Math.sqrt(nearest.distanceSquared());
+        CaveSection cave = CaveSection.at(x, z, offset, section.wetRadius(), clearance, progress, bank);
+        if (progress < 1 || (bank.distance() > 0 && cave.headroom() > cave.shelfRise())) {
+            proposals.add(CarveProposal.cave(x, z, cave));
+        }
+        return Math.max(1, cave.headroom());
+    }
+
+    private static BankProfile bankProfile(Projection nearest, ChannelSection section, int waterY) {
+        double distance = Math.max(0, Math.sqrt(nearest.distanceSquared()) - section.wetRadius());
+        return new BankProfile(waterY, distance, BankProfile.channelReach(section.halfWidth()));
     }
 
     @FunctionalInterface

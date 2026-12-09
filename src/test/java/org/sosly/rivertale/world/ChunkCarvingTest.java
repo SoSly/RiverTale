@@ -4,6 +4,7 @@ import com.mojang.serialization.Lifecycle;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
@@ -673,7 +674,7 @@ class ChunkCarvingTest {
             RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
             RiverCurrentStorage.set(chunk, currents);
             assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(worldX, 80, 8)).getBlock());
-            for (int y = 81; y <= 85; y++) {
+            for (int y = 81; y <= 83; y++) {
                 assertTrue(chunk.getBlockState(new BlockPos(worldX, y, 8)).isAir());
             }
             assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(worldX, 86, 8)).getBlock());
@@ -686,6 +687,116 @@ class ChunkCarvingTest {
             assertFalse(mask.test(x, 81, 8));
             assertFalse(mask.test(x, 86, 8));
         }
+    }
+
+    @Test
+    void coveredReachHasVaryingSideRecessesAndAnArchedCeilingWithoutWideningTheWater() {
+        Cell cell = new Cell(new CellPos(0, 0), Set.of()).withCellY(81).withFeature(Feature.RUN);
+        Watershed watershed = mock(Watershed.class);
+        when(watershed.flow(cell.pos())).thenReturn(OptionalDouble.of(1));
+        RiverSpline tunnel = new RiverSpline() {
+            @Override
+            public Vec3 pointAt(double t) {
+                return new Vec3(64 * t, 80, 8.5);
+            }
+
+            @Override
+            public int tunnelClearanceAt(double t) {
+                return 6;
+            }
+        };
+        when(watershed.waterlineSplines(cell.pos())).thenReturn(List.of(tunnel));
+        Set<Integer> leftWalls = new HashSet<>();
+        Set<Integer> rightWalls = new HashSet<>();
+        Set<Integer> crowns = new HashSet<>();
+        for (int chunkX : List.of(2, 1)) {
+            ProtoChunk chunk = chunk(new ChunkPos(chunkX, 0));
+            for (int x = 0; x < 16; x++) {
+                for (int z = 0; z < 16; z++) {
+                    fillColumn(chunk, x, z, z == 4 ? 82 : 105);
+                }
+            }
+            List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, chunk.getPos(), 42);
+            ChunkCarving.applyWet(chunk, chunk.getPos(), cuts, Blocks.STONE.defaultBlockState(), null);
+            for (int x = chunk.getPos().getMinBlockX(); x <= chunk.getPos().getMaxBlockX(); x++) {
+                int crown = 81;
+                while (crown <= 86 && chunk.getBlockState(new BlockPos(x, crown, 8)).isAir()) {
+                    crown++;
+                }
+                assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(x, crown, 8)).getBlock());
+                crowns.add(crown);
+                int left = 8;
+                int right = 8;
+                while (left > 0 && chunk.getBlockState(new BlockPos(x, 81, left)).isAir()) {
+                    left--;
+                }
+                while (right < 15 && chunk.getBlockState(new BlockPos(x, 81, right)).isAir()) {
+                    right++;
+                }
+                leftWalls.add(left);
+                rightWalls.add(right);
+                assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(x, 82, 4)).getBlock());
+                assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(x, crown - 1, right)).getBlock());
+                for (int z = 0; z < 16; z++) {
+                    assertEquals(Math.abs(z - 8) <= 2 ? Blocks.WATER : Blocks.STONE,
+                        chunk.getBlockState(new BlockPos(x, 80, z)).getBlock());
+                }
+            }
+        }
+        assertTrue(crowns.size() > 1);
+        assertTrue(leftWalls.size() > 1 && rightWalls.size() > 1);
+    }
+
+    @Test
+    void caveMouthArchesOverTheStreamAndBreaksUpTheWholeCliffAcrossAChunkEdge() {
+        Cell cell = new Cell(new CellPos(0, 0), Set.of()).withCellY(81).withFeature(Feature.RUN);
+        Watershed watershed = mock(Watershed.class);
+        when(watershed.flow(cell.pos())).thenReturn(OptionalDouble.of(24));
+        RiverSpline mouth = new RiverSpline() {
+            @Override
+            public Vec3 pointAt(double t) {
+                return new Vec3(32 * t, 80, 8.5);
+            }
+
+            @Override
+            public int tunnelClearanceAt(double t) {
+                return 32 * t < 12 ? 0 : 5;
+            }
+
+            @Override
+            public double mouthProgressAt(double t) {
+                return Math.max(0, (32 * t - 12) / 20);
+            }
+        };
+        when(watershed.waterlineSplines(cell.pos())).thenReturn(List.of(mouth));
+        ProtoChunk[] chunks = {chunk(new ChunkPos(0, 0)), chunk(new ChunkPos(1, 0))};
+        for (ProtoChunk chunk : List.of(chunks[1], chunks[0])) {
+            for (int x = 0; x < 16; x++) {
+                for (int z = 0; z < 16; z++) {
+                    fillColumn(chunk, x, z, 140);
+                }
+            }
+            List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, chunk.getPos(), 42);
+            ChunkCarving.applyWet(chunk, chunk.getPos(), cuts, Blocks.STONE.defaultBlockState(), null);
+        }
+        for (int x = 0; x < 32; x++) {
+            assertEquals(Blocks.STONE, chunks[x / 16].getBlockState(new BlockPos(x, 77, 8)).getBlock());
+            assertEquals(Blocks.WATER, chunks[x / 16].getBlockState(new BlockPos(x, 80, 8)).getBlock());
+        }
+        Set<Integer> upperFaceDepths = new HashSet<>();
+        for (int y = 107; y <= 140; y++) {
+            for (int z = 2; z <= 14; z++) {
+                int x = 12;
+                while (x < 32 && chunks[x / 16].getBlockState(new BlockPos(x, y, z)).isAir()) {
+                    x++;
+                }
+                assertTrue(x > 12 && x < 32);
+                upperFaceDepths.add(x);
+            }
+        }
+        assertTrue(upperFaceDepths.size() >= 5);
+        assertTrue(chunks[1].getBlockState(new BlockPos(22, 86, 8)).isAir());
+        assertEquals(Blocks.STONE, chunks[1].getBlockState(new BlockPos(22, 86, 1)).getBlock());
     }
 
     @Test

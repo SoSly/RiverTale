@@ -55,6 +55,11 @@ class SubterraneanPlannerTest {
         assertEquals(100, swallet.pointAt(4.0 / 16).y, 1e-9);
         assertEquals(94, tunnel.pointAt(8.0 / 12).y, 1e-9);
         assertEquals(swallet.pointAt(1), tunnel.pointAt(0));
+        assertEquals(0, swallet.mouthProgressAt(4.0 / 16));
+        assertEquals(swallet.mouthProgressAt(1), tunnel.mouthProgressAt(0));
+        assertTrue(tunnel.mouthProgressAt(0) > 0 && tunnel.mouthProgressAt(0) < 1);
+        assertEquals(1, tunnel.mouthProgressAt(0.5));
+        assertTrue(resurgence.mouthProgressAt(11.5 / 16) < resurgence.mouthProgressAt(10.0 / 16));
         assertEquals(89, Mth.floor(resurgence.pointAt(6.0 / 16).y));
         assertTrue(resurgence.tunnelClearanceAt(6.0 / 16) >= 3);
         assertTrue(resurgence.tunnelClearanceAt(11.5 / 16) >= 3);
@@ -123,6 +128,7 @@ class SubterraneanPlannerTest {
             assertTrue(clearance >= 3 && clearance <= 8);
             assertEquals(clearance, repeated.tunnelClearanceAt(t));
             assertEquals(clearance, tapered.tunnelClearanceAt(t));
+            assertEquals(original.mouthProgressAt(t), tapered.mouthProgressAt(t));
             min = Math.min(min, clearance);
             max = Math.max(max, clearance);
         }

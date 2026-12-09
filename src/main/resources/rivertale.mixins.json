@@ -13,6 +13,7 @@
     "ChunkMapMixin",
     "ChunkPacketCurrentMixin",
     "ChunkStatusMixin",
+    "ColumnDecoratorMixin",
     "FlowingFluidMixin",
     "LevelChunkCurrentMixin",
     "NaturalSpawnerMixin",

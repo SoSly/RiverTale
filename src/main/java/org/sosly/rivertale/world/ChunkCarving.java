@@ -45,6 +45,7 @@ final class ChunkCarving {
         double[] banks = null;
         boolean[] flooded = null;
         List<CarveProposal> faces = new ArrayList<>();
+        List<CarveProposal> cliffs = new ArrayList<>();
         List<CarveProposal> bowls = new ArrayList<>();
         for (CarveProposal proposal : proposals) {
             int x = proposal.x() - pos.getMinBlockX();
@@ -53,6 +54,16 @@ final class ChunkCarving {
                 continue;
             }
             int index = x * 16 + z;
+            if (proposal.cave() != null) {
+                int surface = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+                proposal.cave().cutSide(proposal.x(), proposal.z(), surface, cliffs);
+                int count = cliffs.size();
+                proposal.cave().cutFace(proposal.x(), proposal.z(), surface, cliffs);
+                if (reserved != null && cliffs.size() > count) {
+                    reserved.set(index);
+                }
+                continue;
+            }
             if (reserved != null && proposal.bank() == null) {
                 reserved.set(index);
             }
@@ -156,6 +167,9 @@ final class ChunkCarving {
                 painting.paint(x, z, face.minY(), face.maxY());
             }
         }
+        if (!cliffs.isEmpty()) {
+            carveCliffs(chunk, pos, cliffs, proposals);
+        }
         if (water != null) {
             if (flooded != null) {
                 water.setFloodFloors(flooded);
@@ -174,6 +188,31 @@ final class ChunkCarving {
                 int z = proposal.z() - pos.getMinBlockZ();
                 water.fill(x, z, proposal.face().minY(), proposal.face().maxY(), proposal.water().current());
             }
+        }
+    }
+
+    private static void carveCliffs(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> cliffs, List<CarveProposal> proposals) {
+        int[] protectedTops = new int[256];
+        Arrays.fill(protectedTops, chunk.getMinBuildHeight() - 1);
+        for (CarveProposal proposal : proposals) {
+            int x = proposal.x() - pos.getMinBlockX();
+            int z = proposal.z() - pos.getMinBlockZ();
+            if (x < 0 || x >= 16 || z < 0 || z >= 16 || proposal.influence() <= 0) {
+                continue;
+            }
+            int index = x * 16 + z;
+            if (Double.isFinite(proposal.bedY())) {
+                protectedTops[index] = Math.max(protectedTops[index], (int) Math.round(proposal.bedY()));
+            }
+            if (proposal.water() != null) {
+                protectedTops[index] = Math.max(protectedTops[index], proposal.water().topY());
+            }
+        }
+        for (CarveProposal cliff : cliffs) {
+            int x = cliff.x() - pos.getMinBlockX();
+            int z = cliff.z() - pos.getMinBlockZ();
+            int bottom = Math.max(cliff.face().minY(), protectedTops[x * 16 + z] + 1);
+            clear(chunk, x, z, bottom, cliff.face().maxY());
         }
     }
 
