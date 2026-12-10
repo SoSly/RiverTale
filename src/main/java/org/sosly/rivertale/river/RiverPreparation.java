@@ -8,14 +8,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.sosly.rivertale.cell.CellCache;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.core.RegionPos;
+import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.metric.Store;
 import org.sosly.rivertale.metric.Timer;
 import org.sosly.rivertale.region.RegionCache;
 import org.sosly.rivertale.region.RegionExplorer;
+import org.sosly.rivertale.region.RegionTypeCache;
 import org.sosly.rivertale.river.PreparedRiverData.Step;
 import org.sosly.rivertale.world.RiverShaping;
 
@@ -57,6 +60,29 @@ public final class RiverPreparation {
             timer.stop();
         }
     }
+
+    static Selection select(Set<RegionPos> roots, FinalizedPaths paths, Runnable checkCancelled) {
+        CommonConfig config = CommonConfig.get();
+        RiverGraph graph = RiverGraph.directed(pos -> RegionCache.get().getOrCompute(pos),
+            pos -> RegionTypeCache.get().getOrCompute(pos, SampleCache.get()),
+            pos -> CellCache.get().getOrComputeWithFlow(pos).flowDirections(), RiverShaping::preclassify,
+            config.fallbackApproachCells(), config.awayStepAllowance());
+        return select(roots, graph, paths, checkCancelled);
+    }
+
+    static Selection select(Set<RegionPos> roots, RiverGraph graph, FinalizedPaths paths, Runnable checkCancelled) {
+        Timer.Record timer = Store.getTimer(RiverPreparation.class, "prepare").start();
+        try {
+            FlowlineTracer tracer = new FlowlineTracer(graph, checkCancelled);
+            List<Flowline> selected = new RootPaths(Set.copyOf(roots), graph, source -> paths.confirm(source, tracer::trace),
+                checkCancelled).select();
+            return new Selection(graph.terrain(roots, selected, checkCancelled), selected);
+        } finally {
+            timer.stop();
+        }
+    }
+
+    record Selection(PreparedRiverData terrain, List<Flowline> paths) {}
 
     private static RiverGraph graph() {
         CommonConfig config = CommonConfig.get();

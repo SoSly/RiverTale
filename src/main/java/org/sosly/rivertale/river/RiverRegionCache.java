@@ -1,7 +1,7 @@
 package org.sosly.rivertale.river;
 
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -22,24 +22,25 @@ public final class RiverRegionCache {
     private final ThreadPoolExecutor background = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
         new LinkedBlockingQueue<>(), task -> new Thread(task, "RiverTale preparation"));
     private final ReentrantReadWriteLock buildLock = new ReentrantReadWriteLock();
-    private final BiFunction<Set<RegionPos>, Runnable, Map<RegionPos, RiverRegion>> builder;
+    private final Builder builder;
     private volatile Generation generation = new Generation(CompletableFuture.completedFuture(null));
 
     public RiverRegionCache(long meanderSeed) {
-        this((roots, checkCancelled) -> RiverNetwork.build(roots, checkCancelled, meanderSeed));
+        builder = (roots, paths, checkCancelled) -> RiverNetwork.build(roots, paths, checkCancelled, meanderSeed);
     }
 
     RiverRegionCache(BiFunction<Set<RegionPos>, Runnable, Map<RegionPos, RiverRegion>> builder) {
-        this.builder = builder;
+        this.builder = (roots, paths, checkCancelled) -> builder.apply(roots, checkCancelled);
     }
 
     public RiverRegion getReady(RegionPos pos) {
-        CompletableFuture<RiverRegion> region = generation.regions.get(pos);
-        if (region == null) {
+        CompletableFuture<Map<RegionPos, RiverRegion>> publication = generation.regions.get(pos);
+        if (publication == null) {
             return null;
         }
         try {
-            return region.getNow(null);
+            Map<RegionPos, RiverRegion> ready = publication.getNow(null);
+            return ready == null ? null : ready.get(pos);
         } catch (CompletionException | CancellationException failure) {
             return null;
         }
@@ -67,17 +68,17 @@ public final class RiverRegionCache {
     }
 
     private RiverRegion getOrBuild(Generation current, RegionPos pos) {
-        CompletableFuture<RiverRegion> existing = current.regions.get(pos);
+        CompletableFuture<Map<RegionPos, RiverRegion>> existing = current.regions.get(pos);
         if (existing != null) {
-            return existing.join();
+            return existing.join().get(pos);
         }
-        CompletableFuture<RiverRegion> claimed = new CompletableFuture<>();
-        existing = current.regions.putIfAbsent(pos, claimed);
+        CompletableFuture<Map<RegionPos, RiverRegion>> publication = new CompletableFuture<>();
+        existing = current.regions.putIfAbsent(pos, publication);
         if (existing != null) {
-            return existing.join();
+            return existing.join().get(pos);
         }
-        build(current, Map.of(pos, claimed));
-        return claimed.join();
+        build(current, new Claim(Set.of(pos), publication));
+        return publication.join().get(pos);
     }
 
     public synchronized void prepareNearby(RegionPos center) {
@@ -111,7 +112,7 @@ public final class RiverRegionCache {
 
     private void resetAndPrepare(Generation current, RegionPos center, Runnable clearCaches) {
         try {
-            Map<RegionPos, CompletableFuture<RiverRegion>> claimed;
+            Claim claimed;
             buildLock.writeLock().lock();
             try {
                 if (current != generation || background.isShutdown()) {
@@ -130,40 +131,36 @@ public final class RiverRegionCache {
         }
     }
 
-    private Map<RegionPos, CompletableFuture<RiverRegion>> claim(Generation current, Collection<RegionPos> nearby) {
-        Map<RegionPos, CompletableFuture<RiverRegion>> claimed = new HashMap<>();
+    private Claim claim(Generation current, Collection<RegionPos> nearby) {
+        Set<RegionPos> claimed = new HashSet<>();
+        CompletableFuture<Map<RegionPos, RiverRegion>> publication = new CompletableFuture<>();
         for (RegionPos pos : nearby) {
-            CompletableFuture<RiverRegion> candidate = new CompletableFuture<>();
-            if (current.regions.putIfAbsent(pos, candidate) == null) {
-                claimed.put(pos, candidate);
+            if (current.regions.putIfAbsent(pos, publication) == null) {
+                claimed.add(pos);
             }
         }
-        return claimed;
+        return new Claim(Set.copyOf(claimed), publication);
     }
 
-    private void build(Generation current, Map<RegionPos, CompletableFuture<RiverRegion>> claimed) {
-        if (claimed.isEmpty()) {
+    private void build(Generation current, Claim claim) {
+        if (claim.roots().isEmpty()) {
             return;
         }
         buildLock.readLock().lock();
         try {
             checkCurrent(current);
-            Map<RegionPos, RiverRegion> built = builder.apply(Set.copyOf(claimed.keySet()), () -> checkCurrent(current));
+            Map<RegionPos, RiverRegion> built = builder.build(claim.roots(), current.paths, () -> checkCurrent(current));
             checkCurrent(current);
-            for (RegionPos pos : claimed.keySet()) {
+            for (RegionPos pos : claim.roots()) {
                 Objects.requireNonNull(built.get(pos), "Missing built river region " + pos);
             }
-            claimed.forEach((pos, region) -> region.complete(built.get(pos)));
+            claim.publication().complete(Map.copyOf(built));
         } catch (CancellationException failure) {
-            claimed.forEach((pos, region) -> {
-                current.regions.remove(pos, region);
-                region.cancel(false);
-            });
+            claim.roots().forEach(pos -> current.regions.remove(pos, claim.publication()));
+            claim.publication().cancel(false);
         } catch (RuntimeException | Error failure) {
-            claimed.forEach((pos, region) -> {
-                current.regions.remove(pos, region);
-                region.completeExceptionally(failure);
-            });
+            claim.roots().forEach(pos -> current.regions.remove(pos, claim.publication()));
+            claim.publication().completeExceptionally(failure);
             throw failure;
         } finally {
             buildLock.readLock().unlock();
@@ -194,8 +191,16 @@ public final class RiverRegionCache {
         }
     }
 
+    @FunctionalInterface
+    private interface Builder {
+        Map<RegionPos, RiverRegion> build(Set<RegionPos> roots, FinalizedPaths paths, Runnable checkCancelled);
+    }
+
+    private record Claim(Set<RegionPos> roots, CompletableFuture<Map<RegionPos, RiverRegion>> publication) {}
+
     private static final class Generation {
-        private final ConcurrentMap<RegionPos, CompletableFuture<RiverRegion>> regions = new ConcurrentHashMap<>();
+        private final ConcurrentMap<RegionPos, CompletableFuture<Map<RegionPos, RiverRegion>>> regions = new ConcurrentHashMap<>();
+        private final FinalizedPaths paths = new FinalizedPaths();
         private final CompletableFuture<Void> reset;
 
         private Generation(CompletableFuture<Void> reset) {

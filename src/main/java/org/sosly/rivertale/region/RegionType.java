@@ -22,6 +22,10 @@ public enum RegionType {
         this.color = color;
     }
 
+    public boolean drainsTo(RegionType downstream) {
+        return (this == INLAND && downstream == FLUVIAL) || (this == FLUVIAL && downstream == COASTAL);
+    }
+
     public static RegionType classify(RegionPos pos, SampleCache sampleCache) {
         Timer.Record record = Store.getTimer(RegionType.class, "classify").start();
 

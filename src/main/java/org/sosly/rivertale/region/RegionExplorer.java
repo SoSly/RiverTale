@@ -1,10 +1,11 @@
 package org.sosly.rivertale.region;
 
+import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import net.minecraft.core.BlockPos;
-import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellCache;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.FlowDirection;
@@ -49,9 +50,9 @@ public class RegionExplorer {
 
             boolean shouldAdd = false;
             if (type == RegionType.COASTAL && neighbor.type() == RegionType.FLUVIAL) {
-                shouldAdd = borderCellsFlowToward(neighbor, currentRegion, dir.opposite());
+                shouldAdd = borderCellsFlowToward(neighbor.pos(), currentRegion.pos(), dir.opposite());
             } else if (type == RegionType.FLUVIAL && neighbor.type() == RegionType.COASTAL) {
-                shouldAdd = borderCellsFlowToward(currentRegion, neighbor, dir);
+                shouldAdd = borderCellsFlowToward(currentRegion.pos(), neighbor.pos(), dir);
             }
 
             if (!shouldAdd) {
@@ -62,6 +63,39 @@ public class RegionExplorer {
         }
 
         return workingSet;
+    }
+
+    public static Set<Region> downstream(RegionPos origin, Function<RegionPos, RegionType> types,
+                                         Function<RegionPos, Region> regions, Function<CellPos, List<FlowDirection>> flow) {
+        RegionType originType = types.apply(origin);
+        if (originType == RegionType.OCEANIC) {
+            return Set.of();
+        }
+        Set<Region> downstream = new HashSet<>();
+        Set<RegionPos> found = new HashSet<>();
+        ArrayDeque<RegionPos> pending = new ArrayDeque<>();
+        found.add(origin);
+        pending.add(origin);
+        while (!pending.isEmpty()) {
+            RegionPos current = pending.remove();
+            RegionType type = types.apply(current);
+            downstream.add(regions.apply(current));
+            if (type == RegionType.COASTAL) {
+                continue;
+            }
+            for (FlowDirection direction : FlowDirection.D4) {
+                RegionPos next = current.relative(direction);
+                if (next.containsOutOfBoundsCells() || found.contains(next) || !type.drainsTo(types.apply(next))) {
+                    continue;
+                }
+                if (originType == RegionType.FLUVIAL && !borderCellsFlowToward(current, next, direction, flow)) {
+                    continue;
+                }
+                found.add(next);
+                pending.add(next);
+            }
+        }
+        return downstream;
     }
 
     private static Set<Region> discoverInland(Region current) {
@@ -101,16 +135,17 @@ public class RegionExplorer {
         }
         return neighbors;
     }
-    private static boolean borderCellsFlowToward(Region source, Region target, FlowDirection edgeDirection) {
-        List<CellPos> borderCells = source.pos().getBorderCells(edgeDirection);
-        CellCache cellCache = CellCache.get();
+    private static boolean borderCellsFlowToward(RegionPos source, RegionPos target, FlowDirection edgeDirection) {
+        CellCache cells = CellCache.get();
+        return borderCellsFlowToward(source, target, edgeDirection, pos -> cells.getOrComputeWithFlow(pos).flowDirections());
+    }
 
-        for (CellPos cellPos : borderCells) {
-            Cell cell = cellCache.getOrComputeWithFlow(cellPos);
-
-            for (FlowDirection flowDir : cell.flowDirections()) {
+    private static boolean borderCellsFlowToward(RegionPos source, RegionPos target, FlowDirection edgeDirection,
+                                                  Function<CellPos, List<FlowDirection>> flow) {
+        for (CellPos cellPos : source.getBorderCells(edgeDirection)) {
+            for (FlowDirection flowDir : flow.apply(cellPos)) {
                 CellPos neighborPos = cellPos.relative(flowDir);
-                if (!target.pos().contains(neighborPos)) {
+                if (!target.contains(neighborPos)) {
                     continue;
                 }
                 return true;

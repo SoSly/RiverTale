@@ -23,15 +23,19 @@ import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.metric.Store;
 import org.sosly.rivertale.metric.Timer;
 import org.sosly.rivertale.region.Region;
+import org.sosly.rivertale.region.RegionExplorer;
 import org.sosly.rivertale.region.RegionType;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
 import org.sosly.rivertale.river.PreparedRiverData.Routing;
 import org.sosly.rivertale.river.PreparedRiverData.Step;
 import org.sosly.rivertale.world.RiverShaping;
 
-final class RiverGraph {
+final class RiverGraph implements TraceTerrain {
     private final Function<RegionPos, Collection<Region>> regionProvider;
     private final Function<RegionPos, Region> regionLoader;
+    private final Function<RegionPos, RegionType> typeLoader;
+    private final boolean directed;
+    private final Map<RegionPos, RegionType> types = new HashMap<>();
     private final Function<CellPos, Cell> cellLoader;
     private final Map<RegionPos, Region> preparedRegions = new HashMap<>();
     private final Map<CellPos, CellData> preparedCells = new HashMap<>();
@@ -46,11 +50,26 @@ final class RiverGraph {
     private final Map<CellPos, List<Step>> wallMoves = new HashMap<>();
     private final Map<CellPos, List<Step>> seaCuts = new HashMap<>();
     private final Map<LakePlan.Inlet, LakePlan> lakes = new HashMap<>();
+    private final Map<CellPos, Map<CellPos, LakePlan>> lakeInlets = new HashMap<>();
 
     RiverGraph(Function<RegionPos, Region> regionLoader, Function<RegionPos, Collection<Region>> regionProvider,
                Function<CellPos, Cell> cellLoader, int fallback, int awayStepAllowance) {
+        this(regionLoader, pos -> regionLoader.apply(pos).type(), regionProvider, null, cellLoader, fallback, awayStepAllowance);
+    }
+
+    static RiverGraph directed(Function<RegionPos, Region> regionLoader, Function<RegionPos, RegionType> typeLoader,
+                               Function<CellPos, List<FlowDirection>> borderFlow, Function<CellPos, Cell> cellLoader,
+                               int fallback, int awayStepAllowance) {
+        return new RiverGraph(regionLoader, typeLoader, null, borderFlow, cellLoader, fallback, awayStepAllowance);
+    }
+
+    private RiverGraph(Function<RegionPos, Region> regionLoader, Function<RegionPos, RegionType> typeLoader,
+                       Function<RegionPos, Collection<Region>> regionProvider, Function<CellPos, List<FlowDirection>> borderFlow,
+                       Function<CellPos, Cell> cellLoader, int fallback, int awayStepAllowance) {
         this.regionLoader = regionLoader;
-        this.regionProvider = regionProvider;
+        this.typeLoader = typeLoader;
+        this.directed = regionProvider == null;
+        this.regionProvider = directed ? pos -> RegionExplorer.downstream(pos, this::type, this::region, borderFlow) : regionProvider;
         this.cellLoader = cellLoader;
         this.fallbackDistanceSquared = (long) fallback * fallback;
         this.awayStepAllowance = awayStepAllowance;
@@ -62,7 +81,25 @@ final class RiverGraph {
         return preparedRegions.computeIfAbsent(pos, regionLoader);
     }
 
-    CellData cell(CellPos pos) {
+    @Override
+    public RegionType type(RegionPos pos) {
+        Region loaded = preparedRegions.get(pos);
+        return loaded == null ? types.computeIfAbsent(pos, typeLoader) : loaded.type();
+    }
+
+    boolean canCross(RegionPos from, RegionPos to) {
+        if (from.containsOutOfBoundsCells() || to.containsOutOfBoundsCells()) {
+            return false;
+        }
+        if (from.equals(to)) {
+            return type(from) != RegionType.OCEANIC;
+        }
+        long distance = Math.abs((long) from.x() - to.x()) + Math.abs((long) from.z() - to.z());
+        return distance == 1 && type(from).drainsTo(type(to));
+    }
+
+    @Override
+    public CellData cell(CellPos pos) {
         return preparedCells.computeIfAbsent(pos, key -> {
             Cell value = cellLoader.apply(key);
             return new CellData(value, value.averageEstimatedTerrainHeight());
@@ -85,10 +122,37 @@ final class RiverGraph {
         });
     }
 
-    PreparedRiverData finish() {
+    PreparedRiverData terrain(Set<RegionPos> roots, List<Flowline> paths, Runnable checkCancelled) {
+        Map<RegionPos, Region> regions = new HashMap<>();
+        Map<CellPos, CellData> cells = new HashMap<>();
+        for (RegionPos root : roots) {
+            checkCancelled.run();
+            Region region = region(root);
+            regions.put(root, region);
+            region.cells().forEach(pos -> cells.put(pos, cell(pos)));
+        }
+        for (Flowline path : paths) {
+            path.cells().forEach(pos -> retain(pos, regions, cells, checkCancelled));
+            path.lakes().forEach(lake -> lake.depths().keySet().forEach(pos -> retain(pos, regions, cells, checkCancelled)));
+        }
+        recordPreparationMetrics();
+        return new PreparedRiverData(regions, cells, Map.of(), Map.of(), Map.of(), Map.of(), awayStepAllowance, seaLevel());
+    }
+
+    private void retain(CellPos pos, Map<RegionPos, Region> regions, Map<CellPos, CellData> cells, Runnable checkCancelled) {
+        checkCancelled.run();
+        regions.put(pos.getRegion(), region(pos.getRegion()));
+        cells.put(pos, cell(pos));
+    }
+
+    private void recordPreparationMetrics() {
         Store.getDistribution(RiverPreparation.class, "regions").record(preparedRegions.size());
         Store.getDistribution(RiverPreparation.class, "cells").record(preparedCells.size());
         Store.getDistribution(RiverPreparation.class, "candidateCells").record(moves.size());
+    }
+
+    PreparedRiverData finish() {
+        recordPreparationMetrics();
         Map<CellPos, List<Step>> preparedMoves = new HashMap<>(moves);
         wallMoves.forEach((from, walls) -> {
             List<Step> combined = new ArrayList<>(steps(from));
@@ -107,7 +171,8 @@ final class RiverGraph {
             awayStepAllowance, RiverShaping.getSeaLevel(), lakes, seaCuts);
     }
 
-    Routing routing(RegionPos pos) {
+    @Override
+    public Routing routing(RegionPos pos) {
         return routing.computeIfAbsent(pos, key -> {
             region(key);
             Timer.Record timer = Store.getTimer(RiverGraph.class, "routing").start();
@@ -171,11 +236,7 @@ final class RiverGraph {
             return true;
         }
         long distance = Math.abs((long) from.pos().x() - to.pos().x()) + Math.abs((long) from.pos().z() - to.pos().z());
-        if (distance != 1) {
-            return false;
-        }
-        return (from.type() == RegionType.INLAND && to.type() == RegionType.FLUVIAL)
-            || (from.type() == RegionType.FLUVIAL && to.type() == RegionType.COASTAL);
+        return distance == 1 && from.type().drainsTo(to.type());
     }
 
     List<CellPos> predecessors(CellPos target) {
@@ -193,6 +254,9 @@ final class RiverGraph {
         List<CellPos> predecessors = new ArrayList<>();
         for (FlowDirection direction : FlowDirection.D8) {
             CellPos previous = target.relative(direction);
+            if (directed && !canCross(previous.getRegion(), target.getRegion())) {
+                continue;
+            }
             if (steps(previous).stream().noneMatch(step -> step.pos().equals(target))) {
                 continue;
             }
@@ -203,7 +267,8 @@ final class RiverGraph {
         return predecessors;
     }
 
-    int awayStepAllowance() {
+    @Override
+    public int awayStepAllowance() {
         return awayStepAllowance;
     }
 
@@ -226,15 +291,40 @@ final class RiverGraph {
     List<Step> steps(CellPos pos) {
         return moves.computeIfAbsent(pos, key -> {
             Routing local = routing(key.getRegion());
-            if (!local.allows(key) || local.termini().isEmpty() || isTerminus(key)) {
+            if (local.termini().isEmpty() || !allows(local, key) || isTerminus(key)) {
                 return List.of();
             }
             return candidates(key, nearestTerminus(key), local);
         });
     }
 
-    List<Step> seaCuts(CellPos from) {
-        if (region(from.getRegion()).type() != RegionType.COASTAL) {
+    @Override
+    public List<Step> traceSteps(CellPos pos, boolean walls) {
+        List<Step> regular = steps(pos);
+        if (!walls) {
+            return regular;
+        }
+        List<Step> wall = wallSteps(pos);
+        if (wall.isEmpty()) {
+            return regular;
+        }
+        List<Step> combined = new ArrayList<>(regular);
+        for (Step step : wall) {
+            if (regular.stream().noneMatch(next -> next.pos().equals(step.pos()))) {
+                combined.add(step);
+            }
+        }
+        return combined;
+    }
+
+    @Override
+    public int seaLevel() {
+        return RiverShaping.getSeaLevel();
+    }
+
+    @Override
+    public List<Step> seaCuts(CellPos from) {
+        if ((directed ? type(from.getRegion()) : region(from.getRegion()).type()) != RegionType.COASTAL) {
             return List.of();
         }
         return seaCuts.computeIfAbsent(from, this::coastalCandidates);
@@ -242,7 +332,7 @@ final class RiverGraph {
 
     private List<Step> coastalCandidates(CellPos from) {
         Routing local = routing(from.getRegion());
-        if (!local.allows(from) || local.oceanOutlets().isEmpty() || local.oceanOutlets().contains(from)) {
+        if (local.oceanOutlets().isEmpty() || !allows(local, from) || local.oceanOutlets().contains(from)) {
             return List.of();
         }
         CellPos target = local.oceanOutlets().stream().min(Comparator.<CellPos>comparingLong(outlet -> distanceSquared(from, outlet))
@@ -268,12 +358,16 @@ final class RiverGraph {
             if (!enableNudging || !hasDestinations(pos.getRegion()) || isTerminus(pos)) {
                 return List.of();
             }
+            Routing local = routing(pos.getRegion());
+            if (directed && !allows(local, pos)) {
+                return List.of();
+            }
             CellPos target = nearestTerminus(pos);
             long distance = distanceSquared(pos, target);
             List<Step> walls = new ArrayList<>();
             for (FlowDirection dir : FlowDirection.D8) {
                 CellPos next = pos.relative(dir);
-                if (!makesProgress(next, target, distance, routing(pos.getRegion())) || isDivide(next)) {
+                if (!makesProgress(next, target, distance, local) || isDivide(next)) {
                     continue;
                 }
                 long rise = (long) cell(next).height() - cell(pos).height();
@@ -286,11 +380,47 @@ final class RiverGraph {
         });
     }
 
-    LakePlan lake(CellPos from, Step step) {
+    @Override
+    public List<LakePlan> lakesAt(CellPos entry) {
+        return List.copyOf(lakeInlets(entry).values());
+    }
+
+    Map<CellPos, LakePlan> lakeInlets(CellPos entry) {
+        return lakeInlets.computeIfAbsent(entry, this::findLakeInlets);
+    }
+
+    private Map<CellPos, LakePlan> findLakeInlets(CellPos entry) {
+        if (CommonConfig.get().maxLakeCells() == 0 || !cell(entry).flowDirections().isEmpty() || isTerminus(entry)) {
+            return Map.of();
+        }
+        Map<CellPos, LakePlan> plans = new HashMap<>();
+        for (FlowDirection direction : FlowDirection.D8) {
+            CellPos from = entry.relative(direction);
+            if (!canCross(from.getRegion(), entry.getRegion())) {
+                continue;
+            }
+            for (Step step : steps(from)) {
+                if (!step.pos().equals(entry)) {
+                    continue;
+                }
+                LakePlan plan = lake(from, step);
+                if (plan != null) {
+                    plans.put(from, plan);
+                }
+            }
+        }
+        return Map.copyOf(plans);
+    }
+
+    @Override
+    public LakePlan lake(CellPos from, Step step) {
         CellPos entry = step.pos();
         int cap = CommonConfig.get().maxLakeCells();
+        if (cap == 0 || step.wall()) {
+            return null;
+        }
         int bottom = cell(entry).height();
-        if (cap == 0 || bottom >= cell(from).height() || isTerminus(entry) || !cell(entry).flowDirections().isEmpty()) {
+        if (bottom >= cell(from).height() || isTerminus(entry) || !cell(entry).flowDirections().isEmpty()) {
             return null;
         }
         return lakes.computeIfAbsent(new LakePlan.Inlet(from, entry), key -> {
@@ -322,7 +452,7 @@ final class RiverGraph {
         List<CellPos> neighbors = new ArrayList<>();
         for (FlowDirection dir : FlowDirection.D8) {
             CellPos next = from.relative(dir);
-            if (!next.getRegion().containsOutOfBoundsCells() && local.allows(next) && !isDivide(next)) {
+            if (!next.getRegion().containsOutOfBoundsCells() && allows(local, next) && !isDivide(next)) {
                 neighbors.add(next);
             }
         }
@@ -349,7 +479,7 @@ final class RiverGraph {
         CellData cell = cell(current);
         for (FlowDirection direction : cell.flowDirections()) {
             CellPos next = current.relative(direction);
-            if (local.allows(next)) {
+            if (allows(local, next)) {
                 candidates.put(next, new Step(next, 0, distanceSquared(next, target) < distance));
             }
         }
@@ -392,7 +522,18 @@ final class RiverGraph {
     }
 
     private boolean makesProgress(CellPos next, CellPos target, long distance, Routing local) {
-        return local.allows(next) && distanceSquared(next, target) < distance;
+        return distanceSquared(next, target) < distance && allows(local, next);
+    }
+
+    private boolean allows(Routing local, CellPos pos) {
+        if (!local.allows(pos)) {
+            return false;
+        }
+        if (!directed) {
+            return true;
+        }
+        Cell cell = cell(pos).cell();
+        return !cell.isOcean() && !cell.isBasin();
     }
 
     private static long distanceSquared(CellPos from, CellPos to) {

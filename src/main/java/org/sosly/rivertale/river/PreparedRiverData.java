@@ -10,6 +10,7 @@ import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.region.Region;
+import org.sosly.rivertale.region.RegionType;
 
 public record PreparedRiverData(
     Map<RegionPos, Region> regions,
@@ -22,7 +23,7 @@ public record PreparedRiverData(
     int seaLevel,
     Map<LakePlan.Inlet, LakePlan> lakes,
     Map<CellPos, List<Step>> seaCuts
-) {
+) implements TraceTerrain {
     public PreparedRiverData(Map<RegionPos, Region> regions, Map<CellPos, CellData> cells, Map<RegionPos, Routing> routing,
                              Map<CellPos, List<Step>> moves, Map<CellPos, List<CellPos>> incoming,
                              Map<RegionPos, List<CellPos>> sources, int awayStepAllowance, int seaLevel) {
@@ -51,16 +52,49 @@ public record PreparedRiverData(
         return require(regions, pos, "region");
     }
 
-    CellData cell(CellPos pos) {
+    @Override
+    public CellData cell(CellPos pos) {
         return require(cells, pos, "cell");
     }
 
-    Routing routing(RegionPos pos) {
+    @Override
+    public RegionType type(RegionPos pos) {
+        Region region = regions.get(pos);
+        return region == null ? RegionType.OCEANIC : region.type();
+    }
+
+    @Override
+    public Routing routing(RegionPos pos) {
         return require(routing, pos, "routing");
     }
 
     List<Step> steps(CellPos pos) {
         return require(moves, pos, "moves");
+    }
+
+    @Override
+    public List<Step> traceSteps(CellPos pos, boolean walls) {
+        return steps(pos);
+    }
+
+    @Override
+    public List<Step> seaCuts(CellPos pos) {
+        return seaCuts.getOrDefault(pos, List.of());
+    }
+
+    @Override
+    public LakePlan lake(CellPos from, Step step) {
+        return lakes.get(new LakePlan.Inlet(from, step.pos()));
+    }
+
+    @Override
+    public List<LakePlan> lakesAt(CellPos entry) {
+        return lakes.entrySet().stream().filter(plan -> plan.getKey().entry().equals(entry)).map(Map.Entry::getValue).toList();
+    }
+
+    @Override
+    public boolean canSpillThrough(CellPos pos) {
+        return moves.containsKey(pos);
     }
 
     List<CellPos> predecessors(CellPos pos) {
