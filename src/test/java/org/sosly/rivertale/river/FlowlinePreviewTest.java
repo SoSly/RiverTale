@@ -321,7 +321,12 @@ class FlowlinePreviewTest {
                 continue;
             }
             Feature base = ready.cells().get(cell.pos()).feature();
-            assertEquals(base, CellCache.get().getIfPresent(cell.pos()).feature());
+            Feature raw = CellCache.get().getIfPresent(cell.pos()).feature();
+            if (base.type == CellType.COURSE || base.type == CellType.JUNCTION) {
+                assertTrue(raw == Feature.NONE || raw == Feature.SNOWMELT);
+            } else {
+                assertEquals(base, raw);
+            }
             assertEquals(watershed.undergroundFeature(cell.pos()).orElse(base), cell.feature());
             watershed.undergroundFeature(cell.pos()).ifPresent(feature ->
                 assertEquals(feature, Feature.classify(ready.cells().get(cell.pos()).cell(), watershed).feature()));

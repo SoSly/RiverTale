@@ -83,6 +83,22 @@ public class Watershed {
         this.spillways = Set.copyOf(spillways);
     }
 
+    Map<CellPos, CellPos> links() {
+        return Collections.unmodifiableMap(downstream);
+    }
+
+    Geometry geometry() {
+        return new Geometry(elevatedCells, flows, waterlines, underground, plungePoolEnds, spillways);
+    }
+
+    Watershed withGeometry(Geometry geometry) {
+        return new Watershed(this, geometry.elevations(), geometry.flows(), geometry.waterlines(), geometry.underground(),
+            geometry.plungePoolEnds(), geometry.spillways());
+    }
+
+    record Geometry(Map<CellPos, Cell> elevations, Map<CellPos, Double> flows, Map<CellPos, List<RiverSpline>> waterlines,
+                    Map<CellPos, Feature> underground, Map<CellPos, Double> plungePoolEnds, Set<CellPos> spillways) {}
+
     public static Watershed fromLinks(CellPos terminus, Map<CellPos, CellPos> links) {
         return new Watershed(terminus, links);
     }

@@ -17,13 +17,16 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.core.RegionPos;
+import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.region.Region;
 import org.sosly.rivertale.region.RegionCache;
 import org.sosly.rivertale.region.RegionExplorer;
 import org.sosly.rivertale.region.RegionType;
+import org.sosly.rivertale.region.RegionTypeCache;
 import org.sosly.rivertale.world.RiverShaping;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -48,6 +51,7 @@ final class RiverWorld implements AutoCloseable {
     private final Map<RegionPos, Region> regions = new LinkedHashMap<>();
     private final Set<CellPos> sources = new HashSet<>();
     private final MockedStatic<RegionCache> cache;
+    private final MockedStatic<RegionTypeCache> typeCache;
     private final MockedStatic<RegionExplorer> explorer;
     private final MockedStatic<RiverShaping> shaping;
     private Function<RegionPos, Collection<Region>> discovered = pos -> regions.values();
@@ -60,9 +64,15 @@ final class RiverWorld implements AutoCloseable {
             .thenAnswer(call -> regions.getOrDefault(call.getArgument(0), new Region(call.getArgument(0), RegionType.OCEANIC)));
         cache = mockStatic(RegionCache.class);
         cache.when(RegionCache::get).thenReturn(regionCache);
+        RegionTypeCache regionTypes = mock(RegionTypeCache.class);
+        when(regionTypes.getOrCompute(any(RegionPos.class), nullable(SampleCache.class)))
+            .thenAnswer(call -> regionCache.getOrCompute(call.getArgument(0)).type());
+        typeCache = mockStatic(RegionTypeCache.class);
+        typeCache.when(RegionTypeCache::get).thenReturn(regionTypes);
         explorer = mockStatic(RegionExplorer.class);
         explorer.when(() -> RegionExplorer.discover(any(BlockPos.class)))
             .thenAnswer(call -> new LinkedHashSet<>(discovered.apply(new RegionPos((BlockPos) call.getArgument(0)))));
+        explorer.when(() -> RegionExplorer.downstream(any(), any(), any(), any())).thenCallRealMethod();
         shaping = mockStatic(RiverShaping.class, this::shape);
     }
 
@@ -117,6 +127,7 @@ final class RiverWorld implements AutoCloseable {
     public void close() {
         shaping.close();
         explorer.close();
+        typeCache.close();
         cache.close();
     }
 

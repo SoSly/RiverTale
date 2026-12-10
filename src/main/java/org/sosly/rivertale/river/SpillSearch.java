@@ -1,11 +1,8 @@
 package org.sosly.rivertale.river;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.core.CellPos;
@@ -13,12 +10,16 @@ import org.sosly.rivertale.river.PreparedRiverData.Step;
 
 /** Identifies downstream searches that see the same barriers, regardless of how the river arrived. */
 final class SpillSearch {
-    private final PreparedRiverData data;
-    private final Map<CellPos, List<LakePlan>> lakes = new HashMap<>();
+    private final TraceTerrain data;
+    private final Runnable checkCancelled;
 
-    SpillSearch(PreparedRiverData data) {
+    SpillSearch(TraceTerrain data) {
+        this(data, () -> { });
+    }
+
+    SpillSearch(TraceTerrain data, Runnable checkCancelled) {
         this.data = data;
-        data.lakes().forEach((inlet, plan) -> lakes.computeIfAbsent(inlet.entry(), key -> new ArrayList<>()).add(plan));
+        this.checkCancelled = checkCancelled;
     }
 
     Outlet outlet(CellPos lip, Set<CellPos> excluded) {
@@ -29,13 +30,15 @@ final class SpillSearch {
         pending.add(lip);
         boolean shore = false;
         while (!pending.isEmpty()) {
+            checkCancelled.run();
             CellPos pos = pending.remove();
             if (data.routing(pos.getRegion()).terminusCells().contains(pos)) {
                 shore = true;
                 continue;
             }
-            for (Step step : data.moves().getOrDefault(pos, List.of())) {
-                if (!data.moves().containsKey(step.pos()) || data.cell(step.pos()).feature() == Feature.DIVIDE
+            List<Step> steps = data.canSpillThrough(pos) ? data.traceSteps(pos, true) : List.of();
+            for (Step step : steps) {
+                if (!data.canSpillThrough(step.pos()) || data.cell(step.pos()).feature() == Feature.DIVIDE
                     || (pos.equals(lip) && data.cell(step.pos()).height() >= data.cell(lip).height())) {
                     continue;
                 }
@@ -45,7 +48,7 @@ final class SpillSearch {
                     pending.add(step.pos());
                 }
             }
-            for (LakePlan lake : lakes.getOrDefault(pos, List.of())) {
+            for (LakePlan lake : data.lakesAt(pos)) {
                 for (CellPos member : lake.closed().keySet()) {
                     if (excluded.contains(member)) {
                         barriers.add(member);

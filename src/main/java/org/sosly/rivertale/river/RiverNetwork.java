@@ -39,28 +39,33 @@ final class RiverNetwork {
     }
 
     static Map<RegionPos, RiverRegion> build(Set<RegionPos> roots, Runnable checkCancelled, long meanderSeed) {
+        return build(roots, new FinalizedPaths(), checkCancelled, meanderSeed);
+    }
+
+    static Map<RegionPos, RiverRegion> build(Set<RegionPos> roots, FinalizedPaths paths, Runnable checkCancelled, long meanderSeed) {
         Timer.Record timer = Store.getAlwaysOnTimer(RiverNetwork.class, "build").start();
         try {
-            PreparedRiverData data = RiverPreparation.prepare(roots, checkCancelled);
+            RiverPreparation.Selection selected = RiverPreparation.select(roots, paths, checkCancelled);
             SampleProvider terrain = SampleCache.get().provider();
             ToIntFunction<BlockPos> ground = pos -> terrain.estimatedHeight(pos.getX(), pos.getZ());
-            return assemble(roots, data, ground, terrain::shoreOutlet, meanderSeed, checkCancelled);
+            return assemble(roots, selected, ground, terrain::shoreOutlet, meanderSeed, checkCancelled, paths);
         } finally {
             timer.stop();
         }
     }
 
     static Map<RegionPos, RiverRegion> assemble(Set<RegionPos> roots, PreparedRiverData data, ToIntFunction<BlockPos> crossingHeight) {
-        return assemble(roots, data, crossingHeight, shore -> Optional.empty(), 0, () -> { });
+        FlowlinePreparation.Result traced = FlowlinePreparation.prepare(roots, new FlowlineTracer(data), () -> { });
+        RiverPreparation.Selection selection = new RiverPreparation.Selection(data, WatershedPreparation.gather(traced));
+        return assemble(roots, selection, crossingHeight, shore -> Optional.empty(), 0, () -> { }, null);
     }
 
-    private static Map<RegionPos, RiverRegion> assemble(Set<RegionPos> roots, PreparedRiverData data, ToIntFunction<BlockPos> ground,
-                                                        Function<Boundary, Optional<BlockPos>> shoreOutlet, long meanderSeed,
-                                                        Runnable checkCancelled) {
+    static Map<RegionPos, RiverRegion> assemble(Set<RegionPos> roots, RiverPreparation.Selection selected, ToIntFunction<BlockPos> ground,
+                                                Function<Boundary, Optional<BlockPos>> shoreOutlet, long meanderSeed,
+                                                Runnable checkCancelled, @Nullable FinalizedPaths finalized) {
         checkCancelled.run();
-        FlowlinePreparation.Result traced = FlowlinePreparation.prepare(roots, new FlowlineTracer(data), checkCancelled);
-        checkCancelled.run();
-        List<Flowline> tracedPaths = WatershedPreparation.gather(traced);
+        PreparedRiverData data = selected.terrain();
+        List<Flowline> tracedPaths = selected.paths();
         Map<ChunkPos, int[]> estimated = new HashMap<>();
         Function<ChunkPos, int[]> lakeGround = chunk -> estimated.computeIfAbsent(chunk, pos -> LakeFloodplain.sample(pos, ground));
         Set<List<CellPos>> forcedRoutes = new HashSet<>();
@@ -73,9 +78,12 @@ final class RiverNetwork {
         while (true) {
             Drainage drainage = retainDrainage(roots, paths, data, lakeGround, meanderSeed, checkCancelled);
             ShoreOutlets seaCrossings = shoreOutlets(drainage.flowlines(), forcedRoutes, drainage.data(), shoreOutlet);
-            ReachPlan plan = planWatersheds(drainage, ground, seaCrossings, meanderSeed, checkCancelled);
+            ReachPlan plan = planWatersheds(drainage, ground, seaCrossings, meanderSeed, checkCancelled, finalized);
             Set<Set<CellPos>> drainedLakes = swalletLakes(drainage.lakes(), plan.watersheds(), checkCancelled);
             if (drainedLakes.isEmpty()) {
+                if (finalized != null) {
+                    finalized.retain(plan.geometry());
+                }
                 return snapshots(roots, drainage, plan.classified(), plan.watersheds());
             }
             paths = removeLakes(drainage.flowlines(), drainedLakes);
@@ -83,22 +91,55 @@ final class RiverNetwork {
     }
 
     private static ReachPlan planWatersheds(Drainage drainage, ToIntFunction<BlockPos> ground, ShoreOutlets seaCrossings,
-                                             long seed, Runnable checkCancelled) {
-        PreparedRiverData data = drainage.data();
+                                             long seed, Runnable checkCancelled, @Nullable FinalizedPaths finalized) {
         Floods floods = drainage.floods();
         List<Watershed> watersheds = new ArrayList<>();
-        CommonConfig config = CommonConfig.get();
-        for (Watershed watershed : drainage.topology()) {
+        Map<CellPos, CellData> classified = new HashMap<>();
+        Map<FinalizedPaths.Context, FinalizedPaths.Geometry> geometries = new HashMap<>();
+        for (Watershed topology : drainage.topology()) {
             checkCancelled.run();
-            watersheds.add(watershed.withElevations(data, config.riseRunRatio(), ground, floods.surfaces())
-                .withFlowAccumulation(config.sourceFlow(), config.flowPerCell()));
+            ShoreOutlets outlets = outletsFor(topology, seaCrossings);
+            FinalizedPaths.Context context = new FinalizedPaths.Context(topology.links(), outlets, drainage.lakes(),
+                floods.surfaces(), floods.primaryByChunk());
+            FinalizedPaths.Geometry geometry = finalized == null ? null : finalized.geometry(context);
+            if (geometry == null) {
+                geometry = planGeometry(topology, drainage, ground, outlets, seed, checkCancelled, finalized == null);
+                geometries.put(context, geometry);
+            }
+            classified.putAll(geometry.classified());
+            watersheds.add(topology.withGeometry(geometry.reaches()));
         }
-        checkCancelled.run();
-        Map<CellPos, CellData> classified = qualifyWatersheds(watersheds, data, checkCancelled);
-        int seaLevel = data.seaLevel();
-        List<Watershed> planned = watersheds.stream().map(watershed -> watershed.withWaterlines(classified, ground, seaLevel,
-            seed, floods.surfaces(), seaCrossings, floods::contains, checkCancelled)).toList();
-        return new ReachPlan(classified, planned);
+        return new ReachPlan(classified, watersheds, geometries);
+    }
+
+    private static ShoreOutlets outletsFor(Watershed topology, ShoreOutlets outlets) {
+        Map<CellPos, CellPos> crossings = new HashMap<>();
+        Map<CellPos, BlockPos> water = new HashMap<>();
+        outlets.crossings().forEach((pos, crossing) -> {
+            if (topology.contains(pos)) {
+                crossings.put(pos, crossing);
+            }
+        });
+        outlets.water().forEach((pos, point) -> {
+            if (topology.contains(pos)) {
+                water.put(pos, point);
+            }
+        });
+        return new ShoreOutlets(Map.copyOf(crossings), Map.copyOf(water));
+    }
+
+    private static FinalizedPaths.Geometry planGeometry(Watershed topology, Drainage drainage, ToIntFunction<BlockPos> ground,
+                                                         ShoreOutlets outlets, long seed, Runnable checkCancelled,
+                                                         boolean legacyClassification) {
+        PreparedRiverData data = drainage.data();
+        Floods floods = drainage.floods();
+        CommonConfig config = CommonConfig.get();
+        Watershed elevated = topology.withElevations(data, config.riseRunRatio(), ground, floods.surfaces())
+            .withFlowAccumulation(config.sourceFlow(), config.flowPerCell());
+        Map<CellPos, CellData> classified = qualifyWatershed(elevated, data, checkCancelled, legacyClassification);
+        Watershed planned = elevated.withWaterlines(classified, ground, data.seaLevel(), seed, floods.surfaces(), outlets,
+            floods::contains, checkCancelled);
+        return new FinalizedPaths.Geometry(planned.geometry(), classified);
     }
 
     private static Set<Set<CellPos>> swalletLakes(List<Lake> lakes, List<Watershed> watersheds, Runnable checkCancelled) {
@@ -299,7 +340,8 @@ final class RiverNetwork {
     private record Drainage(PreparedRiverData data, List<Flowline> flowlines, List<Watershed> topology, List<Lake> lakes,
                             Floods floods) {}
 
-    private record ReachPlan(Map<CellPos, CellData> classified, List<Watershed> watersheds) {}
+    private record ReachPlan(Map<CellPos, CellData> classified, List<Watershed> watersheds,
+                             Map<FinalizedPaths.Context, FinalizedPaths.Geometry> geometry) {}
 
     private record Floods(Map<CellPos, Integer> surfaces, Map<RegionPos, Map<ChunkPos, List<Fill>>> regions,
                           Map<ChunkPos, List<Fill>> primaryByChunk, Set<CellPos> rejected) {
@@ -350,20 +392,21 @@ final class RiverNetwork {
         return false;
     }
 
-    private static Map<CellPos, CellData> qualifyWatersheds(List<Watershed> watersheds, PreparedRiverData data, Runnable checkCancelled) {
+    private static Map<CellPos, CellData> qualifyWatershed(Watershed watershed, PreparedRiverData data,
+                                                         Runnable checkCancelled, boolean legacyClassification) {
         Map<CellPos, CellData> classified = new HashMap<>();
-        for (Watershed watershed : watersheds) {
-            List<CellPos> cells = watershed.outletToSources();
-            Collections.reverse(cells);
-            for (CellPos pos : cells) {
-                checkCancelled.run();
-                CellData cell = data.cell(pos);
-                Cell elevated = watershed.elevatedCell(pos);
-                if (elevated.feature() == Feature.NONE || elevated.feature() == Feature.SNOWMELT) {
-                    elevated = elevated.withFeature(RiverShaping.qualify(pos, watershed).feature());
-                }
-                classified.put(pos, new CellData(elevated, cell.height()));
+        List<CellPos> cells = watershed.outletToSources();
+        Collections.reverse(cells);
+        for (CellPos pos : cells) {
+            checkCancelled.run();
+            CellData cell = data.cell(pos);
+            Cell elevated = watershed.elevatedCell(pos);
+            if (elevated.feature() == Feature.NONE || elevated.feature() == Feature.SNOWMELT) {
+                Feature feature = legacyClassification ? RiverShaping.qualify(pos, watershed).feature()
+                    : Feature.classify(elevated, watershed).feature();
+                elevated = elevated.withFeature(feature);
             }
+            classified.put(pos, new CellData(elevated, cell.height()));
         }
         return classified;
     }

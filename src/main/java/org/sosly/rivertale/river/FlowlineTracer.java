@@ -27,7 +27,9 @@ import org.sosly.rivertale.river.PreparedRiverData.Routing;
 import org.sosly.rivertale.river.PreparedRiverData.Step;
 
 public class FlowlineTracer {
-    private final PreparedRiverData data;
+    private final TraceTerrain data;
+    private final Runnable checkCancelled;
+    private final boolean reuseOutlets;
     private final int awayStepAllowance;
     private final int maxBacktrack = CommonConfig.get().maxBacktrackCells();
     private final int maxBacktrackRise = CommonConfig.get().maxBacktrackRise();
@@ -35,30 +37,36 @@ public class FlowlineTracer {
     private final Map<Arrival, Step> outlets = new ConcurrentHashMap<>();
 
     public FlowlineTracer(PreparedRiverData data) {
+        this(data, () -> { });
+    }
+
+    FlowlineTracer(TraceTerrain data, Runnable checkCancelled) {
         this.data = data;
-        this.spillSearch = new SpillSearch(data);
+        this.checkCancelled = checkCancelled;
+        this.reuseOutlets = data instanceof PreparedRiverData;
+        this.spillSearch = new SpillSearch(data, checkCancelled);
         this.awayStepAllowance = data.awayStepAllowance();
     }
 
     PreparedRiverData data() {
-        return data;
+        return (PreparedRiverData) data;
     }
 
     Region region(RegionPos pos) {
-        return data.region(pos);
+        return data().region(pos);
     }
 
     List<RegionPos> preparedSourceRegions() {
-        return data.sources().entrySet().stream().filter(entry -> !entry.getValue().isEmpty())
+        return data().sources().entrySet().stream().filter(entry -> !entry.getValue().isEmpty())
             .map(Map.Entry::getKey).toList();
     }
 
     List<CellPos> sources(RegionPos pos) {
-        return data.sources(pos);
+        return data().sources(pos);
     }
 
     List<CellPos> predecessors(CellPos pos) {
-        return data.predecessors(pos);
+        return data().predecessors(pos);
     }
 
     int awayStepAllowance() {
@@ -78,7 +86,7 @@ public class FlowlineTracer {
     }
 
     private List<Step> steps(CellPos pos) {
-        return data.steps(pos);
+        return data.traceSteps(pos, true);
     }
 
     private boolean isDivide(CellPos pos) {
@@ -90,8 +98,7 @@ public class FlowlineTracer {
     }
 
     private boolean isCoastal(CellPos pos) {
-        Region region = data.regions().get(pos.getRegion());
-        return region != null && region.type() == RegionType.COASTAL;
+        return data.type(pos.getRegion()) == RegionType.COASTAL;
     }
 
     public Flowline trace(CellPos source) {
@@ -224,6 +231,7 @@ public class FlowlineTracer {
             Arrival start = new Arrival(source, 0, false);
             lake = null;
             while (!pending.isEmpty()) {
+                checkCancelled.run();
                 Node current = pending.remove();
                 if (!withinWindow(current.choices) || !canSwitchTo(current)) {
                     continue;
@@ -245,23 +253,24 @@ public class FlowlineTracer {
                 if (reachedOutlet(current.arrival.cell)) {
                     List<CellPos> cells = path(current.arrival, List.of());
                     publish(cells);
-                    return finish(cells, stepsBetween(cells));
+                    return finish(cells);
                 }
-                if (search == Search.NATURAL && !data.seaCuts().getOrDefault(current.arrival.cell, List.of()).isEmpty()) {
+                if (search == Search.NATURAL && !data.seaCuts(current.arrival.cell).isEmpty()) {
                     cutStart = current.arrival;
                 }
                 Set<CellPos> ancestors = used(current.arrival);
                 ancestors.remove(current.arrival.cell);
                 ancestors.addAll(blocked);
-                List<CellPos> joined = search == Search.NATURAL && blocked.isEmpty() ? follow(current.arrival, new HashSet<>(ancestors)) : null;
+                List<CellPos> joined = reuseOutlets && search == Search.NATURAL && blocked.isEmpty()
+                    ? follow(current.arrival, new HashSet<>(ancestors)) : null;
                 if (joined != null && joined.size() > 1) {
                     List<CellPos> cells = path(current.arrival, joined.subList(1, joined.size()));
                     publish(cells);
-                    return finish(cells, stepsBetween(cells));
+                    return finish(cells);
                 }
-                List<Step> candidates = searchSteps(current.arrival.cell);
+                List<Step> candidates = searchSteps(current.arrival.cell, current.arrival.wall);
                 if (search == Search.NATURAL && current.parent != null) {
-                    LakePlan lake = data.lakes().get(new LakePlan.Inlet(current.parent.cell, current.arrival.cell));
+                    LakePlan lake = data.lake(current.parent.cell, current.step);
                     if (lake != null) {
                         pending.add(new Node(current.arrival, extend(current.choices, candidates.size()), order++, current.parent, null, lake));
                     }
@@ -290,11 +299,11 @@ public class FlowlineTracer {
             return isTerminus(pos);
         }
 
-        private List<Step> searchSteps(CellPos pos) {
+        private List<Step> searchSteps(CellPos pos, boolean walls) {
             if (search == Search.CUT) {
-                return data.seaCuts().getOrDefault(pos, List.of());
+                return data.seaCuts(pos);
             }
-            return steps(pos);
+            return data.traceSteps(pos, walls);
         }
 
         private boolean canSwitchTo(Node next) {
@@ -329,19 +338,22 @@ public class FlowlineTracer {
             }
         }
 
-        private Flowline finish(List<CellPos> cells, List<Step> chosen) {
-            List<Integer> away = new ArrayList<>();
-            away.add(0);
-            for (Step step : chosen) {
-                int previous = away.get(away.size() - 1);
-                away.add(step.approaching() ? 0 : previous + 1);
+        private Flowline finish(List<CellPos> cells) {
+            if (CommonConfig.get().enableMetrics()) {
+                List<Step> chosen = stepsBetween(cells);
+                List<Integer> away = new ArrayList<>();
+                away.add(0);
+                for (Step step : chosen) {
+                    int previous = away.get(away.size() - 1);
+                    away.add(step.approaching() ? 0 : previous + 1);
+                }
+                recordChosen(chosen, away);
             }
-            recordChosen(chosen, away);
             return new Flowline(cells, cells.get(cells.size() - 1), true);
         }
 
         private void publish(List<CellPos> cells) {
-            if (search == Search.CUT || !blocked.isEmpty()) {
+            if (!reuseOutlets || search == Search.CUT || !blocked.isEmpty()) {
                 return;
             }
             List<Step> chosen = stepsBetween(cells);
@@ -357,16 +369,9 @@ public class FlowlineTracer {
             for (int i = 0; i < cells.size() - 1; i++) {
                 CellPos from = cells.get(i);
                 CellPos to = cells.get(i + 1);
-                Step match = null;
-                for (Step step : searchSteps(from)) {
-                    if (step.pos().equals(to)) {
-                        match = step;
-                        break;
-                    }
-                }
-                if (match == null) {
-                    throw new IllegalStateException("Stored river step is no longer legal at " + from);
-                }
+                Step match = searchSteps(from, false).stream().filter(step -> step.pos().equals(to)).findFirst()
+                    .orElseGet(() -> searchSteps(from, true).stream().filter(step -> step.pos().equals(to)).findFirst()
+                        .orElseThrow(() -> new IllegalStateException("Stored river step is no longer legal at " + from)));
                 chosen.add(match);
             }
             return chosen;
@@ -456,6 +461,7 @@ public class FlowlineTracer {
         Flowline find(CellPos source) {
             stack.push(new Segment(new Notes(source), new Passage(List.of(), List.of(), Set.of()), null));
             while (!stack.isEmpty()) {
+                checkCancelled.run();
                 Segment segment = stack.element();
                 if (!segment.outlets.isEmpty()) {
                     OutletTask task = segment.outlets.remove();
@@ -524,6 +530,7 @@ public class FlowlineTracer {
             Map<CellPos, CellPos> parents = new HashMap<>();
             pending.add(rim);
             while (!pending.isEmpty()) {
+                checkCancelled.run();
                 CellPos pos = pending.remove();
                 if (routing(pos.getRegion()).oceanOutlets().contains(pos)) {
                     List<CellPos> outlet = new ArrayList<>();
@@ -535,7 +542,7 @@ public class FlowlineTracer {
                     channel.addAll(outlet);
                     return new Flowline(channel, pos, true, passage.lakes());
                 }
-                for (Step step : data.seaCuts().getOrDefault(pos, List.of())) {
+                for (Step step : data.seaCuts(pos)) {
                     CellPos next = step.pos();
                     if (!isDivide(next) && visited.add(next)) {
                         parents.put(next, pos);
@@ -600,9 +607,10 @@ public class FlowlineTracer {
             Set<CellPos> visited = new HashSet<>(approach);
             pending.add(approach);
             while (!pending.isEmpty()) {
+                checkCancelled.run();
                 List<CellPos> path = pending.remove();
                 CellPos rim = path.get(path.size() - 1);
-                if (data.seaCuts().getOrDefault(rim, List.of()).stream().anyMatch(step -> !wet.contains(step.pos()))) {
+                if (data.seaCuts(rim).stream().anyMatch(step -> !wet.contains(step.pos()))) {
                     lakeCuts.add(new CutStart(passage, path));
                 }
                 for (FlowDirection direction : FlowDirection.D8) {

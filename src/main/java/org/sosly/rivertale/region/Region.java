@@ -18,7 +18,6 @@ import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.networking.Message;
 import org.sosly.rivertale.terrain.Coastal;
 import org.sosly.rivertale.terrain.Fluvial;
-import org.sosly.rivertale.world.RiverShaping;
 
 public record Region(RegionPos pos, RegionType type, List<Boundary> boundaries) {
 
@@ -28,16 +27,12 @@ public record Region(RegionPos pos, RegionType type, List<Boundary> boundaries) 
 
     static Region create(RegionPos pos, CellCache cellCache, SampleCache sampleCache) {
         RegionType type = RegionTypeCache.get().getOrCompute(pos, sampleCache);
-        Region region = new Region(pos, type);
-        for (CellPos cellPos : region.cells()) {
-            RiverShaping.preclassify(cellPos);
-        }
         List<Boundary> boundaries = switch (type) {
             case COASTAL -> Coastal.boundaries(pos, cellCache);
             case FLUVIAL, INLAND -> Fluvial.boundaries(pos, cellCache);
             default -> List.of();
         };
-        return region.withBoundaries(boundaries);
+        return new Region(pos, type, boundaries);
     }
 
     public Region withBoundaries(List<Boundary> boundaries) {
