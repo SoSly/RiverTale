@@ -27,7 +27,7 @@ public interface SampleProvider {
         return !sample.isOcean() && sample.terrainHeight() < seaLevel;
     }
 
-    /** A pre-generation standing-water column to join, with the Y of its top water block. */
+    /** A pre-generation estimate of where to join standing water, at the expected water surface Y. */
     default Optional<BlockPos> shoreOutlet(Boundary shore) {
         return Optional.empty();
     }

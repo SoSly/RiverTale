@@ -23,29 +23,38 @@ import org.sosly.rivertale.metric.Timer;
 final class LithosphereSamples implements SampleProvider {
     private static final double BLOCKS_PER_DENSITY = 144; // sloped_cheese: 4 density units over 576 blocks
     private static final double OCEAN_CONTINENTALNESS = -0.19;
-    private final NoiseRouter router;
+    private static final double SOURCE_TEMPERATURE_CUTOFF = -0.5;
+    private static final int COOLING_START_Y = 80;
+    private static final double COOLING_PER_BLOCK = 0.05 / 40;
+    private static final double SEEP_MIN_VEGETATION = 0.3;
+    private final DensityFunction continents;
+    private final DensityFunction erosion;
     private final DensityFunction orogeny;
+    private final DensityFunction temperature;
+    private final DensityFunction vegetation;
     private final int sea;
     private final int minY;
     private final int maxY;
     private final LoadingCache<Long, Double> lattice;
     private final LithosphereShore shoreline;
 
-    private final LithosphereWeather weather;
-
     LithosphereSamples(NoiseRouter router, DensityFunction slope, DensityFunction orogeny, int sea, int minY, int maxY,
-                       LithosphereShore shoreline, LithosphereWeather weather) {
-        this.weather = weather;
+                       LithosphereShore shoreline) {
         this.shoreline = shoreline;
-        this.router = router;
-        this.orogeny = orogeny;
+        LithosphereDensityCache cache = new LithosphereDensityCache();
+        this.temperature = router.temperature().mapAll(cache);
+        this.vegetation = router.vegetation().mapAll(cache);
+        this.continents = router.continents().mapAll(cache);
+        this.erosion = router.erosion().mapAll(cache);
+        this.orogeny = orogeny.mapAll(cache);
+        DensityFunction directSlope = cache.mapSlope(slope);
         this.sea = sea;
         this.minY = minY;
         this.maxY = maxY;
         lattice = CacheBuilder.newBuilder().maximumSize(32768).build(new CacheLoader<>() {
             @Override
             public Double load(Long key) {
-                return sea + BLOCKS_PER_DENSITY * slope.compute(new SinglePointContext(ChunkPos.getX(key), sea, ChunkPos.getZ(key)));
+                return sea + BLOCKS_PER_DENSITY * directSlope.compute(new SinglePointContext(ChunkPos.getX(key), sea, ChunkPos.getZ(key)));
             }
         });
     }
@@ -58,9 +67,9 @@ final class LithosphereSamples implements SampleProvider {
             int z = pos.getMiddleBlockZ();
             SinglePointContext point = new SinglePointContext(x, sea, z);
             int y = baseHeight(x, z);
-            double continents = router.continents().compute(point);
-            return new Sample(pos, continents, y, y < sea - 1 && continents < OCEAN_CONTINENTALNESS, router.erosion().compute(point),
-                orogeny.compute(point), router.temperature().compute(point), router.vegetation().compute(point));
+            double continentalness = continents.compute(point);
+            return new Sample(pos, continentalness, y, y < sea - 1 && continentalness < OCEAN_CONTINENTALNESS, erosion.compute(point),
+                orogeny.compute(point), temperature.compute(point), vegetation.compute(point));
         } finally {
             timer.stop();
         }
@@ -73,12 +82,26 @@ final class LithosphereSamples implements SampleProvider {
 
     @Override
     public boolean isSnowBearing(Cell cell, SourceConfig config) {
-        return majority(cell, weather::snowy);
+        return majority(cell, LithosphereSamples::votesSnow);
+    }
+
+    private static boolean votesSnow(Sample sample) {
+        return temperatureScore(sample) < SOURCE_TEMPERATURE_CUTOFF;
     }
 
     @Override
     public boolean isSeepTerrain(Cell cell, SourceConfig config) {
-        return !cell.isOcean() && !cell.isBasin() && majority(cell, weather::humidRain);
+        return !cell.isOcean() && !cell.isBasin() && majority(cell, LithosphereSamples::votesSeep);
+    }
+
+    private static boolean votesSeep(Sample sample) {
+        return sample.vegetation() >= SEEP_MIN_VEGETATION && temperatureScore(sample) > SOURCE_TEMPERATURE_CUTOFF;
+    }
+
+    private static double temperatureScore(Sample sample) {
+        int surfaceY = sample.terrainHeight() + 1;
+        double cooling = COOLING_PER_BLOCK * Math.max(0, surfaceY - COOLING_START_Y);
+        return sample.temperature() - cooling;
     }
 
     private boolean majority(Cell cell, Predicate<Sample> qualifies) {

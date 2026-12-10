@@ -3,28 +3,18 @@ package org.sosly.rivertale.lithosphere;
 import java.util.Optional;
 import java.util.function.IntBinaryOperator;
 import net.minecraft.core.BlockPos;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.LevelHeightAccessor;
-import net.minecraft.world.level.NoiseColumn;
-import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
-import net.minecraft.world.level.levelgen.RandomState;
 import org.sosly.rivertale.core.Boundary;
 
 final class LithosphereShore {
-    private final NoiseBasedChunkGenerator generator;
-    private final LevelHeightAccessor height;
-    private final RandomState random;
+    private final int sea;
 
-    LithosphereShore(NoiseBasedChunkGenerator generator, LevelHeightAccessor height, RandomState random) {
-        this.generator = generator;
-        this.height = height;
-        this.random = random;
+    LithosphereShore(int sea) {
+        this.sea = sea;
     }
 
     Optional<BlockPos> find(Boundary shore, IntBinaryOperator estimate) {
-        int sea = generator.getSeaLevel();
         BlockPos from = shore.land().getMiddleBlockPosition(sea);
         // The middle chunk's sample is among those that actually qualified the water cell.
         BlockPos to = new ChunkPos(shore.water().getMiddleBlockPosition(sea)).getMiddleBlockPosition(sea);
@@ -33,19 +23,8 @@ final class LithosphereShore {
             double t = (double) i / steps;
             int x = Mth.floor(Mth.lerp(t, from.getX(), to.getX()));
             int z = Mth.floor(Mth.lerp(t, from.getZ(), to.getZ()));
-            if (estimate.applyAsInt(x, z) >= sea - 1) {
-                continue;
-            }
-            NoiseColumn column = generator.getBaseColumn(x, z, height, random);
-            for (int y = height.getMaxBuildHeight() - 1; y >= height.getMinBuildHeight(); y--) {
-                var block = column.getBlock(y);
-                if (block.isAir()) {
-                    continue;
-                }
-                if (block.getFluidState().is(FluidTags.WATER)) {
-                    return Optional.of(new BlockPos(x, y, z));
-                }
-                break;
+            if (estimate.applyAsInt(x, z) < sea - 1) {
+                return Optional.of(new BlockPos(x, sea - 1, z));
             }
         }
         return Optional.empty();

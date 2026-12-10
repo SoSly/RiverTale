@@ -27,7 +27,6 @@ final class MetricsReport {
             new NamedMetric("Fluvial_boundaries", "Fluvial boundaries"),
             new NamedMetric("Feature_classify", "Cell feature classification"),
             new NamedMetric("SampleProvider_sampleCore", "Terrain sampling"),
-            new NamedMetric("LithosphereSamples_surfaceBiome", "Lithosphere surface biome lookup"),
             new NamedMetric("SampleProvider_centerlineHeight", "Centerline height samples")
         )),
         new Stage(new NamedMetric("FlowlinePreparation_prepare", "Prepare flowlines"), "FlowlinePreparation", List.of(

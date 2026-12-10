@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
-import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -28,7 +27,7 @@ final class SubterraneanPlanner {
     private SubterraneanPlanner() {}
 
     static Result plan(Watershed watershed, Map<CellPos, ? extends List<? extends RiverSpline>> waterlines,
-                       ToIntFunction<BlockPos> ground, ToIntFunction<BlockPos> roofGround, Set<CellPos> lakes, long seed,
+                       ToIntFunction<BlockPos> ground, Set<CellPos> lakes, long seed,
                        Predicate<CellPos> canStartIn, Runnable checkCancelled) {
         List<CellPos> cells = watershed.outletToSources();
         Collections.reverse(cells);
@@ -62,7 +61,7 @@ final class SubterraneanPlanner {
             return new Result(unchanged, Map.of());
         }
         gradeTunnels(ordered, checkCancelled);
-        Map<CellPos, Feature> features = findBreakouts(ordered, ground == roofGround ? null : roofGround, seed, checkCancelled);
+        Map<CellPos, Feature> features = findBreakouts(ordered, seed, checkCancelled);
         measureMouthDistances(ordered, checkCancelled);
         Map<CellPos, List<RiverSpline>> result = new HashMap<>();
         tracks.forEach((cell, paths) -> result.put(cell, paths.stream().map(track -> track.finish(seed)).toList()));
@@ -164,8 +163,7 @@ final class SubterraneanPlanner {
         }
     }
 
-    private static Map<CellPos, Feature> findBreakouts(List<Node> nodes, @Nullable ToIntFunction<BlockPos> roofGround,
-                                                      long seed, Runnable checkCancelled) {
+    private static Map<CellPos, Feature> findBreakouts(List<Node> nodes, long seed, Runnable checkCancelled) {
         Map<CellPos, Feature> features = new HashMap<>();
         for (Node node : nodes) {
             if (node.cell != null) {
@@ -173,10 +171,9 @@ final class SubterraneanPlanner {
                 node.next.previousCell = node.cell;
             }
             if (node.tunnel && (!node.incomingTunnel || node.incomingRoof)) {
-                int surface = roofGround == null ? node.ground : roofGround.applyAsInt(column(node.point));
                 int roofY = Mth.floor(node.grade) + clearance(node.point, seed);
-                node.roof = roofY < surface;
-                if (!node.roof && node.grade >= surface) {
+                node.roof = roofY < node.ground;
+                if (!node.roof && node.grade >= node.ground) {
                     node.grade = Math.min(node.grade, node.point.y);
                 }
             }

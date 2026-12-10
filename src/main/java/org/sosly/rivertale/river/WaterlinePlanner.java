@@ -14,7 +14,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellType;
-import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.cell.feature.SteepFacePlanning;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
@@ -23,7 +22,7 @@ final class WaterlinePlanner {
     private WaterlinePlanner() {}
 
     static SubterraneanPlanner.Result plan(Watershed watershed, Map<CellPos, CellData> classified,
-                                           ToIntFunction<BlockPos> ground, ToIntFunction<BlockPos> roofGround, int seaLevel, long seed,
+                                           ToIntFunction<BlockPos> ground, int seaLevel, long seed,
                                            Map<CellPos, Integer> lakeSurfaces, ShoreOutlets outlets,
                                            Runnable checkCancelled) {
         List<CellPos> ordered = watershed.outletToSources();
@@ -67,11 +66,11 @@ final class WaterlinePlanner {
             }
         });
         extendLakesUpriver(watershed, planned, standingWater, seaLevel, checkCancelled);
-        SubterraneanPlanner.Result tunnels = SubterraneanPlanner.plan(watershed, planned, ground, roofGround, lakeSurfaces.keySet(),
+        SubterraneanPlanner.Result tunnels = SubterraneanPlanner.plan(watershed, planned, ground, lakeSurfaces.keySet(),
             seed, pos -> canStartSwallet(classified.get(pos)), checkCancelled);
         Map<CellPos, List<RiverSpline>> surfaces = SurfaceTaperPlanner.plan(watershed, tunnels.waterlines(), checkCancelled);
         Map<CellPos, List<RiverSpline>> fitted = SteepFacePlanning.fit(surfaces, watershed, pos -> classified.get(pos).cell(),
-            roofGround, checkCancelled);
+            checkCancelled);
         return new SubterraneanPlanner.Result(fitted, tunnels.features());
     }
 
@@ -79,8 +78,7 @@ final class WaterlinePlanner {
         if (data == null) {
             return true;
         }
-        Feature feature = data.feature();
-        return feature.type != CellType.SOURCE && feature != Feature.WATERFALL;
+        return data.feature().type != CellType.SOURCE;
     }
 
     private static void extendLakesUpriver(Watershed watershed, Map<CellPos, List<WaterlineReach>> planned,

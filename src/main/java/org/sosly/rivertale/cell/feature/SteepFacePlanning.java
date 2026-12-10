@@ -9,8 +9,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.function.Function;
-import java.util.function.ToIntFunction;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellType;
@@ -23,17 +21,17 @@ public final class SteepFacePlanning {
     private SteepFacePlanning() {}
 
     public static Map<CellPos, List<RiverSpline>> fit(Map<CellPos, List<RiverSpline>> courses, Watershed watershed,
-                                                      Function<CellPos, Cell> cells, ToIntFunction<BlockPos> ground, Runnable checkCancelled) {
+                                                      Function<CellPos, Cell> cells, Runnable checkCancelled) {
         Map<CellPos, List<RiverSpline>> result = new HashMap<>();
         courses.forEach((pos, paths) -> {
             checkCancelled.run();
             result.put(pos, tracks(cells.apply(pos), watershed, paths));
         });
-        connect(result, ground, checkCancelled);
+        connect(result, checkCancelled);
         return result;
     }
 
-    static void connect(Map<CellPos, List<RiverSpline>> courses, ToIntFunction<BlockPos> ground, Runnable checkCancelled) {
+    static void connect(Map<CellPos, List<RiverSpline>> courses, Runnable checkCancelled) {
         Map<Join, List<RiverSpline>> entries = new HashMap<>();
         Map<Join, List<RiverSpline>> exits = new HashMap<>();
         for (List<RiverSpline> paths : courses.values()) {
@@ -56,7 +54,7 @@ public final class SteepFacePlanning {
         for (List<RiverSpline> paths : courses.values()) {
             for (RiverSpline path : paths) {
                 if (path instanceof FaceInset start && !previous.containsKey(start)) {
-                    FallTransition transition = new FallTransition(ground);
+                    FallTransition transition = new FallTransition();
                     for (FaceInset reach = start; reach != null; reach = next.get(reach)) {
                         checkCancelled.run();
                         transition.append(reach);

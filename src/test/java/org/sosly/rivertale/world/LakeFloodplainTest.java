@@ -1,6 +1,7 @@
 package org.sosly.rivertale.world;
 
 import java.util.BitSet;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
@@ -8,6 +9,7 @@ import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.feature.Feature;
+import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.Flowline.Lake;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
@@ -38,6 +40,20 @@ class LakeFloodplainTest {
         assertTrue(floods(lake, 33, Z));
         assertFalse(floods(lake, 34, Z));
         assertFalse(floods(lake, 35, Z));
+    }
+
+    @Test
+    void seedingDoesNotLoadTerrainForAnEmptyUnreachedChunk() {
+        int reach = LakeCarver.searchReach(CommonConfig.get().cellBlocks());
+        ChunkPos outerCorner = new ChunkPos((MEMBER.getMinBlockX() - reach) >> 4, (MEMBER.getMinBlockZ() - reach) >> 4);
+        Set<ChunkPos> sampled = new HashSet<>();
+        LakeFloodplain.Result lake = LakeFloodplain.plan(LAKE, MEMBERS, chunk -> {
+            assertTrue(sampled.add(chunk), "Loaded terrain twice for " + chunk);
+            return LakeFloodplain.sample(chunk, point -> 100);
+        }, 42, 79, 62, ignored -> false, () -> { });
+
+        assertTrue(floods(lake, MEMBER.getMiddleBlockX(), Z));
+        assertFalse(sampled.contains(outerCorner));
     }
 
     @Test

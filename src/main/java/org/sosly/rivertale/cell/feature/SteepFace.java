@@ -9,8 +9,8 @@ import org.sosly.rivertale.world.RiverCurrents;
 
 final class SteepFace {
     private static final double JOINT_OVERLAP = 0.5;
-    static final double OUTWARD_CLEARANCE = 1;
-    static final int EXTRA_INWARD_DEPTH = 1;
+    private static final double OUTWARD_CLEARANCE = 1;
+    private static final int EXTRA_INWARD_DEPTH = 1;
 
     private SteepFace() {}
 

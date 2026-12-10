@@ -18,15 +18,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 
 class FaceInsetTest {
     private final RiverSpline descent = t -> new Vec3(16.5 + 4 * t, 114 - 20 * t, 8.5);
     private final ToIntFunction<BlockPos> hillside = pos -> pos.getX() < 16 || pos.getZ() >= 8 ? 120 : 90;
 
     @Test
-    void oneExposedEdgeMovesTheWholeFaceBackAcrossTheChunkSeamNotTowardTheSupportedSide() {
-        RiverSpline fitted = fit(descent, hillside);
+    void setbackMovesTheWholeFaceUpstreamAcrossTheChunkSeam() {
+        RiverSpline fitted = chain(descent, 1).get(1);
         FaceInset.Fitted face = assertInstanceOf(FaceInset.Fitted.class, fitted);
         List<Vec3> preview = face.previewPoints();
         Vec3 middle = preview.get(preview.size() / 2);
@@ -55,25 +54,26 @@ class FaceInsetTest {
     }
 
     @Test
-    void requiredSetbackDependsOnTerrainNotWhichBankIsExposed() {
-        FaceInset.Fitted near = assertInstanceOf(FaceInset.Fitted.class, fit(descent,
-            pos -> pos.getX() < 18 || pos.getZ() >= 8 ? 120 : 90));
-        FaceInset.Fitted far = assertInstanceOf(FaceInset.Fitted.class, fit(descent, hillside));
-        FaceInset.Fitted mirrored = assertInstanceOf(FaceInset.Fitted.class, fit(descent,
-            pos -> pos.getX() < 16 || pos.getZ() <= 8 ? 120 : 90));
-        assertTrue(near.pointAt(0.5).x > far.pointAt(0.5).x);
-        assertEquals(far.pointAt(0.5), mirrored.pointAt(0.5));
+    void steepFacesUseOneAndAHalfChannelDepthsRoundedUp() {
+        Vec3 lip = descent.pointAt(0);
+        assertEquals(lip.add(-5, 0, 0), chain(descent, 1).get(1).pointAt(0));
+        assertEquals(lip.add(-8, 0, 0), chain(descent, 200).get(1).pointAt(0));
     }
 
     @Test
-    void rockBackedAndFreelyDroppingFacesKeepTheirOriginalGeometry() {
-        assertSame(descent, fit(descent, ignored -> 120));
-        assertSame(descent, fit(descent, ignored -> 70));
-        assertSame(descent, fit(descent, pos -> pos.getX() <= 16 ? 114 : 90));
+    void shortSteepReachBlendsTheSetbackBetweenPinnedEndpoints() {
+        Map<CellPos, List<RiverSpline>> courses = new HashMap<>();
+        CellPos pos = new CellPos(0, 0);
+        courses.put(pos, List.of(new FaceInset(descent, 48, 1, 1, Profile.COURSE)));
+        SteepFacePlanning.connect(courses, () -> { });
+        RiverSpline fitted = courses.get(pos).get(0);
+        assertEquals(descent.pointAt(0), fitted.pointAt(0));
+        assertEquals(descent.pointAt(1), fitted.pointAt(1));
+        assertEquals(descent.pointAt(0.5).x - 1, fitted.pointAt(0.5).x, 1e-9);
     }
 
     @Test
-    void gentleAndRoofedPathsNeverSampleTheFaceTerrain() {
+    void gentleAndRoofedPathsKeepTheirOriginalGeometry() {
         RiverSpline gentle = t -> new Vec3(2 + 16 * t, 101 - 2 * t, 7);
         RiverSpline tunnel = new RiverSpline() {
             @Override
@@ -86,13 +86,13 @@ class FaceInsetTest {
                 return 3;
             }
         };
-        assertSame(gentle, fit(gentle, ignored -> fail("sampled gentle terrain")));
-        assertSame(tunnel, fit(tunnel, ignored -> fail("sampled tunnel terrain")));
+        assertSame(gentle, chain(gentle, 1).get(1));
+        assertSame(tunnel, chain(tunnel, 1).get(1));
     }
 
     @Test
     void carriedSetbackMovesBothJoinsAndTheAdjacentBedsWithoutReversingFlow() {
-        List<RiverSpline> paths = chain(descent, hillside);
+        List<RiverSpline> paths = chain(descent, 1);
         RiverSpline approach = paths.get(0);
         RiverSpline face = paths.get(1);
         RiverSpline landing = paths.get(2);
@@ -118,7 +118,7 @@ class FaceInsetTest {
         List<RiverSpline> original = List.of(t -> lip.add(14, 9, -14).lerp(lip, t), t -> lip.lerp(foot, t),
             t -> foot.lerp(foot.add(-14, -7, 14), t));
         ToIntFunction<BlockPos> slope = pos -> Math.max(165, (int) Math.floor(190 + 2.6 * (pos.getX() + 64)));
-        List<RiverSpline> fitted = connect(original, slope);
+        List<RiverSpline> fitted = connect(original, 1);
         Vec3 join = fitted.get(1).pointAt(0);
         assertEquals(fitted.get(0).pointAt(1), join);
         assertEquals(fitted.get(2).pointAt(0), fitted.get(1).pointAt(1));
@@ -134,8 +134,7 @@ class FaceInsetTest {
         Vec3 lip = new Vec3(-64, 190, -256);
         Vec3 foot = lip.add(-9, -25, 9);
         RiverSpline approach = t -> lip.add(14, 0, -14).lerp(lip, t);
-        List<RiverSpline> paths = connect(List.of(approach, t -> lip.lerp(foot, t), t -> foot.lerp(foot.add(-14, -7, 14), t)),
-            pos -> Math.max(165, (int) Math.floor(190 + 2.6 * (pos.getX() + 64))));
+        List<RiverSpline> paths = connect(List.of(approach, t -> lip.lerp(foot, t), t -> foot.lerp(foot.add(-14, -7, 14), t)), 1);
         RiverSpline upper = paths.get(0);
         Vec3 join = upper.pointAt(1);
         Vec3 along = join.subtract(upper.pointAt(0.99));
@@ -181,22 +180,18 @@ class FaceInsetTest {
         return exposed;
     }
 
-    private RiverSpline fit(RiverSpline path, ToIntFunction<BlockPos> ground) {
-        return chain(path, ground).get(1);
-    }
-
-    private List<RiverSpline> chain(RiverSpline path, ToIntFunction<BlockPos> ground) {
+    private List<RiverSpline> chain(RiverSpline path, double flow) {
         RiverSpline upper = t -> path.pointAt(0).add(18 * (t - 1), 0, 0);
         RiverSpline lower = t -> path.pointAt(1).add(18 * t, 0, 0);
-        return connect(List.of(upper, path, lower), ground);
+        return connect(List.of(upper, path, lower), flow);
     }
 
-    private List<RiverSpline> connect(List<RiverSpline> paths, ToIntFunction<BlockPos> ground) {
+    private List<RiverSpline> connect(List<RiverSpline> paths, double flow) {
         Map<CellPos, List<RiverSpline>> cells = new HashMap<>();
         for (int i = 0; i < paths.size(); i++) {
-            cells.put(new CellPos(i, 0), List.of(new FaceInset(paths.get(i), 48, 1, 1, Profile.COURSE)));
+            cells.put(new CellPos(i, 0), List.of(new FaceInset(paths.get(i), 48, flow, flow, Profile.COURSE)));
         }
-        SteepFacePlanning.connect(cells, ground, () -> { });
+        SteepFacePlanning.connect(cells, () -> { });
         return List.of(cells.get(new CellPos(0, 0)).get(0), cells.get(new CellPos(1, 0)).get(0), cells.get(new CellPos(2, 0)).get(0));
     }
 

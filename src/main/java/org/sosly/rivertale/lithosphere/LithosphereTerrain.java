@@ -45,7 +45,7 @@ public final class LithosphereTerrain {
         int sea = generator.getSeaLevel();
         LithosphereSamples samples = new LithosphereSamples(random.router(), slope.get().mapAll(seed),
             orogeny.get().mapAll(seed), sea, level.getMinBuildHeight(), level.getMaxBuildHeight(),
-            new LithosphereShore(generator, level, random), new LithosphereWeather(generator.getBiomeSource(), random.sampler()));
+            new LithosphereShore(sea));
         if (generator.getBiomeSource() instanceof NativeRiverBiomes biomes) {
             biomes.rivertaleRemoveNativeRivers();
         }

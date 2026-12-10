@@ -14,7 +14,6 @@ import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext;
 import net.minecraft.world.level.levelgen.DensityFunctions;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraftforge.event.RegisterGameTestsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.ModList;
@@ -24,7 +23,6 @@ import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.river.RiverRegionCache;
-import org.sosly.rivertale.world.LakeTerrain;
 import org.sosly.rivertale.world.RiverCurrentStorage;
 import org.sosly.rivertale.world.RiverCurrents;
 import org.sosly.rivertale.world.RiverShaping;
@@ -136,9 +134,7 @@ public class LithosphereGameTest {
         ServerLevel level = test.getLevel();
         var source = level.getChunkSource();
         RegionPos region = new RegionPos(new BlockPos(95, 74, -224));
-        var generator = (NoiseBasedChunkGenerator) source.getGenerator();
-        var regions = new RiverRegionCache(BiomeManager.obfuscateSeed(level.getSeed()),
-            new LakeTerrain(source.randomState(), generator.generatorSettings().value(), level));
+        var regions = new RiverRegionCache(BiomeManager.obfuscateSeed(level.getSeed()));
         try {
             var ready = regions.getOrBuild(region);
             for (var flowline : ready.flowlines()) {

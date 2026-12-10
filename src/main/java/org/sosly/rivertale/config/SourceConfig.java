@@ -56,13 +56,13 @@ public record SourceConfig(
         Spec(ForgeConfigSpec.Builder builder) {
             snowmeltMinHeight = builder.comment("Minimum absolute Y for snowmelt sources (inclusive).")
                 .defineInRange("snowmeltMinHeight", DEFAULT.snowmeltMinHeight(), Integer.MIN_VALUE, Integer.MAX_VALUE);
-            snowmeltMaxTemperature = builder.comment("RTF snowmelt requires sampled temperature below this value (exclusive). Lithosphere uses surface snowfall.")
+            snowmeltMaxTemperature = builder.comment("RTF snowmelt requires sampled temperature below this value (exclusive). Lithosphere uses a fixed -0.5 cutoff after elevation correction.")
                 .defineInRange("snowmeltMaxTemperature", DEFAULT.snowmeltMaxTemperature(), -Double.MAX_VALUE, Double.MAX_VALUE);
             springMinGrade = builder.comment("Minimum downhill grade from a spring to a land neighbor (vertical drop / horizontal distance, inclusive).")
                 .defineInRange("springMinGrade", DEFAULT.springMinGrade(), 0.0, Double.MAX_VALUE);
             springMaxRidges = builder.comment("Spring sources require sampled ridges below this value (exclusive).")
                 .defineInRange("springMaxRidges", DEFAULT.springMaxRidges(), -Double.MAX_VALUE, Double.MAX_VALUE);
-            seepMinVegetation = builder.comment("RTF seeps require sampled vegetation/moisture above this value (exclusive). Lithosphere uses humid surface rain.")
+            seepMinVegetation = builder.comment("RTF seeps require sampled vegetation/moisture above this value (exclusive). Lithosphere uses fixed thresholds: vegetation at least 0.3 and elevation-adjusted temperature above -0.5.")
                 .defineInRange("seepMinVegetation", DEFAULT.seepMinVegetation(), -Double.MAX_VALUE, Double.MAX_VALUE);
             seepMaxErosion = builder.comment("RTF seeps require sampled erosion below this value (exclusive). Not used on Lithosphere.")
                 .defineInRange("seepMaxErosion", DEFAULT.seepMaxErosion(), -Double.MAX_VALUE, Double.MAX_VALUE);
