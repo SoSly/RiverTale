@@ -63,7 +63,7 @@ class WaterlinePlannerTest {
         for (int localTop : List.of(61, 62, 72)) {
             BlockPos wet = new BlockPos(shore.getMaxBlockX() + 3, localTop, shore.getMiddleBlockZ());
             var targets = new ShoreOutlets(Map.of(), Map.of(shore, wet));
-            var plan = topology.withWaterlines(cells, pos -> pos.getX() < wet.getX() ? 90 : 55, pos -> 90,
+            var plan = topology.withWaterlines(cells, pos -> pos.getX() < wet.getX() ? 90 : 55,
                 63, 1L, Map.of(), targets, ignored -> false, () -> { });
             var reaches = plan.waterlineSplines(shore);
             assertEquals(wet, BlockPos.containing(reaches.get(reaches.size() - 1).pointAt(1)));
@@ -174,7 +174,8 @@ class WaterlinePlannerTest {
             .withElevations(terrain, 0, ground).withFlowAccumulation(1, 0);
         Watershed valley = topology.withWaterlines(classified, ground, 63, 42, () -> { });
         BlockPos fittedFoot = BlockPos.containing(valley.waterlineSplines(falls).get(3).pointAt(0));
-        Watershed lake = topology.withWaterlines(classified, ground, ground, 63, 42, Map.of(), Map.of(), fittedFoot::equals, () -> { });
+        Watershed lake = topology.withWaterlines(classified, ground, 63, 42, Map.of(), new ShoreOutlets(Map.of(), Map.of()),
+            fittedFoot::equals, () -> { });
 
         assertTrue(valley.plungePoolEnd(falls).isPresent());
         assertTrue(lake.plungePoolEnd(falls).isEmpty());
@@ -191,7 +192,7 @@ class WaterlinePlannerTest {
     }
 
     @Test
-    void usesNoiseTerrainForTheWetFaceEvenWhenTheEstimatedCenterlineIsFullySupported() {
+    void setsTheWetFaceBackEvenWhenTheEstimatedCenterlineIsFullySupported() {
         CellPos source = new CellPos(-1, 0);
         CellPos falls = new CellPos(0, 0);
         CellPos outlet = new CellPos(1, 0);
@@ -201,21 +202,17 @@ class WaterlinePlannerTest {
         ToIntFunction<BlockPos> estimate = ignored -> 101;
         Watershed topology = Watershed.fromLinks(outlet, Map.of(source, falls, falls, outlet))
             .withElevations(data, 0, estimate).withFlowAccumulation(1, 0);
-        Watershed supported = topology.withWaterlines(classified, estimate, 63, 42, () -> { });
-        RiverSpline baseline = supported.waterlineSplines(falls).get(2);
-        BlockPos middle = BlockPos.containing(baseline.pointAt(0.5));
-        ToIntFunction<BlockPos> noise = pos -> pos.getX() < middle.getX() - 1 || pos.getZ() >= middle.getZ() ? 101 : 79;
-        Watershed fitted = topology.withWaterlines(classified, estimate, noise, 63, 42, Map.of(), Map.of(), ignored -> false, () -> { });
+        Watershed fitted = topology.withWaterlines(classified, estimate, 63, 42, () -> { });
         RiverSpline face = fitted.waterlineSplines(falls).get(2);
+        Cell cell = classified.get(falls).cell();
+        RiverSpline raw = Feature.WATERFALL.handler.buildWaterlineSplines(cell,
+            List.of(classified.get(source).cell()), Optional.of(classified.get(outlet).cell()), 42, 63).get(2);
         List<Vec3> preview = face.previewPoints();
         assertEquals(fitted.waterlineSplines(falls).get(1).pointAt(1), preview.get(0));
         assertEquals(fitted.waterlineSplines(falls).get(3).pointAt(0), preview.get(preview.size() - 1));
-        assertTrue(preview.get(preview.size() / 2).x < baseline.pointAt(0.5).x - 1);
-        ChunkPos chunk = new ChunkPos(middle);
-        Cell cell = classified.get(falls).cell();
+        assertTrue(face.pointAt(0.5).x < raw.pointAt(0.5).x);
+        ChunkPos chunk = new ChunkPos(BlockPos.containing(face.pointAt(0.5)));
         assertTrue(Feature.WATERFALL.handler.carve(cell, fitted, chunk, 42).stream()
-            .anyMatch(cut -> cut.face() != null && cut.water() == null));
-        assertFalse(Feature.WATERFALL.handler.carve(cell, supported, chunk, 42).stream()
             .anyMatch(cut -> cut.face() != null && cut.water() == null));
     }
 
@@ -237,7 +234,7 @@ class WaterlinePlannerTest {
     }
 
     @Test
-    void coveredWaterfallStaysOpenUntilSwalletStartsInTheNextCell() {
+    void qualifyingCoverStartsSwalletInTheWaterfallCellWithoutClosingTheSource() {
         CellPos source = new CellPos(3, 0);
         CellPos falls = new CellPos(2, 0);
         CellPos mountain = new CellPos(1, 0);
@@ -248,8 +245,9 @@ class WaterlinePlannerTest {
         Watershed plan = topology.withWaterlines(classified, pos -> pos.getX() > valley.getMiddleBlockX() ? 160 : 89,
             63, 42, () -> { });
 
-        assertOpenCell(plan, falls, Feature.WATERFALL);
-        assertStartsDownstream(plan, mountain);
+        assertOpenCell(plan, source, Feature.SNOWMELT);
+        assertEquals(Optional.of(Feature.SWALLET), plan.undergroundFeature(falls));
+        assertTrue(plan.waterlineSplines(falls).stream().anyMatch(reach -> reach.tunnelClearanceAt(0.5) > 0));
     }
 
     private static void assertOpenCell(Watershed plan, CellPos cell, Feature feature) {

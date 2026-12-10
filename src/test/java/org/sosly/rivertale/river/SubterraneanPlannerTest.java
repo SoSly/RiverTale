@@ -1,5 +1,6 @@
 package org.sosly.rivertale.river;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -70,16 +71,20 @@ class SubterraneanPlannerTest {
     }
 
     @Test
-    void reopeningEarlyRequiresTheActualTunnelCeilingToReachTheSurface() {
+    void reopensEarlyWhenTheGradedCeilingReachesPreviouslySampledGround() {
         Map<CellPos, List<RiverSpline>> waterlines = Map.of(
             A, List.of(line(0, 8, 100, 100), line(8, 16, 100, 88)), B, List.of(line(16, 32, 88, 88)),
             C, List.of(line(32, 48, 88, 88)), D, List.of(line(48, 64, 88, 88)));
-        ToIntFunction<BlockPos> estimate = pos -> pos.getX() < 4 ? 120 : pos.getX() < 56 ? 140 : 97;
-        ToIntFunction<BlockPos> roofGround = pos -> pos.getX() == 20 ? 98 : estimate.applyAsInt(pos);
-        SubterraneanPlanner.Result plan = SubterraneanPlanner.plan(CHAIN, waterlines, estimate, roofGround,
-            Set.of(), 42, ignored -> true, () -> { });
-        assertEquals(Feature.RESURGENCE, plan.features().get(B));
-        assertEquals(2, plan.features().size());
+        Set<BlockPos> sampled = new HashSet<>();
+        SubterraneanPlanner.Result plan = plan(CHAIN, waterlines, pos -> {
+            assertTrue(sampled.add(pos), "resampled ground at " + pos);
+            int x = pos.getX();
+            if (x == 20) {
+                return 98;
+            }
+            return x < 4 ? 120 : x < 56 ? 140 : 97;
+        });
+        assertEquals(Map.of(A, Feature.SWALLET, B, Feature.RESURGENCE), plan.features());
         assertTrue(reach(plan, B).tunnelClearanceAt(3.5 / 16) >= 3);
         assertEquals(0, reach(plan, B).tunnelClearanceAt(4.0 / 16));
         assertEquals(0, reach(plan, C).tunnelClearanceAt(0.5));
@@ -159,7 +164,7 @@ class SubterraneanPlannerTest {
 
     private static SubterraneanPlanner.Result plan(Watershed watershed, Map<CellPos, List<RiverSpline>> paths,
                                                     ToIntFunction<BlockPos> ground) {
-        return SubterraneanPlanner.plan(watershed, paths, ground, ground, Set.of(), 42, ignored -> true, () -> { });
+        return SubterraneanPlanner.plan(watershed, paths, ground, Set.of(), 42, ignored -> true, () -> { });
     }
 
     private static RiverSpline line(double start, double end, double y, double exitY) {

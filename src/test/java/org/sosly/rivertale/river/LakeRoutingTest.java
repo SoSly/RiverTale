@@ -18,6 +18,8 @@ import org.sosly.rivertale.core.Boundary;
 import org.sosly.rivertale.core.BoundaryType;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.FlowDirection;
+import org.sosly.rivertale.density.SampleCache;
+import org.sosly.rivertale.density.SampleProvider;
 import org.sosly.rivertale.region.Region;
 import org.sosly.rivertale.region.RegionType;
 
@@ -26,7 +28,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 class LakeRoutingTest {
     private final CellPos source = new CellPos(2, 3);
@@ -105,6 +110,27 @@ class LakeRoutingTest {
         assertEquals(127, watershed.waterlineSplines(entry).get(0).pointAt(0).y);
         assertEquals(spillway.pointAt(1), watershed.waterlineSplines(sill).get(0).pointAt(0));
         assertEquals(62, watershed.waterlineSplines(outlet).get(0).pointAt(1).y);
+    }
+
+    @Test
+    void buildUsesEstimatesForLakeFloodingAndDownstreamSwallets() {
+        cell(lip, 124, FlowDirection.WEST);
+        cell(new CellPos(4, 1), 125, FlowDirection.SOUTHWEST);
+        cell(new CellPos(5, 1), 128, FlowDirection.WEST);
+        CellPos sill = new CellPos(4, 3);
+        BlockPos entrance = source.getCrossingBlockPosition(entry, 0);
+        BlockPos exit = entry.getCrossingBlockPosition(sill, 0);
+        ToIntFunction<BlockPos> openGround = pos -> pos.equals(entrance) || pos.equals(exit) ? 117 : 131;
+        RiverRegion retained = buildWithEstimates(openGround);
+        RiverRegion drained = buildWithEstimates(pos -> sill.equals(new CellPos(pos)) && !pos.equals(exit)
+            ? 170 : openGround.applyAsInt(pos));
+
+        assertFalse(retained.lakeFills().isEmpty());
+        assertTrue(retained.watershedAt(source).hasSpillway(entry));
+        assertTrue(retained.watershedAt(source).undergroundFeature(sill).isEmpty());
+        assertTrue(drained.lakeFills().isEmpty());
+        assertFalse(drained.watershedAt(source).hasSpillway(entry));
+        assertEquals(retained.flowlines().get(0).cells(), drained.flowlines().get(0).cells());
     }
 
     @Test
@@ -315,6 +341,20 @@ class LakeRoutingTest {
     private RiverRegion build(ToIntFunction<BlockPos> crossingHeight) {
         FlowlineTracer tracer = world.prepare(source.getRegion(), source);
         return RiverNetwork.assemble(Set.of(source.getRegion()), tracer.data(), crossingHeight).get(source.getRegion());
+    }
+
+    private RiverRegion buildWithEstimates(ToIntFunction<BlockPos> ground) {
+        SampleProvider provider = mock(SampleProvider.class);
+        when(provider.estimatedHeight(anyInt(), anyInt())).thenAnswer(call ->
+            ground.applyAsInt(new BlockPos(call.getArgument(0, Integer.class), 0, call.getArgument(1, Integer.class))));
+        SampleCache cache = mock(SampleCache.class);
+        when(cache.provider()).thenReturn(provider);
+        var root = source.getRegion();
+        world.prepare(root, source);
+        try (var samples = mockStatic(SampleCache.class)) {
+            samples.when(SampleCache::get).thenReturn(cache);
+            return RiverNetwork.build(Set.of(root), () -> { }, 0).get(root);
+        }
     }
 
     private void cell(CellPos pos, int y, FlowDirection... flow) {

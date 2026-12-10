@@ -34,12 +34,11 @@ public class RiverShaping {
     private RiverShaping() {}
 
     public static void init(int waterLevel, RandomState state, long meanderSeed) {
-        init(waterLevel, state, meanderSeed, null, null);
+        init(waterLevel, state, meanderSeed, null);
     }
 
-    public static void init(int waterLevel, RandomState state, long meanderSeed, @Nullable RiverBiomes riverBiomes,
-                            @Nullable LakeTerrain lakeTerrain) {
-        world = new ActiveWorld(state, waterLevel, meanderSeed, new RiverRegionCache(meanderSeed, lakeTerrain), riverBiomes);
+    public static void init(int waterLevel, RandomState state, long meanderSeed, @Nullable RiverBiomes riverBiomes) {
+        world = new ActiveWorld(state, waterLevel, meanderSeed, new RiverRegionCache(meanderSeed), riverBiomes);
     }
 
     public static void shutdown() {

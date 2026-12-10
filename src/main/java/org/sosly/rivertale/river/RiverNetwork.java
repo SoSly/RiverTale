@@ -39,38 +39,30 @@ final class RiverNetwork {
     }
 
     static Map<RegionPos, RiverRegion> build(Set<RegionPos> roots, Runnable checkCancelled, long meanderSeed) {
-        return build(roots, checkCancelled, meanderSeed, null);
-    }
-
-    static Map<RegionPos, RiverRegion> build(Set<RegionPos> roots, Runnable checkCancelled, long meanderSeed,
-                                             @Nullable Function<ChunkPos, int[]> lakeTerrain) {
         Timer.Record timer = Store.getAlwaysOnTimer(RiverNetwork.class, "build").start();
         try {
             PreparedRiverData data = RiverPreparation.prepare(roots, checkCancelled);
             SampleProvider terrain = SampleCache.get().provider();
             ToIntFunction<BlockPos> ground = pos -> terrain.estimatedHeight(pos.getX(), pos.getZ());
-            return assemble(roots, data, ground, lakeTerrain, terrain::shoreOutlet, meanderSeed, checkCancelled);
+            return assemble(roots, data, ground, terrain::shoreOutlet, meanderSeed, checkCancelled);
         } finally {
             timer.stop();
         }
     }
 
     static Map<RegionPos, RiverRegion> assemble(Set<RegionPos> roots, PreparedRiverData data, ToIntFunction<BlockPos> crossingHeight) {
-        return assemble(roots, data, crossingHeight, null, shore -> Optional.empty(), 0, () -> { });
+        return assemble(roots, data, crossingHeight, shore -> Optional.empty(), 0, () -> { });
     }
 
-    private static Map<RegionPos, RiverRegion> assemble(Set<RegionPos> roots, PreparedRiverData data,
-                                                        ToIntFunction<BlockPos> ground, @Nullable Function<ChunkPos, int[]> terrain,
-                                                        Function<Boundary, Optional<BlockPos>> shoreOutlet, long meanderSeed, Runnable checkCancelled) {
+    private static Map<RegionPos, RiverRegion> assemble(Set<RegionPos> roots, PreparedRiverData data, ToIntFunction<BlockPos> ground,
+                                                        Function<Boundary, Optional<BlockPos>> shoreOutlet, long meanderSeed,
+                                                        Runnable checkCancelled) {
         checkCancelled.run();
         FlowlinePreparation.Result traced = FlowlinePreparation.prepare(roots, new FlowlineTracer(data), checkCancelled);
         checkCancelled.run();
         List<Flowline> tracedPaths = WatershedPreparation.gather(traced);
-        Map<ChunkPos, int[]> sampled = new HashMap<>();
-        Function<ChunkPos, int[]> columns = chunk -> sampled.computeIfAbsent(chunk,
-            terrain == null ? pos -> LakeFloodplain.sample(pos, ground) : terrain);
-        ToIntFunction<BlockPos> roofGround = terrain == null ? ground : pos -> columns.apply(new ChunkPos(pos))[
-            (pos.getX() & 15) * 16 + (pos.getZ() & 15)];
+        Map<ChunkPos, int[]> estimated = new HashMap<>();
+        Function<ChunkPos, int[]> lakeGround = chunk -> estimated.computeIfAbsent(chunk, pos -> LakeFloodplain.sample(pos, ground));
         Set<List<CellPos>> forcedRoutes = new HashSet<>();
         for (Flowline path : tracedPaths) {
             if (path.lakes().stream().anyMatch(Lake::forcedOutlet)) {
@@ -79,9 +71,9 @@ final class RiverNetwork {
         }
         List<Flowline> paths = tracedPaths;
         while (true) {
-            Drainage drainage = retainDrainage(roots, paths, data, columns, meanderSeed, checkCancelled);
+            Drainage drainage = retainDrainage(roots, paths, data, lakeGround, meanderSeed, checkCancelled);
             ShoreOutlets seaCrossings = shoreOutlets(drainage.flowlines(), forcedRoutes, drainage.data(), shoreOutlet);
-            ReachPlan plan = planWatersheds(drainage, ground, roofGround, seaCrossings, meanderSeed, checkCancelled);
+            ReachPlan plan = planWatersheds(drainage, ground, seaCrossings, meanderSeed, checkCancelled);
             Set<Set<CellPos>> drainedLakes = swalletLakes(drainage.lakes(), plan.watersheds(), checkCancelled);
             if (drainedLakes.isEmpty()) {
                 return snapshots(roots, drainage, plan.classified(), plan.watersheds());
@@ -90,8 +82,8 @@ final class RiverNetwork {
         }
     }
 
-    private static ReachPlan planWatersheds(Drainage drainage, ToIntFunction<BlockPos> ground, ToIntFunction<BlockPos> roofGround,
-                                             ShoreOutlets seaCrossings, long seed, Runnable checkCancelled) {
+    private static ReachPlan planWatersheds(Drainage drainage, ToIntFunction<BlockPos> ground, ShoreOutlets seaCrossings,
+                                             long seed, Runnable checkCancelled) {
         PreparedRiverData data = drainage.data();
         Floods floods = drainage.floods();
         List<Watershed> watersheds = new ArrayList<>();
@@ -104,8 +96,8 @@ final class RiverNetwork {
         checkCancelled.run();
         Map<CellPos, CellData> classified = qualifyWatersheds(watersheds, data, checkCancelled);
         int seaLevel = data.seaLevel();
-        List<Watershed> planned = watersheds.stream().map(watershed -> watershed.withWaterlines(classified, ground, roofGround,
-            seaLevel, seed, floods.surfaces(), seaCrossings, floods::contains, checkCancelled)).toList();
+        List<Watershed> planned = watersheds.stream().map(watershed -> watershed.withWaterlines(classified, ground, seaLevel,
+            seed, floods.surfaces(), seaCrossings, floods::contains, checkCancelled)).toList();
         return new ReachPlan(classified, planned);
     }
 

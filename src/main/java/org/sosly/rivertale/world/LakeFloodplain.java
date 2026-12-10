@@ -1,6 +1,7 @@
 package org.sosly.rivertale.world;
 
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -12,6 +13,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.config.CommonConfig;
@@ -84,7 +86,10 @@ public final class LakeFloodplain {
         }
         for (ChunkPos chunk : chunks) {
             checkCancelled.run();
-            Terrain columns = terrain.computeIfAbsent(chunk, this::terrain);
+            Terrain columns = terrain.computeIfAbsent(chunk, this::bowlTerrain);
+            if (columns == null) {
+                continue;
+            }
             BitSet bowl = columns.bowl();
             for (int i = bowl.nextSetBit(0); i >= 0; i = bowl.nextSetBit(i + 1)) {
                 search.visit(chunk.getMinBlockX() + i / 16, chunk.getMinBlockZ() + i % 16, columns.floors()[i] + 1, surface);
@@ -130,23 +135,40 @@ public final class LakeFloodplain {
         return result;
     }
 
+    @Nullable
+    private Terrain bowlTerrain(ChunkPos chunk) {
+        List<CarveProposal> cuts = lakeCuts(chunk);
+        if (cuts.stream().noneMatch(cut -> cut.bank() == null && Math.pow(cut.influence(), 3) > 0)) {
+            return null;
+        }
+        return terrain(chunk, cuts);
+    }
+
+    private List<CarveProposal> lakeCuts(ChunkPos chunk) {
+        List<CarveProposal> cuts = new ArrayList<>();
+        members.forEach((pos, member) -> cuts.addAll(LakeCarver.carve(pos, member, members, List.of(lake), chunk, seed, null)));
+        return cuts;
+    }
+
     private Terrain terrain(ChunkPos chunk) {
+        return terrain(chunk, lakeCuts(chunk));
+    }
+
+    private Terrain terrain(ChunkPos chunk, List<CarveProposal> cuts) {
         int[] terrain = ground.apply(chunk).clone();
         double[] beds = new double[256];
         double[] weights = new double[256];
         int[] banks = terrain.clone();
-        members.forEach((pos, member) -> {
-            for (var cut : LakeCarver.carve(pos, member, members, List.of(lake), chunk, seed, null)) {
-                int index = index(cut.x(), cut.z());
-                if (cut.bank() != null) {
-                    banks[index] = Math.min(banks[index], (int) Math.round(cut.bank().targetY(terrain[index])));
-                } else {
-                    double weight = Math.pow(cut.influence(), 3);
-                    beds[index] += cut.bedY() * weight;
-                    weights[index] += weight;
-                }
+        for (CarveProposal cut : cuts) {
+            int index = index(cut.x(), cut.z());
+            if (cut.bank() != null) {
+                banks[index] = Math.min(banks[index], (int) Math.round(cut.bank().targetY(terrain[index])));
+            } else {
+                double weight = Math.pow(cut.influence(), 3);
+                beds[index] += cut.bedY() * weight;
+                weights[index] += weight;
             }
-        });
+        }
         BitSet bowl = new BitSet(256);
         for (int i = 0; i < terrain.length; i++) {
             if (weights[i] == 0) {
