@@ -201,6 +201,18 @@ public class Watershed {
         return waterlines.getOrDefault(cell, List.of());
     }
 
+    public OptionalDouble channelGrade(CellPos cell) {
+        double fall = 0;
+        double run = 0;
+        for (RiverSpline path : waterlineSplines(cell)) {
+            var start = path.pointAt(0);
+            var end = path.pointAt(1);
+            fall += Math.max(0, start.y - end.y);
+            run += Math.hypot(end.x - start.x, end.z - start.z);
+        }
+        return run > 0 ? OptionalDouble.of(fall / run) : OptionalDouble.empty();
+    }
+
     public boolean hasSpillway(CellPos pos) {
         return spillways.contains(pos);
     }

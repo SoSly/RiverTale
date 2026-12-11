@@ -138,6 +138,7 @@ class CommonConfigTest {
             riseRunRatio = 0.5
             sourceFlow = 2
             flowPerCell = 0.75
+            maxChannelAreaLoss = 0.0
             carvingSearchRadius = 0
             [sources]
             springMinGrade = 0.25
@@ -162,12 +163,15 @@ class CommonConfigTest {
         assertEquals(0.5, tuning.riseRunRatio());
         assertEquals(2, tuning.sourceFlow());
         assertEquals(0.75, tuning.flowPerCell());
+        assertEquals(0.0, tuning.maxChannelAreaLoss());
         assertEquals(0, tuning.carvingSearchRadius());
         assertEquals(0.25, tuning.sources().springMinGrade());
         assertSame(active, CommonConfig.get());
 
         Files.writeString(file, "nudgingLimit = 0");
-        assertEquals(0, CommonConfig.Spec.readTuning(file).nudgingLimit());
+        CommonConfig defaults = CommonConfig.Spec.readTuning(file);
+        assertEquals(0, defaults.nudgingLimit());
+        assertEquals(0.25, defaults.maxChannelAreaLoss());
     }
 
     @Test
@@ -198,6 +202,9 @@ class CommonConfigTest {
         assertThrows(IllegalArgumentException.class, () -> CommonConfig.Spec.readTuning(file));
 
         Files.writeString(file, "nudgingLimit = 0.5");
+        assertThrows(IllegalArgumentException.class, () -> CommonConfig.Spec.readTuning(file));
+
+        Files.writeString(file, "maxChannelAreaLoss = 1.01");
         assertThrows(IllegalArgumentException.class, () -> CommonConfig.Spec.readTuning(file));
 
         Files.writeString(file, "[sources]\ncraterChance = 2.0");

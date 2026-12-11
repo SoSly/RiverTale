@@ -178,12 +178,12 @@ public class Waterfall implements FeatureHandler {
 
     private static LandingProfile poolShape(double end, long seed) {
         double phase = new SplittableRandom(seed).nextDouble(TURN);
-        return (course, t, leftBank) -> {
+        return new LandingProfile(end, (course, t, leftBank) -> {
             if (t <= 0 || t >= end) {
                 return course;
             }
             return poolSection(course, t / end, leftBank ? 1 : -1, phase);
-        };
+        });
     }
 
     private static ChannelSection poolSection(ChannelSection course, double u, int bank, double phase) {

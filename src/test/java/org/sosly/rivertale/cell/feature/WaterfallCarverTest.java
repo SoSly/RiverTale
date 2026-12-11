@@ -63,6 +63,30 @@ class WaterfallCarverTest {
     }
 
     @Test
+    void theFallingSheetNarrowsWhileKeepingAtLeastThreeQuartersOfItsWetSlice() {
+        RiverSpline descent = t -> new Vec3(8.5 + t, 100 - 20 * t, 8.5);
+        when(watershed.waterlineSplines(falls.pos())).thenReturn(List.of(descent));
+        when(watershed.flow(falls.pos())).thenReturn(OptionalDouble.of(24));
+        ChunkPos chunk = new ChunkPos(0, 0);
+        List<CarveProposal> original = wetAtY(handler.carve(falls, watershed, chunk, 42), 90);
+        when(watershed.channelGrade(falls.pos())).thenReturn(OptionalDouble.of(20));
+        List<CarveProposal> varied = wetAtY(handler.carve(falls, watershed, chunk, 42), 90);
+        assertTrue(varied.stream().map(CarveProposal::z).distinct().count() < original.stream().map(CarveProposal::z).distinct().count());
+        assertTrue(varied.stream().map(BlockColumn::at).distinct().count()
+            >= Math.ceil(0.75 * original.stream().map(BlockColumn::at).distinct().count()));
+    }
+
+    private static List<CarveProposal> wetAtY(List<CarveProposal> cuts, int y) {
+        return cuts.stream().filter(cut -> cut.water() != null && cut.face() != null && cut.face().minY() <= y && y <= cut.face().maxY()).toList();
+    }
+
+    private record BlockColumn(int x, int z) {
+        private static BlockColumn at(CarveProposal cut) {
+            return new BlockColumn(cut.x(), cut.z());
+        }
+    }
+
+    @Test
     void extraDepthDoesNotWidenTheSteepGroove() {
         RiverSpline descent = t -> new Vec3(8.5 + t, 100 - 20 * t, 8.25);
         List<CarveProposal> cuts = CourseCarver.carve(List.of(descent), 1, 1, new ChunkPos(0, 0), 16, Profile.HEADWATER);

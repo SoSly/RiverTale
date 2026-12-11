@@ -40,9 +40,10 @@ public class Confluence implements FeatureHandler {
         List<CarveProposal> proposals = new ArrayList<>();
         int cellBlocks = CommonConfig.get().cellBlocks();
         Profile profile = CourseCarver.openProfile(cell, watershed, exit);
+        ChannelVariation variation = CourseCarver.variation(cell, watershed, meanderSeed, exit);
         for (int i = 0; i < paths.size(); i++) {
             double flow = i < ranked.size() ? watershed.flow(ranked.get(i).pos()).orElseThrow() : outflow.getAsDouble();
-            proposals.addAll(CourseCarver.carve(List.of(paths.get(i)), flow, flow, chunk, cellBlocks, profile));
+            proposals.addAll(CourseCarver.carve(List.of(paths.get(i)), flow, flow, chunk, cellBlocks, profile, variation));
         }
         return proposals;
     }

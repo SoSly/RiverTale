@@ -185,10 +185,14 @@ class WaterlinePlannerTest {
         ChunkPos chunk = new ChunkPos(fittedFoot.east(4));
         List<CarveProposal> pool = Feature.WATERFALL.handler.carve(waterfall, valley, chunk, 42);
         List<CarveProposal> normal = Feature.WATERFALL.handler.carve(waterfall, lake, chunk, 42);
-        assertTrue(pool.stream().filter(cut -> cut.face() == null && cut.water() != null)
-            .anyMatch(cut -> cut.water().topY() == 80 && cut.bedY() <= 75.5));
-        assertEquals(77, normal.stream().filter(cut -> cut.face() == null && cut.water() != null && cut.water().topY() == 80)
-            .mapToDouble(CarveProposal::bedY).min().orElseThrow(), 0.1);
+        double poolFloor = deepestBed(pool, 80);
+        assertTrue(poolFloor <= 75.5);
+        assertTrue(deepestBed(normal, 80) > poolFloor + 1);
+    }
+
+    private static double deepestBed(List<CarveProposal> cuts, int waterY) {
+        return cuts.stream().filter(cut -> cut.face() == null && cut.water() != null && cut.water().topY() == waterY)
+            .mapToDouble(CarveProposal::bedY).min().orElseThrow();
     }
 
     @Test

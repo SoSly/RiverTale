@@ -28,7 +28,8 @@ public record CommonConfig(
     int carvingSearchRadius,
     int maxLakeCells,
     int maxBacktrackCells,
-    int maxBacktrackRise
+    int maxBacktrackRise,
+    double maxChannelAreaLoss
 ) {
     private static final int DEFAULT_MAX_BACKTRACK_CELLS = 4;
     private static final int DEFAULT_MAX_BACKTRACK_RISE = 4;
@@ -45,6 +46,7 @@ public record CommonConfig(
     private static final double DEFAULT_RISE_RUN_RATIO = 0.25;
     private static final double DEFAULT_SOURCE_FLOW = 1.0;
     private static final double DEFAULT_FLOW_PER_CELL = 0.5;
+    private static final double DEFAULT_MAX_CHANNEL_AREA_LOSS = 0.25;
     private static final int DEFAULT_CARVING_SEARCH_RADIUS = 64;
     private static final int MAX_CARVING_SEARCH_RADIUS = 512;
 
@@ -84,7 +86,20 @@ public record CommonConfig(
             carvingSearchRadius, DEFAULT_MAX_LAKE_CELLS, DEFAULT_MAX_BACKTRACK_CELLS, DEFAULT_MAX_BACKTRACK_RISE);
     }
 
+    public CommonConfig(int regionSize, int cellSize, int samplesPerCell, boolean enableMetrics, boolean enableNudging,
+                        int nudgingLimit, int fallbackApproachCells, int awayStepAllowance, double riseRunRatio,
+                        double sourceFlow, double flowPerCell, SourceConfig sources, CacheConfig caches,
+                        boolean disableChunkSaving, int carvingSearchRadius, int maxLakeCells, int maxBacktrackCells,
+                        int maxBacktrackRise) {
+        this(regionSize, cellSize, samplesPerCell, enableMetrics, enableNudging, nudgingLimit, fallbackApproachCells,
+            awayStepAllowance, riseRunRatio, sourceFlow, flowPerCell, sources, caches, disableChunkSaving,
+            carvingSearchRadius, maxLakeCells, maxBacktrackCells, maxBacktrackRise, DEFAULT_MAX_CHANNEL_AREA_LOSS);
+    }
+
     public CommonConfig {
+        if (!Double.isFinite(maxChannelAreaLoss) || maxChannelAreaLoss < 0 || maxChannelAreaLoss > 1) {
+            throw new IllegalArgumentException("maxChannelAreaLoss must be 0-1");
+        }
         if (maxBacktrackRise < 0) {
             throw new IllegalArgumentException("maxBacktrackRise must be nonnegative");
         }
@@ -164,6 +179,7 @@ public record CommonConfig(
         public static final ForgeConfigSpec.DoubleValue RISE_RUN_RATIO;
         public static final ForgeConfigSpec.DoubleValue SOURCE_FLOW;
         public static final ForgeConfigSpec.DoubleValue FLOW_PER_CELL;
+        private static final ForgeConfigSpec.DoubleValue MAX_CHANNEL_AREA_LOSS;
         private static final ForgeConfigSpec.IntValue CARVING_SEARCH_RADIUS;
         private static final SourceConfig.Spec SOURCES;
         private static final CacheConfig.Spec CACHES;
@@ -231,6 +247,11 @@ public record CommonConfig(
                 .comment("Flow added once at each non-source watershed cell, after summing incoming flows.")
                 .defineInRange("flowPerCell", DEFAULT_FLOW_PER_CELL, 0.0, Double.MAX_VALUE);
 
+            MAX_CHANNEL_AREA_LOSS = builder
+                .comment("Maximum fraction of the usual underwater cross-section that slope and local variation can remove together.",
+                    "0 preserves area, 0.25 allows a 25% reduction, and 1 removes this limit.")
+                .defineInRange("maxChannelAreaLoss", DEFAULT_MAX_CHANNEL_AREA_LOSS, 0.0, 1.0);
+
             CARVING_SEARCH_RADIUS = builder
                 .comment("Minimum blocks beyond each chunk edge to search for river features. Banks and shores can require searching farther.")
                 .defineInRange("carvingSearchRadius", DEFAULT_CARVING_SEARCH_RADIUS, 0, MAX_CARVING_SEARCH_RADIUS);
@@ -265,7 +286,8 @@ public record CommonConfig(
                 CARVING_SEARCH_RADIUS.get(),
                 MAX_LAKE_CELLS.get(),
                 MAX_BACKTRACK_CELLS.get(),
-                MAX_BACKTRACK_RISE.get()
+                MAX_BACKTRACK_RISE.get(),
+                MAX_CHANNEL_AREA_LOSS.get()
             ));
         }
 
@@ -298,7 +320,8 @@ public record CommonConfig(
                 values.get(CARVING_SEARCH_RADIUS),
                 values.get(MAX_LAKE_CELLS),
                 values.get(MAX_BACKTRACK_CELLS),
-                values.get(MAX_BACKTRACK_RISE)
+                values.get(MAX_BACKTRACK_RISE),
+                values.get(MAX_CHANNEL_AREA_LOSS)
             );
         }
     }

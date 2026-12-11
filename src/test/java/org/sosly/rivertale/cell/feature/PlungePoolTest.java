@@ -100,6 +100,21 @@ class PlungePoolTest {
     }
 
     @Test
+    void variationChangesTheFallWithoutReshapingItsPlungePool() {
+        OptionalDouble pool = plan(ignored -> WATER_Y + 1, ignored -> false);
+        assertTrue(pool.isPresent());
+        for (ChunkPos chunk : List.of(NEAR_BANK, FAR_BANK)) {
+            List<CarveProposal> original = carve(REACHES, chunk, pool, OptionalDouble.empty());
+            List<CarveProposal> varied = carve(REACHES, chunk, pool, OptionalDouble.of(0.7));
+            assertEquals(original.stream().filter(cut -> cut.x() <= 27).toList(),
+                varied.stream().filter(cut -> cut.x() <= 27).toList());
+        }
+        ChunkPos face = new ChunkPos(0, 0);
+        assertNotEquals(carve(REACHES, face, pool, OptionalDouble.empty()).stream().filter(cut -> cut.face() != null).toList(),
+            carve(REACHES, face, pool, OptionalDouble.of(0.7)).stream().filter(cut -> cut.face() != null).toList());
+    }
+
+    @Test
     void rejectsALowSaddleOutsideTheChannel() {
         OptionalDouble pool = plan(ignored -> WATER_Y + 1, ignored -> false);
         assertTrue(pool.isPresent());
@@ -149,10 +164,15 @@ class PlungePoolTest {
     }
 
     private static List<CarveProposal> carve(List<RiverSpline> reaches, ChunkPos chunk, OptionalDouble pool) {
+        return carve(reaches, chunk, pool, OptionalDouble.empty());
+    }
+
+    private static List<CarveProposal> carve(List<RiverSpline> reaches, ChunkPos chunk, OptionalDouble pool, OptionalDouble grade) {
         Watershed watershed = mock(Watershed.class);
         when(watershed.flow(FALLS.pos())).thenReturn(OptionalDouble.of(FLOW));
         when(watershed.waterlineSplines(FALLS.pos())).thenReturn(reaches);
         when(watershed.plungePoolEnd(FALLS.pos())).thenReturn(pool);
+        when(watershed.channelGrade(FALLS.pos())).thenReturn(grade);
         return Feature.WATERFALL.handler.carve(FALLS, watershed, chunk, SEED);
     }
 

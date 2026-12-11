@@ -535,6 +535,47 @@ class ChunkCarvingTest {
     }
 
     @Test
+    void actualSourceBlocksInThePinchedSliceKeepTheRequiredAreaAndWaterline() {
+        Cell cell = new Cell(new CellPos(0, 0), Set.of()).withCellY(81);
+        Watershed watershed = mock(Watershed.class);
+        when(watershed.flow(cell.pos())).thenReturn(OptionalDouble.of(32));
+        when(watershed.waterlineSplines(cell.pos())).thenReturn(List.of(t -> new Vec3(32 * t, 80, 32.5)));
+        int[] usual = filledSlice(cell, watershed);
+        when(watershed.channelGrade(cell.pos())).thenReturn(OptionalDouble.of(0.15));
+        int[] pinched = filledSlice(cell, watershed);
+        assertTrue(pinched[0] < usual[0]);
+        assertTrue(pinched[1] >= Math.ceil((1 - CommonConfig.get().maxChannelAreaLoss()) * usual[1]));
+    }
+
+    private int[] filledSlice(Cell cell, Watershed watershed) {
+        int x = 20;
+        int wide = 0;
+        int area = 0;
+        for (int cz = 0; cz < 4; cz++) {
+            ChunkPos pos = new ChunkPos(x >> 4, cz);
+            ProtoChunk chunk = chunk(pos);
+            for (int z = 0; z < 16; z++) {
+                fillColumn(chunk, x & 15, z, 86);
+            }
+            List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, pos, 42);
+            ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
+            for (int z = 0; z < 16; z++) {
+                BlockPos top = pos.getBlockAt(x & 15, 80, z);
+                if (chunk.getFluidState(top).isSource()) {
+                    wide++;
+                    assertTrue(chunk.getBlockState(top.above()).isAir());
+                    BlockPos cursor = top;
+                    while (chunk.getFluidState(cursor).isSource()) {
+                        area++;
+                        cursor = cursor.below();
+                    }
+                }
+            }
+        }
+        return new int[]{wide, area};
+    }
+
+    @Test
     void taperedTopIsShallowFlowingWaterAndRetainsItsCurrentAcrossSerialization() {
         ChunkPos pos = new ChunkPos(-2, 1);
         ProtoChunk chunk = chunk(pos);
