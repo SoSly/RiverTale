@@ -48,6 +48,14 @@ public record CarveProposal(int x, int z, double bedY, double influence, boolean
         return new CarveProposal(x, z, Double.NaN, 1, false, null, new FaceCut(minY, maxY), new WaterFill(maxY, current, 0, false), Integer.MAX_VALUE, null);
     }
 
+    public CarveProposal withWaterSpeed(WaterSpeed speed) {
+        if (water == null) {
+            throw new IllegalStateException("A dry cut cannot carry water speed");
+        }
+        return new CarveProposal(x, z, bedY, influence, bedCeiling, bank, face,
+            new WaterFill(water.topY(), water.current(), water.surfaceLowering(), water.lakeBowl(), speed), roofY, cave);
+    }
+
     public CarveProposal asBedCeiling() {
         return new CarveProposal(x, z, bedY, influence, true, null, null, water, roofY, null);
     }
@@ -55,5 +63,9 @@ public record CarveProposal(int x, int z, double bedY, double influence, boolean
     /** Inclusive face interval. Water is placed only within this interval, even when the column is cleared to the sky. */
     public record FaceCut(int minY, int maxY) {}
 
-    public record WaterFill(int topY, int current, int surfaceLowering, boolean lakeBowl) {}
+    public record WaterFill(int topY, int current, int surfaceLowering, boolean lakeBowl, @Nullable WaterSpeed speed) {
+        public WaterFill(int topY, int current, int surfaceLowering, boolean lakeBowl) {
+            this(topY, current, surfaceLowering, lakeBowl, null);
+        }
+    }
 }

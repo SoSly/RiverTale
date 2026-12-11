@@ -576,6 +576,36 @@ class ChunkCarvingTest {
     }
 
     @Test
+    void generatedSourceBlocksCarryTheCalibratedTotalAcrossChunkEdges() {
+        Cell cell = new Cell(new CellPos(0, 0), Set.of()).withCellY(81);
+        Watershed watershed = mock(Watershed.class);
+        double flow = 32;
+        when(watershed.flow(cell.pos())).thenReturn(OptionalDouble.of(flow));
+        when(watershed.channelGrade(cell.pos())).thenReturn(OptionalDouble.of(0.12));
+        when(watershed.waterlineSplines(cell.pos())).thenReturn(List.of(t -> new Vec3(32 * t, 80, 32.5)));
+        double total = 0;
+        for (int cz = 0; cz < 4; cz++) {
+            ChunkPos pos = new ChunkPos(1, cz);
+            ProtoChunk chunk = chunk(pos);
+            int x = 4;
+            for (int z = 0; z < 16; z++) {
+                fillColumn(chunk, x, z, 86);
+            }
+            var cuts = Feature.RUN.handler.carve(cell, watershed, pos, 42);
+            var currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
+            for (int z = 0; z < 16; z++) {
+                BlockPos water = pos.getBlockAt(x, 80, z);
+                while (chunk.getFluidState(water).isSource()) {
+                    assertEquals(new Vec3(1, 0, 0), currents.at(water));
+                    total += currents.velocityAt(water).x;
+                    water = water.below();
+                }
+            }
+        }
+        assertEquals(flow / 4, total, 1e-5);
+    }
+
+    @Test
     void taperedTopIsShallowFlowingWaterAndRetainsItsCurrentAcrossSerialization() {
         ChunkPos pos = new ChunkPos(-2, 1);
         ProtoChunk chunk = chunk(pos);

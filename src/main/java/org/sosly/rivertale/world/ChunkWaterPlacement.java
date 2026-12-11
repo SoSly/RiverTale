@@ -88,7 +88,7 @@ final class ChunkWaterPlacement {
             }
             int x = index / 16;
             int z = index % 16;
-            int top = fill(x, z, floors[index] + 1, fill.topY(), fill.current(), fill.surfaceLowering());
+            int top = fill(x, z, floors[index] + 1, fill.topY(), fill);
             if (top <= floors[index]) {
                 continue;
             }
@@ -114,11 +114,8 @@ final class ChunkWaterPlacement {
             || !flooded[index - 16] || !flooded[index + 16] || !flooded[index - 1] || !flooded[index + 1]);
     }
 
-    int fill(int x, int z, int from, int to, int direction) {
-        return fill(x, z, from, to, direction, 0);
-    }
-
-    private int fill(int x, int z, int from, int to, int direction, int lowering) {
+    int fill(int x, int z, int from, int to, WaterFill fill) {
+        int lowering = fill.surfaceLowering();
         int min = Math.max(from, chunk.getMinBuildHeight());
         int max = Math.min(to, chunk.getMaxBuildHeight() - 1);
         if (min > max) {
@@ -136,7 +133,8 @@ final class ChunkWaterPlacement {
             BlockState water = y == to ? surfaceWater : source;
             section.setBlockState(x, y & 15, z, water, false);
             surface.update(x, y, z, water);
-            currents.add(x, y, z, direction);
+            double speed = fill.speed() == null ? Double.NaN : fill.speed().at(y, min, max);
+            currents.add(x, y, z, fill.current(), speed);
             if (y == to && lowering > 0) {
                 currents.lowerSurface(x, y, z, lowering);
             }

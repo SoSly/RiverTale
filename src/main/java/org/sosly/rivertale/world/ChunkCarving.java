@@ -202,7 +202,7 @@ final class ChunkCarving {
                 }
                 int x = proposal.x() - pos.getMinBlockX();
                 int z = proposal.z() - pos.getMinBlockZ();
-                int top = water.fill(x, z, proposal.face().minY(), proposal.face().maxY(), proposal.water().current());
+                int top = water.fill(x, z, proposal.face().minY(), proposal.face().maxY(), proposal.water());
                 if (painting != null) {
                     painting.paintFall(x, z, proposal.face().minY(), top);
                 }

@@ -60,12 +60,16 @@ record ChannelSection(double halfWidth, double depth) {
     }
 
     record Range(double startFlow, double endFlow, double startShare, double endShare) {
+        double flow(double t) {
+            return Mth.lerp(t, startFlow, endFlow);
+        }
+
         ChannelSection at(double t) {
-            return ChannelSection.at(Mth.lerp(t, startFlow, endFlow), Mth.lerp(t, startShare, endShare));
+            return ChannelSection.at(flow(t), Mth.lerp(t, startShare, endShare));
         }
 
         ChannelSection openAt(double t) {
-            return at(t).growTrunk(Mth.lerp(t, startFlow, endFlow));
+            return at(t).growTrunk(flow(t));
         }
 
         ChannelSection bounds() {
