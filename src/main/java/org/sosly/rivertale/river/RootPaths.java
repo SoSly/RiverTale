@@ -39,7 +39,7 @@ final class RootPaths {
         this.trace = trace;
         this.checkCancelled = checkCancelled;
         CommonConfig config = CommonConfig.get();
-        int shore = config.cellBlocks() / 2 + 8 + BankProfile.MAX_CHANNEL_HALF_WIDTH + BankProfile.MAX_CHANNEL_BANK_REACH;
+        int shore = config.cellBlocks() / 2 + 8 + BankProfile.MAX_OPEN_CHANNEL_REACH;
         channelReach = Math.max(shore, Waterfall.POOL_SEARCH_REACH);
         raisesUpstream = config.riseRunRatio() > 0 || config.maxLakeCells() > 0;
     }

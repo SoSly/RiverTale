@@ -8,6 +8,7 @@ import java.util.OptionalDouble;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.feature.ChannelSection.Profile;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
@@ -38,9 +39,10 @@ public class Confluence implements FeatureHandler {
         }
         List<CarveProposal> proposals = new ArrayList<>();
         int cellBlocks = CommonConfig.get().cellBlocks();
+        Profile profile = CourseCarver.openProfile(cell, watershed, exit);
         for (int i = 0; i < paths.size(); i++) {
             double flow = i < ranked.size() ? watershed.flow(ranked.get(i).pos()).orElseThrow() : outflow.getAsDouble();
-            proposals.addAll(CourseCarver.carve(List.of(paths.get(i)), flow, flow, chunk, cellBlocks));
+            proposals.addAll(CourseCarver.carve(List.of(paths.get(i)), flow, flow, chunk, cellBlocks, profile));
         }
         return proposals;
     }

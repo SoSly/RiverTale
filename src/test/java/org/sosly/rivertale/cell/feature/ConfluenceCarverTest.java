@@ -33,11 +33,11 @@ class ConfluenceCarverTest {
         int mid = join.pos().getMiddleBlockX();
         int end = join.pos().getMaxBlockX();
 
-        assertBed(0, mid, 76);
+        assertBed(0, mid, 75);
         assertBed(mid, 0, 76);
         assertTrue(!column(0, mid + 4).isEmpty());
         assertTrue(column(mid + 4, 0).isEmpty());
-        assertBed(end, mid, 76);
+        assertBed(end, mid, 75);
         assertTrue(!column(end, mid + 4).isEmpty());
     }
 
@@ -53,7 +53,7 @@ class ConfluenceCarverTest {
         int mid = join.pos().getMiddleBlockX();
         int end = join.pos().getMaxBlockX();
         assertBed(mid, end, 76);
-        assertBed(end, mid, 76);
+        assertBed(end, mid, 73);
         ChunkPos merge = new ChunkPos(mid >> 4, mid >> 4);
         List<CarveProposal> original = carve(merge);
         assertTrue(!original.isEmpty());
@@ -68,7 +68,7 @@ class ConfluenceCarverTest {
         when(watershed.flow(join.pos())).thenReturn(OptionalDouble.of(20));
         when(watershed.upstream(join.pos())).thenReturn(Set.of(west.pos(), north.pos()));
         int mid = join.pos().getMiddleBlockX();
-        assertBed(0, mid, 76);
+        assertBed(0, mid, 75);
         assertBed(mid, 0, 76);
         assertTrue(column(join.pos().getMaxBlockX(), mid).isEmpty());
     }

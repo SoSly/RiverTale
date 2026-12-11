@@ -62,6 +62,16 @@ class RunCarverTest {
     }
 
     @Test
+    void aFullTrunkCanShapeBanksBeyondTheLegacySearchReach() {
+        RiverSpline straight = t -> new Vec3(16 * t, 80, 8.5);
+        ChunkPos outerBank = new ChunkPos(0, 3);
+        List<CarveProposal> cuts = CourseCarver.carve(List.of(straight), 64, 64, outerBank, 16, ChannelSection.Profile.OPEN_COURSE);
+        assertTrue(at(cuts, 8, 60).bank().targetY(100) < 100);
+        assertTrue(cuts.stream().noneMatch(cut -> cut.z() > 60));
+        assertTrue(CourseCarver.carve(List.of(straight), 64, 64, outerBank, 16).isEmpty());
+    }
+
+    @Test
     void connectedRunsUseTheSameFlowAndElevationAtTheirSharedCrossing() {
         Cell upstream = cell(-1, 0);
         Cell middle = cell(0, 0);
@@ -76,12 +86,17 @@ class RunCarverTest {
 
         List<CarveProposal> ending = Feature.RUN.handler.carve(middle, watershed, chunkAtJoin, 42);
         List<CarveProposal> starting = Feature.RUN.handler.carve(downstream, watershed, chunkAtJoin, 42);
-        double expectedBed = 79 - 3 * (1 - 0.5 / (8.5 * 8.5));
-        assertEquals(expectedBed, at(ending, size, size / 2).bedY(), 1e-9);
+        CarveProposal outgoing = at(ending, size, size / 2);
         ChunkPos beforeJoin = new ChunkPos(chunkAtJoin.x - 1, chunkAtJoin.z);
         List<CarveProposal> entering = Feature.RUN.handler.carve(downstream, watershed, beforeJoin, 42);
-        assertEquals(expectedBed, at(entering, size - 1, size / 2).bedY(), 1e-9);
-        assertTrue(Math.abs(at(ending, size, size / 2).bedY() - at(starting, size, size / 2).bedY()) < 0.1);
+        CarveProposal incoming = at(entering, size - 1, size / 2);
+        CarveProposal inside = at(starting, size, size / 2);
+        assertTrue(outgoing.bedY() < 76);
+        assertEquals(outgoing.bedY(), incoming.bedY(), 1e-9);
+        assertEquals(outgoing.bedY(), inside.bedY(), 0.1);
+        assertEquals(79, outgoing.water().topY());
+        assertEquals(79, incoming.water().topY());
+        assertEquals(79, inside.water().topY());
     }
 
     @Test

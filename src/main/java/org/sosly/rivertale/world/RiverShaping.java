@@ -84,7 +84,7 @@ public class RiverShaping {
 
         CommonConfig config = CommonConfig.get();
         int minimumReach = Math.max(Waterfall.POOL_SEARCH_REACH, LakeCarver.searchReach(config.cellBlocks()));
-        int shoreReach = config.cellBlocks() / 2 + 8 + BankProfile.MAX_CHANNEL_HALF_WIDTH + BankProfile.MAX_CHANNEL_BANK_REACH;
+        int shoreReach = config.cellBlocks() / 2 + 8 + BankProfile.MAX_OPEN_CHANNEL_REACH;
         int reach = Math.max(shoreReach, Math.max(minimumReach, config.carvingSearchRadius()));
         List<CarveProposal> proposals = carveNearby(pos, reach, active.meanderSeed(), active.rivers()::getOrBuild,
             feature -> feature.handler);
