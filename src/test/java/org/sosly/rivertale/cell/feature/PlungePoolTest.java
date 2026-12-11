@@ -149,6 +149,35 @@ class PlungePoolTest {
         assertTrue(blended.bedY() < normal.bedY());
     }
 
+    @Test
+    void swalletLandingGetsACoveredPoolThatBlendsOutBeforeTheResurgence() {
+        List<RiverSpline> covered = List.of(REACHES.get(0), REACHES.get(1), REACHES.get(2), new RiverSpline() {
+            @Override
+            public Vec3 pointAt(double t) {
+                return REACHES.get(3).pointAt(t);
+            }
+
+            @Override
+            public int tunnelClearanceAt(double t) {
+                return t < 0.75 ? 6 : 0;
+            }
+        });
+        ToIntFunction<BlockPos> cliff = ignored -> WATER_Y + 20;
+        assertTrue(plan(covered, cliff, ignored -> false).isEmpty());
+        OptionalDouble pool = Waterfall.planPoolEnd(covered, FLOW, FLOW, CommonConfig.get().cellBlocks(), SEED,
+            cliff, ignored -> false, true, () -> { });
+        assertTrue(pool.orElseThrow() < 0.75);
+        List<CarveProposal> cuts = carve(covered, NEAR_BANK, pool);
+        List<CarveProposal> original = carve(covered, NEAR_BANK, OptionalDouble.empty());
+        CarveProposal deep = bedAt(cuts, 18, 15);
+        assertTrue(deep.bedY() < bedAt(original, 18, 15).bedY());
+        assertEquals(WATER_Y, deep.water().topY());
+        assertTrue(deep.roofY() < Integer.MAX_VALUE);
+        assertEquals(bedAt(original, 27, 15), bedAt(cuts, 27, 15));
+        assertTrue(Waterfall.planPoolEnd(covered, FLOW, FLOW, CommonConfig.get().cellBlocks(), SEED,
+            point -> point.getZ() < 11 ? WATER_Y : WATER_Y + 20, ignored -> false, true, () -> { }).isEmpty());
+    }
+
     private static double surfaceSpeed(CarveProposal proposal) {
         int top = proposal.water().topY();
         int first = (int) Math.round(proposal.bedY()) + 1;
@@ -165,7 +194,7 @@ class PlungePoolTest {
     }
 
     private static OptionalDouble plan(List<RiverSpline> reaches, ToIntFunction<BlockPos> ground, Predicate<BlockPos> lake) {
-        return Waterfall.planPoolEnd(reaches, FLOW, FLOW, CommonConfig.get().cellBlocks(), SEED, ground, lake, () -> { });
+        return Waterfall.planPoolEnd(reaches, FLOW, FLOW, CommonConfig.get().cellBlocks(), SEED, ground, lake, false, () -> { });
     }
 
     private static List<CarveProposal> carve(ChunkPos chunk, OptionalDouble pool) {

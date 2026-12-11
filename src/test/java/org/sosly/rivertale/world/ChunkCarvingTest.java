@@ -1183,7 +1183,7 @@ class ChunkCarvingTest {
         List<RiverSpline> paths = List.of(t -> new Vec3(5.5 + t, 100, 8.5), t -> new Vec3(6.5 + 9 * t, 100, 8.5),
             t -> new Vec3(15.5 + 2 * t, 100 - 20 * t, 8.5), t -> new Vec3(17.5 + 14 * t, 80, 8.5));
         OptionalDouble pool = Waterfall.planPoolEnd(paths, 1, 1, CommonConfig.get().cellBlocks(), 42,
-            ignored -> 84, ignored -> false, () -> { });
+            ignored -> 84, ignored -> false, false, () -> { });
         assertTrue(pool.isPresent());
         Watershed watershed = mock(Watershed.class);
         when(watershed.flow(falls.pos())).thenReturn(OptionalDouble.of(1));

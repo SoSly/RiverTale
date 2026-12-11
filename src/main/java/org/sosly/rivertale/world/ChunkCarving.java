@@ -5,6 +5,8 @@ import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
 import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -20,7 +22,7 @@ final class ChunkCarving {
     private ChunkCarving() {}
 
     static void apply(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground) {
-        apply(chunk, pos, proposals, ground, null, null, null, null);
+        apply(chunk, pos, proposals, ground, null, null, null, null, null);
     }
 
     static RiverCurrents applyWet(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
@@ -28,7 +30,9 @@ final class ChunkCarving {
         ChunkWaterPlacement water = new ChunkWaterPlacement(chunk);
         RiverCarverProtection.Builder protection = new RiverCarverProtection.Builder(chunk);
         BitSet reserved = new BitSet();
-        apply(chunk, pos, proposals, ground, riverBiomes, water, protection, reserved);
+        LushCaveFootprint.Builder lush = new LushCaveFootprint.Builder(chunk);
+        apply(chunk, pos, proposals, ground, riverBiomes, water, protection, reserved, lush);
+        lush.save();
         protection.save();
         CaveBankTerrain.captureIfSupported(chunk, water.tunnelColumns(), reserved);
         return water.currents();
@@ -36,7 +40,8 @@ final class ChunkCarving {
 
     private static void apply(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
                               @Nullable RiverBiomes riverBiomes, @Nullable ChunkWaterPlacement water,
-                              @Nullable RiverCarverProtection.Builder protection, @Nullable BitSet reserved) {
+                              @Nullable RiverCarverProtection.Builder protection, @Nullable BitSet reserved,
+                              @Nullable LushCaveFootprint.Builder lush) {
         RiverBiomePainting painting = riverBiomes == null ? null : new RiverBiomePainting(chunk, pos, riverBiomes);
         double[][] weightedHeights = new double[16][16];
         double[][] weights = new double[16][16];
@@ -48,6 +53,8 @@ final class ChunkCarving {
         List<CarveProposal> faces = new ArrayList<>();
         List<CarveProposal> caves = new ArrayList<>();
         List<CarveProposal> bowls = new ArrayList<>();
+        List<CarveProposal> hideouts = new ArrayList<>();
+        List<CarveProposal> lushTunnels = new ArrayList<>();
         for (CarveProposal proposal : proposals) {
             int x = proposal.x() - pos.getMinBlockX();
             int z = proposal.z() - pos.getMinBlockZ();
@@ -59,12 +66,19 @@ final class ChunkCarving {
                 caves.add(proposal);
                 continue;
             }
+            if (proposal.face() != null && proposal.lushCave()) {
+                hideouts.add(proposal);
+                continue;
+            }
             if (reserved != null && proposal.bank() == null) {
                 reserved.set(index);
             }
             if (proposal.face() != null) {
                 faces.add(proposal);
                 continue;
+            }
+            if (proposal.lushCave()) {
+                lushTunnels.add(proposal);
             }
             if (proposal.bank() != null) {
                 if (protection != null && proposal.bank().distance() < proposal.bank().reach()) {
@@ -183,7 +197,7 @@ final class ChunkCarving {
         if (cutBanks != null) {
             List<CarveProposal> cliffs = resolveCaveCuts(chunk, pos, caves, cutBanks, reserved);
             if (!cliffs.isEmpty()) {
-                carveCliffs(chunk, pos, cliffs, proposals);
+                carveCliffs(chunk, pos, cliffs, proposals, lush);
             }
         }
         if (water != null) {
@@ -208,9 +222,53 @@ final class ChunkCarving {
                 }
             }
         }
+        if (lush != null && protection != null && reserved != null) {
+            for (CarveProposal tunnel : lushTunnels) {
+                if (tunnel.water() != null) {
+                    int x = tunnel.x() - pos.getMinBlockX();
+                    int z = tunnel.z() - pos.getMinBlockZ();
+                    lush.mark(x, z, (int) Math.round(tunnel.bedY()) + 1, tunnel.roofY(), false);
+                }
+            }
+            for (CarveProposal hideout : hideouts) {
+                carveHideout(chunk, hideout, protection, reserved, lush);
+            }
+        }
         if (painting != null) {
             painting.apply();
         }
+    }
+
+    private static void carveHideout(ChunkAccess chunk, CarveProposal cut, RiverCarverProtection.Builder protection,
+                                     BitSet reserved, LushCaveFootprint.Builder lush) {
+        ChunkPos pos = chunk.getPos();
+        int x = cut.x() - pos.getMinBlockX();
+        int z = cut.z() - pos.getMinBlockZ();
+        int bottom = cut.face().minY();
+        int top = cut.face().maxY();
+        if (bottom <= chunk.getMinBuildHeight() || top + 2 >= chunk.getMaxBuildHeight()) {
+            return;
+        }
+        BlockPos.MutableBlockPos block = new BlockPos.MutableBlockPos(cut.x(), top + 1, cut.z());
+        if (!chunk.getBlockState(block).isFaceSturdy(chunk, block, Direction.DOWN)
+            || !chunk.getBlockState(block.setY(top + 2)).isFaceSturdy(chunk, block, Direction.DOWN)) {
+            return;
+        }
+        int firstAir = bottom;
+        for (int y = bottom; y <= top; y++) {
+            BlockState state = chunk.getBlockState(block.setY(y));
+            if (!state.getFluidState().isEmpty()) {
+                clear(chunk, x, z, firstAir, y - 1);
+                firstAir = y + 1;
+            }
+        }
+        clear(chunk, x, z, firstAir, top);
+        reserved.set(x * 16 + z);
+        protection.excludeBank(x, z);
+        protection.addFloor(x, bottom - 1, z);
+        protection.addFloor(x, top + 2, z);
+        lush.mark(x, z, bottom, top, true);
+        lush.allowPoolAt(x, z, bottom - 1);
     }
 
     private static List<CarveProposal> resolveCaveCuts(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> caves,
@@ -223,7 +281,11 @@ final class ChunkCarving {
             int ground = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
             CaveSection cave = proposal.cave();
             double bankY = cutBanks.get(index) ? ground : cave.bank().targetY(ground);
+            int sides = cliffs.size();
             cave.cutSide(proposal.x(), proposal.z(), ground, bankY, cliffs);
+            if (proposal.lushCave() && cliffs.size() > sides) {
+                cliffs.set(sides, cliffs.get(sides).withLushCave());
+            }
             int count = cliffs.size();
             cave.cutFace(proposal.x(), proposal.z(), ground, bankY, cliffs);
             if (reserved != null && cliffs.size() > count) {
@@ -233,7 +295,8 @@ final class ChunkCarving {
         return cliffs;
     }
 
-    private static void carveCliffs(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> cliffs, List<CarveProposal> proposals) {
+    private static void carveCliffs(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> cliffs, List<CarveProposal> proposals,
+                                    @Nullable LushCaveFootprint.Builder lush) {
         int[] protectedTops = new int[256];
         Arrays.fill(protectedTops, chunk.getMinBuildHeight() - 1);
         for (CarveProposal proposal : proposals) {
@@ -254,7 +317,11 @@ final class ChunkCarving {
             int x = cliff.x() - pos.getMinBlockX();
             int z = cliff.z() - pos.getMinBlockZ();
             int bottom = Math.max(cliff.face().minY(), protectedTops[x * 16 + z] + 1);
-            clear(chunk, x, z, bottom, cliff.face().maxY());
+            int top = cliff.face().maxY();
+            clear(chunk, x, z, bottom, top);
+            if (lush != null && cliff.lushCave()) {
+                lush.mark(x, z, bottom, top, true);
+            }
         }
     }
 

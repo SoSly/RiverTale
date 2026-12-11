@@ -22,6 +22,7 @@ import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.cell.feature.Waterfall;
+import org.sosly.rivertale.cell.feature.WaterfallHideout;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 
@@ -34,6 +35,7 @@ public class Watershed {
     private final Map<CellPos, List<RiverSpline>> waterlines;
     private final Map<CellPos, Set<CellTag>> tags;
     private final Map<CellPos, Double> plungePoolEnds;
+    private final Map<CellPos, WaterfallHideout> hideouts;
     private final Set<CellPos> spillways;
 
     private Watershed(CellPos terminus, Map<CellPos, CellPos> links) {
@@ -45,6 +47,7 @@ public class Watershed {
         waterlines = Map.of();
         tags = Map.of();
         plungePoolEnds = Map.of();
+        hideouts = Map.of();
         spillways = Set.of();
         if (links.containsKey(terminus) || links.values().stream().anyMatch(value -> value == null)) {
             throw new IllegalArgumentException("Only nonterminal downstream links are accepted");
@@ -73,7 +76,7 @@ public class Watershed {
 
     private Watershed(Watershed topology, Map<CellPos, Cell> elevatedCells, Map<CellPos, Double> flows,
                       Map<CellPos, List<RiverSpline>> waterlines, Map<CellPos, Set<CellTag>> tags,
-                      Map<CellPos, Double> plungePoolEnds, Set<CellPos> spillways) {
+                      Map<CellPos, Double> plungePoolEnds, Map<CellPos, WaterfallHideout> hideouts, Set<CellPos> spillways) {
         downstream = topology.downstream;
         upstream = topology.upstream;
         upstreamCountCache = topology.upstreamCountCache;
@@ -82,6 +85,7 @@ public class Watershed {
         this.waterlines = Map.copyOf(waterlines);
         this.tags = Map.copyOf(tags);
         this.plungePoolEnds = Map.copyOf(plungePoolEnds);
+        this.hideouts = Map.copyOf(hideouts);
         this.spillways = Set.copyOf(spillways);
     }
 
@@ -90,16 +94,17 @@ public class Watershed {
     }
 
     Geometry geometry() {
-        return new Geometry(elevatedCells, flows, waterlines, tags, plungePoolEnds, spillways);
+        return new Geometry(elevatedCells, flows, waterlines, tags, plungePoolEnds, hideouts, spillways);
     }
 
     Watershed withGeometry(Geometry geometry) {
         return new Watershed(this, geometry.elevations(), geometry.flows(), geometry.waterlines(), geometry.tags(),
-            geometry.plungePoolEnds(), geometry.spillways());
+            geometry.plungePoolEnds(), geometry.hideouts(), geometry.spillways());
     }
 
     record Geometry(Map<CellPos, Cell> elevations, Map<CellPos, Double> flows, Map<CellPos, List<RiverSpline>> waterlines,
-                    Map<CellPos, Set<CellTag>> tags, Map<CellPos, Double> plungePoolEnds, Set<CellPos> spillways) {}
+                    Map<CellPos, Set<CellTag>> tags, Map<CellPos, Double> plungePoolEnds, Map<CellPos, WaterfallHideout> hideouts,
+                    Set<CellPos> spillways) {}
 
     public static Watershed fromLinks(CellPos terminus, Map<CellPos, CellPos> links) {
         return new Watershed(terminus, links);
@@ -133,7 +138,7 @@ public class Watershed {
         }
         Map<CellPos, Cell> cells = new HashMap<>();
         assigned.forEach((pos, height) -> cells.put(pos, data.cell(pos).cell().withCellY(height)));
-        return new Watershed(this, cells, flows, waterlines, tags, plungePoolEnds, outlets);
+        return new Watershed(this, cells, flows, waterlines, tags, plungePoolEnds, hideouts, outlets);
     }
 
     Watershed withFlowAccumulation(double sourceFlow, double flowPerCell) {
@@ -149,7 +154,7 @@ public class Watershed {
                 assigned.merge(next, flow, Double::sum);
             }
         }
-        return new Watershed(this, elevatedCells, assigned, waterlines, tags, plungePoolEnds, spillways);
+        return new Watershed(this, elevatedCells, assigned, waterlines, tags, plungePoolEnds, hideouts, spillways);
     }
 
     Watershed withWaterlines(Map<CellPos, PreparedRiverData.CellData> classified, ToIntFunction<BlockPos> ground,
@@ -169,25 +174,38 @@ public class Watershed {
                             Predicate<BlockPos> lakeWater, Runnable checkCancelled) {
         SubterraneanPlanner.Result plan = WaterlinePlanner.plan(this, classified, ground, seaLevel, seed, lakeSurfaces,
             outlets, checkCancelled);
-        Map<CellPos, Double> pools = planPlungePools(classified, plan.waterlines(), ground, lakeWater, seed, checkCancelled);
-        return new Watershed(this, elevatedCells, flows, plan.waterlines(), plan.tags(), pools, spillways);
+        Map<CellPos, Double> pools = planPlungePools(classified, plan, ground, lakeWater, seed, checkCancelled);
+        Map<CellPos, WaterfallHideout> caves = new HashMap<>();
+        plan.waterlines().forEach((pos, reaches) -> {
+            if (classified.get(pos).feature() == Feature.WATERFALL && flows.containsKey(pos)
+                && !plan.tags().getOrDefault(pos, Set.of()).contains(CellTag.SWALLET)) {
+                checkCancelled.run();
+                WaterfallHideout.plan(pos, reaches, flows.get(pos), seed, ground).ifPresent(cave -> caves.put(pos, cave));
+            }
+        });
+        return new Watershed(this, elevatedCells, flows, plan.waterlines(), plan.tags(), pools, caves, spillways);
     }
 
     private Map<CellPos, Double> planPlungePools(Map<CellPos, PreparedRiverData.CellData> classified,
-                                                Map<CellPos, List<RiverSpline>> planned, ToIntFunction<BlockPos> ground,
+                                                SubterraneanPlanner.Result plan, ToIntFunction<BlockPos> ground,
                                                 Predicate<BlockPos> lakeWater, long seed, Runnable checkCancelled) {
         Map<CellPos, Double> pools = new HashMap<>();
         int size = CommonConfig.get().cellBlocks();
-        planned.forEach((pos, reaches) -> {
+        plan.waterlines().forEach((pos, reaches) -> {
             if (classified.get(pos).feature() != Feature.WATERFALL || !flows.containsKey(pos) || upstream(pos).size() != 1) {
                 return;
             }
             checkCancelled.run();
             double inflow = flows.get(upstream(pos).iterator().next());
-            Waterfall.planPoolEnd(reaches, inflow, flows.get(pos), size, seed ^ pos.toLong(), ground, lakeWater, checkCancelled)
+            boolean swallet = plan.tags().getOrDefault(pos, Set.of()).contains(CellTag.SWALLET);
+            Waterfall.planPoolEnd(reaches, inflow, flows.get(pos), size, seed ^ pos.toLong(), ground, lakeWater, swallet, checkCancelled)
                 .ifPresent(end -> pools.put(pos, end));
         });
         return pools;
+    }
+
+    public Optional<WaterfallHideout> waterfallHideout(CellPos cell) {
+        return Optional.ofNullable(hideouts.get(cell));
     }
 
     public OptionalDouble plungePoolEnd(CellPos cell) {
