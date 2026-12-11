@@ -1,6 +1,7 @@
 package org.sosly.rivertale.cell.feature;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -41,11 +42,50 @@ public class Confluence implements FeatureHandler {
         int cellBlocks = CommonConfig.get().cellBlocks();
         Profile profile = CourseCarver.openProfile(cell, watershed, exit);
         ChannelVariation variation = CourseCarver.variation(cell, watershed, meanderSeed, exit);
+        int outletStart = 0;
         for (int i = 0; i < paths.size(); i++) {
+            if (i == ranked.size()) {
+                outletStart = proposals.size();
+            }
             double flow = i < ranked.size() ? watershed.flow(ranked.get(i).pos()).orElseThrow() : outflow.getAsDouble();
             proposals.addAll(CourseCarver.carve(List.of(paths.get(i)), flow, flow, chunk, cellBlocks, profile, variation));
         }
+        if (ranked.size() > 1 && exit.isPresent() && paths.size() == ranked.size() + 1) {
+            capMergeFaces(proposals, outletStart, paths.get(ranked.size()), cellBlocks);
+        }
         return proposals;
+    }
+
+    private static void capMergeFaces(List<CarveProposal> proposals, int outletStart, RiverSpline outlet, int cellBlocks) {
+        if (outletStart == 0 || outletStart == proposals.size()) {
+            return;
+        }
+        int[] outletWater = new int[16 * 16];
+        Arrays.fill(outletWater, Integer.MIN_VALUE);
+        for (int i = outletStart; i < proposals.size(); i++) {
+            CarveProposal cut = proposals.get(i);
+            if (cut.water() != null && cut.roofY() == Integer.MAX_VALUE && Double.isFinite(cut.bedY())
+                && Math.round(cut.bedY()) < cut.water().topY()) {
+                outletWater[column(cut)] = cut.water().topY();
+            }
+        }
+        Vec3 merge = outlet.pointAt(0);
+        Vec3 downstream = outlet.pointAt(1.0 / cellBlocks).subtract(merge);
+        for (int i = 0; i < outletStart; i++) {
+            CarveProposal cut = proposals.get(i);
+            int surface = outletWater[column(cut)];
+            if (cut.face() == null || cut.water() == null || cut.water().topY() != surface + 1) {
+                continue;
+            }
+            double along = (cut.x() + 0.5 - merge.x) * downstream.x + (cut.z() + 0.5 - merge.z) * downstream.z;
+            if (along > 0) {
+                proposals.set(i, cut.withWaterTop(surface));
+            }
+        }
+    }
+
+    private static int column(CarveProposal cut) {
+        return (cut.x() & 15) * 16 + (cut.z() & 15);
     }
 
     @Override

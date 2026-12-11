@@ -56,6 +56,14 @@ public record CarveProposal(int x, int z, double bedY, double influence, boolean
             new WaterFill(water.topY(), water.current(), water.surfaceLowering(), water.lakeBowl(), speed), roofY, cave, lushCave);
     }
 
+    public CarveProposal withWaterTop(int topY) {
+        if (water == null) {
+            throw new IllegalStateException("A dry cut cannot carry a water top");
+        }
+        return new CarveProposal(x, z, bedY, influence, bedCeiling, bank, face,
+            new WaterFill(topY, water.current(), water.surfaceLowering(), water.lakeBowl(), water.speed()), roofY, cave, lushCave);
+    }
+
     public CarveProposal asBedCeiling() {
         return new CarveProposal(x, z, bedY, influence, true, null, null, water, roofY, null, lushCave);
     }

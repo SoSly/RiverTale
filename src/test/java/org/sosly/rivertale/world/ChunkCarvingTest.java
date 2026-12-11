@@ -1178,6 +1178,46 @@ class ChunkCarvingTest {
     }
 
     @Test
+    void shallowConfluenceFaceDoesNotRaiseTheWaterAfterTheDrop() {
+        Cell join = new Cell(new CellPos(0, 0), Set.of()).withCellY(65).withFeature(Feature.CONFLUENCE);
+        Cell east = new Cell(new CellPos(1, 0), Set.of()).withCellY(65);
+        Cell north = new Cell(new CellPos(0, -1), Set.of()).withCellY(64);
+        Cell west = new Cell(new CellPos(-1, 0), Set.of()).withCellY(64);
+        Watershed watershed = mock(Watershed.class);
+        when(watershed.upstream(join.pos())).thenReturn(Set.of(east.pos(), north.pos()));
+        when(watershed.downstream(join.pos())).thenReturn(west.pos());
+        for (Cell cell : List.of(east, north, west)) {
+            when(watershed.elevatedCell(cell.pos())).thenReturn(cell);
+        }
+        when(watershed.flow(east.pos())).thenReturn(OptionalDouble.of(17.5));
+        when(watershed.flow(north.pos())).thenReturn(OptionalDouble.of(2));
+        when(watershed.flow(join.pos())).thenReturn(OptionalDouble.of(20));
+        RiverSpline inlet = t -> new Vec3(48 - 32 * t, 65 - Math.max(0, 1 - (1 - t) * 128), 8.5);
+        RiverSpline tributary = t -> new Vec3(24 - 8 * t, 64, -24 + 32.5 * t);
+        RiverSpline outlet = t -> new Vec3(16 - 16 * t, 64, 8.5);
+        when(watershed.waterlineSplines(join.pos())).thenReturn(List.of(inlet, tributary, outlet));
+
+        for (int chunkX : List.of(0, 1)) {
+            ChunkPos pos = new ChunkPos(chunkX, 0);
+            ProtoChunk chunk = chunk(pos);
+            for (int x = 0; x < 16; x++) {
+                fillColumn(chunk, x, 8, 76);
+            }
+            List<CarveProposal> cuts = Feature.CONFLUENCE.handler.carve(join, watershed, pos, 42);
+            RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
+            for (int x : chunkX == 0 ? List.of(14, 15) : List.of(16, 17)) {
+                BlockPos surface = new BlockPos(x, 64, 8);
+                assertTrue(chunk.getBlockState(surface.above()).isAir(), "x=" + x);
+                assertFalse(chunk.getFluidState(surface).isEmpty(), "x=" + x);
+                assertEquals(new Vec3(-1, 0, 0), currents.at(surface), "x=" + x);
+            }
+            if (chunkX == 1) {
+                assertFalse(chunk.getFluidState(new BlockPos(30, 65, 8)).isEmpty());
+            }
+        }
+    }
+
+    @Test
     void fillsThePlungePoolWiderAndDeeperAtTheSameLevelAsTheOutlet() {
         Cell falls = new Cell(new CellPos(0, 0), Set.of()).withCellY(100).withFeature(Feature.WATERFALL);
         List<RiverSpline> paths = List.of(t -> new Vec3(5.5 + t, 100, 8.5), t -> new Vec3(6.5 + 9 * t, 100, 8.5),
