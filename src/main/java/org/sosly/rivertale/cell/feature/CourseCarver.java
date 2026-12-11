@@ -28,6 +28,7 @@ import org.sosly.rivertale.world.RiverShaping;
 final class CourseCarver {
     private static final int MAX_REACH = BankProfile.MAX_CHANNEL_HALF_WIDTH + BankProfile.MAX_CHANNEL_BANK_REACH;
     private static final int SAMPLES_PER_CELL_BLOCK = 3;
+    private static final double BEND_LOOKAROUND = 4;
     private static final SectionShape USUAL_SHAPE = (usual, segment, fraction, cut) -> usual;
 
     private CourseCarver() {}
@@ -172,13 +173,14 @@ final class CourseCarver {
     private static List<CarveProposal> carveSegments(List<Segment> nearby, ChunkPos chunk, @Nullable LandingProfile landing, int reach,
                                                      SectionShape shape) {
         List<CarveProposal> proposals = new ArrayList<>();
+        Map<Segment, Map<Double, CurrentSlice>> slices = new IdentityHashMap<>();
         for (int x = chunk.getMinBlockX(); x <= chunk.getMaxBlockX(); x++) {
             for (int z = chunk.getMinBlockZ(); z <= chunk.getMaxBlockZ(); z++) {
                 Projection nearest = nearestAt(x, z, nearby, reach);
                 if (nearest == null || nearest.segment().steep()) {
                     continue;
                 }
-                proposeColumn(x, z, nearest, nearby, reach, landing, shape, proposals);
+                proposeColumn(x, z, nearest, nearby, reach, landing, shape, slices, proposals);
             }
         }
         for (Segment segment : nearby) {
@@ -188,7 +190,7 @@ final class CourseCarver {
                 ChannelSection changed = shape.at(usual, segment, 0.5, CrossSection.FACE);
                 ChannelSection face = changed.equals(usual) ? null : changed;
                 SteepFace.carve(segment.start(), segment.end(), segment.dimensions(), face, original.pointAt(segment.startParam()),
-                    original.pointAt(segment.endParam()), chunk, proposals);
+                    original.pointAt(segment.endParam()), segment.curvature(), chunk, proposals);
             }
         }
         return proposals;
@@ -241,6 +243,9 @@ final class CourseCarver {
                                     @Nullable ChannelVariation variation) {
         boolean trunk = profile == Profile.OPEN_COURSE && supportsTrunk(spline, steps);
         Vec3 start = spline.pointAt(0);
+        Vec3 endOfReach = spline.pointAt(1);
+        double run = Math.hypot(endOfReach.x - start.x, endOfReach.z - start.z);
+        double bendWindow = Math.min(0.25, BEND_LOOKAROUND / run);
         for (int i = 1; i <= steps; i++) {
             double startParam = (double) (i - 1) / steps;
             double endParam = (double) i / steps;
@@ -250,12 +255,26 @@ final class CourseCarver {
                     Mth.lerp(endParam, startFlow, endFlow), profile.minimumShare(startParam), profile.minimumShare(endParam));
                 boolean open = spline.tunnelClearanceAt(startParam) == 0 && spline.tunnelClearanceAt(endParam) == 0;
                 boolean steep = open && SteepFace.applies(start, end);
-                double localGrade = variation == null ? 0 : ChannelVariation.localGrade(spline, (startParam + endParam) / 2);
+                double middle = (startParam + endParam) / 2;
+                double localGrade = variation == null ? 0 : ChannelVariation.localGrade(spline, middle);
+                double curvature = bend(spline, middle, bendWindow);
                 nearby.add(new Segment(start, end, spline, startParam, endParam, dimensions, steep, trunk, landing, localGrade,
-                    RiverCurrents.heading(end.subtract(start))));
+                    curvature, RiverCurrents.heading(end.subtract(start))));
             }
             start = end;
         }
+    }
+
+    private static double bend(RiverSpline path, double t, double window) {
+        Vec3 middle = path.pointAt(t);
+        Vec3 incoming = middle.subtract(path.pointAt(Math.max(0, t - window)));
+        Vec3 outgoing = path.pointAt(Math.min(1, t + window)).subtract(middle);
+        double run = (Math.hypot(incoming.x, incoming.z) + Math.hypot(outgoing.x, outgoing.z)) / 2;
+        if (run <= 1e-6) {
+            return 0;
+        }
+        double signedTurn = Math.atan2(incoming.x * outgoing.z - incoming.z * outgoing.x, incoming.x * outgoing.x + incoming.z * outgoing.z);
+        return -signedTurn / run;
     }
 
     private static boolean supportsTrunk(RiverSpline spline, int steps) {
@@ -298,8 +317,10 @@ final class CourseCarver {
     }
 
     private static void proposeColumn(int x, int z, Projection nearest, List<Segment> nearby, int reach,
-                                      @Nullable LandingProfile landing, SectionShape shape, List<CarveProposal> proposals) {
-        ChannelSection section = nearest.shaped(shape, landing);
+                                      @Nullable LandingProfile landing, SectionShape shape, Map<Segment, Map<Double, CurrentSlice>> slices,
+                                      List<CarveProposal> proposals) {
+        ChannelSection usual = shape.at(nearest.section(), nearest.segment(), nearest.fraction(), CrossSection.BED);
+        ChannelSection section = nearest.adjusted(usual, landing);
         int waterY = nearest.waterY();
         double t = nearest.parameter();
         RiverSpline waterline = nearest.segment().waterline();
@@ -321,9 +342,13 @@ final class CourseCarver {
                 current = RiverCurrents.falling(nearest.segment().end().subtract(nearest.segment().start()));
             }
             int lowering = waterline.surfaceLoweringAt(t, waterY);
-            proposals.add(clearance > 0
+            CarveProposal wet = clearance > 0
                 ? CarveProposal.tunnelBed(x, z, bedY, influence, waterY, current, lowering, waterY + clearance)
-                : CarveProposal.wetBed(x, z, bedY, influence, waterY, current, lowering));
+                : CarveProposal.wetBed(x, z, bedY, influence, waterY, current, lowering);
+            CurrentSlice slice = slices.computeIfAbsent(nearest.segment(), ignored -> new HashMap<>())
+                .computeIfAbsent(nearest.fraction(), ignored -> nearest.current(usual, landing));
+            double across = Math.sqrt(nearest.distanceSquared()) * (nearest.leftBank() ? 1 : -1);
+            proposals.add(wet.withWaterSpeed(slice.column(across)));
             return;
         }
         if (clearance > 0) {
@@ -411,7 +436,20 @@ final class CourseCarver {
         }
 
         ChannelSection adjusted(ChannelSection section, @Nullable LandingProfile landing) {
-            return landing == null || !segment.landing() ? section : landing.profile().apply(section, parameter(), leftBank);
+            return adjusted(section, landing, leftBank);
+        }
+
+        CurrentSlice current(ChannelSection section, @Nullable LandingProfile landing) {
+            ChannelSection left = adjusted(section, landing, true);
+            ChannelSection right = adjusted(section, landing, false);
+            Vec3 across = SteepFace.across(segment.end().subtract(segment.start()));
+            Vec3 center = segment.start().lerp(segment.end(), fraction);
+            double bend = Mth.clamp(segment.curvature() * (left.wetRadius() + right.wetRadius()) / 2, -1, 1);
+            return CurrentSlice.measure(CrossSection.BED, left, right, center, across, bend, segment.dimensions().flow(fraction));
+        }
+
+        private ChannelSection adjusted(ChannelSection section, @Nullable LandingProfile landing, boolean left) {
+            return landing == null || !segment.landing() ? section : landing.profile().apply(section, parameter(), left);
         }
 
         double depth(ChannelSection section) {
@@ -440,7 +478,8 @@ final class CourseCarver {
     }
 
     private record Segment(Vec3 start, Vec3 end, RiverSpline waterline, double startParam, double endParam,
-                           ChannelSection.Range dimensions, boolean steep, boolean trunk, boolean landing, double localGrade, int current) {
+                           ChannelSection.Range dimensions, boolean steep, boolean trunk, boolean landing, double localGrade,
+                           double curvature, int current) {
         double parameter(double fraction) {
             return Mth.lerp(fraction, startParam, endParam);
         }

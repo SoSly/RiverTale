@@ -14,9 +14,11 @@ import net.minecraft.world.phys.Vec3;
 public final class RiverCurrents {
     public static final int STILL = 0;
     private static final int[] NO_ENTRIES = new int[0];
-    public static final RiverCurrents EMPTY = new RiverCurrents(NO_ENTRIES, NO_ENTRIES);
+    public static final RiverCurrents EMPTY = new RiverCurrents(NO_ENTRIES, NO_ENTRIES, NO_ENTRIES);
     private static final String CURRENT_TAG = "rivertale:currents";
+    private static final String SPEED_TAG = "rivertale:current_speeds";
     private static final String TAPER_TAG = "rivertale:surface_tapers";
+    private static final int MISSING_SPEED = Float.floatToIntBits(Float.NaN);
     private static final int HEADINGS = 32;
     private static final int DIRECTION_BITS = 7;
     private static final int SURFACE_BITS = 4;
@@ -25,10 +27,12 @@ public final class RiverCurrents {
 
     private final int[] entries;
     private final int[] tapers;
+    private final int[] speeds;
 
-    private RiverCurrents(int[] entries, int[] tapers) {
+    private RiverCurrents(int[] entries, int[] tapers, int[] speeds) {
         this.entries = entries;
         this.tapers = tapers;
+        this.speeds = speeds;
     }
 
     public static int heading(Vec3 tangent) {
@@ -50,6 +54,24 @@ public final class RiverCurrents {
         return direction >= 0 && direction < VECTORS.length ? VECTORS[direction] : null;
     }
 
+    /** The local water velocity in blocks per tick, or null when a saved current has no speed. */
+    @Nullable
+    public Vec3 velocityAt(BlockPos pos) {
+        int index = indexOf(pos, entries, DIRECTION_BITS);
+        if (index < 0) {
+            return null;
+        }
+        int direction = entries[index] & ((1 << DIRECTION_BITS) - 1);
+        if (direction == STILL) {
+            return Vec3.ZERO;
+        }
+        if (speeds.length == 0 || direction >= VECTORS.length) {
+            return null;
+        }
+        float speed = Float.intBitsToFloat(speeds[index]);
+        return Float.isFinite(speed) && speed >= 0 ? VECTORS[direction].scale(speed) : null;
+    }
+
     void forEachWaterBlock(ChunkPos chunk, Consumer<BlockPos> consumer) {
         for (int entry : entries) {
             int key = entry >> DIRECTION_BITS;
@@ -62,18 +84,21 @@ public final class RiverCurrents {
     }
 
     private static int valueAt(BlockPos pos, int[] values, int valueBits) {
+        int index = indexOf(pos, values, valueBits);
+        return index < 0 ? -1 : values[index] & ((1 << valueBits) - 1);
+    }
+
+    private static int indexOf(BlockPos pos, int[] values, int valueBits) {
         int key = key(pos.getX(), pos.getY(), pos.getZ()) << valueBits;
         int found = Arrays.binarySearch(values, key);
         int index = found < 0 ? ~found : found;
-        if (index == values.length || (values[index] >> valueBits) != (key >> valueBits)) {
-            return -1;
-        }
-        return values[index] & ((1 << valueBits) - 1);
+        return index < values.length && (values[index] >> valueBits) == (key >> valueBits) ? index : -1;
     }
 
     public void write(CompoundTag tag) {
         writeEntries(tag, CURRENT_TAG, entries);
         writeEntries(tag, TAPER_TAG, tapers);
+        writeEntries(tag, SPEED_TAG, speeds);
     }
 
     private static void writeEntries(CompoundTag tag, String name, int[] entries) {
@@ -83,9 +108,26 @@ public final class RiverCurrents {
     }
 
     public static RiverCurrents read(CompoundTag tag) {
-        int[] entries = readEntries(tag, CURRENT_TAG);
+        int[] entries = tag.getIntArray(CURRENT_TAG).clone();
         int[] tapers = readEntries(tag, TAPER_TAG);
-        return entries.length == 0 && tapers.length == 0 ? EMPTY : new RiverCurrents(entries, tapers);
+        if (entries.length == 0 && tapers.length == 0) {
+            return EMPTY;
+        }
+        int[] speeds = tag.getIntArray(SPEED_TAG);
+        if (speeds.length != entries.length || !inOrder(entries)) {
+            speeds = NO_ENTRIES;
+        }
+        Arrays.sort(entries);
+        return new RiverCurrents(entries, tapers, speeds.clone());
+    }
+
+    private static boolean inOrder(int[] entries) {
+        for (int i = 1; i < entries.length; i++) {
+            if (entries[i - 1] >= entries[i]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static int[] readEntries(CompoundTag tag, String name) {
@@ -117,9 +159,26 @@ public final class RiverCurrents {
     static final class Builder {
         private final Int2IntMap directions = new Int2IntOpenHashMap();
         private Int2IntMap tapers;
+        private Int2IntMap speeds;
 
         void add(int x, int y, int z, int direction) {
-            directions.put(key(x, y, z), direction);
+            add(x, y, z, direction, Double.NaN);
+        }
+
+        void add(int x, int y, int z, int direction, double speed) {
+            int pos = key(x, y, z);
+            directions.put(pos, direction);
+            if (direction == STILL || !Double.isFinite(speed) || speed < 0) {
+                if (speeds != null) {
+                    speeds.remove(pos);
+                }
+                return;
+            }
+            if (speeds == null) {
+                speeds = new Int2IntOpenHashMap();
+                speeds.defaultReturnValue(MISSING_SPEED);
+            }
+            speeds.put(pos, Float.floatToIntBits((float) Math.min(speed, Float.MAX_VALUE)));
         }
 
         void lowerSurface(int x, int y, int z, int lowering) {
@@ -133,7 +192,20 @@ public final class RiverCurrents {
             if (directions.isEmpty()) {
                 return EMPTY;
             }
-            return new RiverCurrents(pack(directions, DIRECTION_BITS), tapers == null ? NO_ENTRIES : pack(tapers, SURFACE_BITS));
+            int[] entries = pack(directions, DIRECTION_BITS);
+            int[] tapers = this.tapers == null ? NO_ENTRIES : pack(this.tapers, SURFACE_BITS);
+            return new RiverCurrents(entries, tapers, packSpeeds(entries));
+        }
+
+        private int[] packSpeeds(int[] entries) {
+            if (speeds == null || speeds.isEmpty()) {
+                return NO_ENTRIES;
+            }
+            int[] packed = new int[entries.length];
+            for (int i = 0; i < entries.length; i++) {
+                packed[i] = speeds.get(entries[i] >> DIRECTION_BITS);
+            }
+            return packed;
         }
 
         private static int[] pack(Int2IntMap values, int valueBits) {

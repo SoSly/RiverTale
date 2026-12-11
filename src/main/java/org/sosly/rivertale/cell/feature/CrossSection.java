@@ -62,6 +62,17 @@ enum CrossSection {
         return count(raster(section, this == FACE ? 0.5 : 0), offset, 1);
     }
 
+    int wetDepth(ChannelSection section, double across) {
+        double offset = across / section.halfWidth();
+        double profile = 1 - offset * offset;
+        if (profile * section.depth() <= 0.5) {
+            return 0;
+        }
+        double depth = this == FACE ? SteepFace.OUTWARD_CLEARANCE + profile * (section.depth() + SteepFace.EXTRA_INWARD_DEPTH)
+            : profile * section.depth();
+        return Mth.ceil(depth - 0.5);
+    }
+
     private double[] raster(ChannelSection section, double inwardOffset) {
         double depth = section.depth();
         double faceDepth = depth + SteepFace.EXTRA_INWARD_DEPTH;

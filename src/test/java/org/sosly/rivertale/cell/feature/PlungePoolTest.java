@@ -63,7 +63,9 @@ class PlungePoolTest {
         CarveProposal normal = bedAt(carve(NEAR_BANK, noPool), 20, 15);
         CarveProposal deepened = bedAt(carve(NEAR_BANK, pool), 20, 15);
         assertEquals(3, normal.bedY() - deepened.bedY(), 0.02);
-        assertEquals(normal.water(), deepened.water());
+        assertEquals(normal.water().topY(), deepened.water().topY());
+        assertEquals(normal.water().current(), deepened.water().current());
+        assertTrue(surfaceSpeed(deepened) < surfaceSpeed(normal));
 
         assertNull(bedAt(carve(NEAR_BANK, noPool), 21, 9));
         assertNull(bedAt(carve(FAR_BANK, noPool), 21, 21));
@@ -142,8 +144,15 @@ class PlungePoolTest {
         CarveProposal normal = bedAt(carve(gentle, NEAR_BANK, OptionalDouble.empty()), 25, 15);
         CarveProposal blended = bedAt(carve(gentle, NEAR_BANK, gentleEnd), 25, 15);
         assertEquals(WATER_Y - 1, blended.water().topY());
-        assertEquals(normal.water(), blended.water());
+        assertEquals(normal.water().current(), blended.water().current());
+        assertEquals(normal.water().topY(), blended.water().topY());
         assertTrue(blended.bedY() < normal.bedY());
+    }
+
+    private static double surfaceSpeed(CarveProposal proposal) {
+        int top = proposal.water().topY();
+        int first = (int) Math.round(proposal.bedY()) + 1;
+        return proposal.water().speed().at(top, first, top);
     }
 
     private static List<RiverSpline> withLandingDrop(double grade) {
