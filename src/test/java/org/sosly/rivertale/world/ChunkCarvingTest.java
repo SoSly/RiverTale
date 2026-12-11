@@ -55,7 +55,9 @@ import org.sosly.rivertale.river.PreparedRiverData.CellData;
 import org.sosly.rivertale.river.RiverRegion;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
+import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.terrain.CaveSection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -786,6 +788,96 @@ class ChunkCarvingTest {
     }
 
     @Test
+    void banksTrimOnlyTheOverlappingRoofWithoutChangingBedOrWater() {
+        ChunkPos pos = new ChunkPos(0, 0);
+        ProtectedProtoChunk chunk = new ProtectedProtoChunk(pos, biomeRegistry());
+        List<CarveProposal> proposals = new ArrayList<>();
+        for (int x = 0; x < 5; x++) {
+            int nativeSurface = x == 4 ? 67 : 72;
+            for (int y = 50; y <= nativeSurface; y++) {
+                setBlock(chunk, x, y, 4, Blocks.STONE.defaultBlockState());
+            }
+            proposals.add(CarveProposal.tunnelBed(x, 4, 59, 1, 62, RiverCurrents.STILL, 0, 66));
+        }
+        proposals.add(CarveProposal.bank(0, 4, 62, 0, 16));
+        proposals.add(CarveProposal.bank(1, 4, 66.7, 0, 16));
+        proposals.add(CarveProposal.bank(2, 4, 69, 0, 16));
+        proposals.add(CarveProposal.bank(2, 4, 68, 0, 16));
+        proposals.add(CarveProposal.bank(3, 4, 62, 16, 16));
+
+        ChunkCarving.applyWet(chunk, pos, proposals, Blocks.STONE.defaultBlockState(), null);
+
+        CaveBankTerrain terrain = CaveBankTerrain.get(chunk);
+        int[] surfaces = {62, 62, 68, 72, 67};
+        for (int x = 0; x < surfaces.length; x++) {
+            assertEquals(surfaces[x], chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, 4));
+            assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(x, 59, 4)).getBlock());
+            for (int y = 60; y <= 62; y++) {
+                assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(x, y, 4)).getBlock());
+            }
+            assertEquals(x >= 2, terrain.tunnel(x, 4));
+            assertEquals(x >= 2, chunk.getBlockState(new BlockPos(x, 67, 4)).is(Blocks.STONE));
+        }
+    }
+
+    @Test
+    void openBankTrimsACoveredReachAcrossACellBoundary() {
+        Cell upstream = new Cell(new CellPos(0, 0), Set.of()).withCellY(63).withFeature(Feature.RUN);
+        Cell downstream = new Cell(new CellPos(1, 0), Set.of()).withCellY(63).withFeature(Feature.RUN);
+        int edge = downstream.pos().getMinBlockX();
+        Watershed watershed = mock(Watershed.class);
+        when(watershed.flow(upstream.pos())).thenReturn(OptionalDouble.of(1));
+        when(watershed.flow(downstream.pos())).thenReturn(OptionalDouble.of(1));
+        RiverSpline open = t -> new Vec3(edge - 4.5, 62, 1.5 + 12 * t);
+        RiverSpline covered = new RiverSpline() {
+            @Override
+            public Vec3 pointAt(double t) {
+                return new Vec3(edge - 16 + 33 * t, 62, 8.5);
+            }
+
+            @Override
+            public int tunnelClearanceAt(double t) {
+                return 5;
+            }
+        };
+        when(watershed.waterlineSplines(upstream.pos())).thenReturn(List.of(open));
+        when(watershed.waterlineSplines(downstream.pos())).thenReturn(List.of(covered));
+
+        for (int x : List.of(edge, edge - 1)) {
+            ChunkPos pos = new ChunkPos(x >> 4, 0);
+            ProtoChunk chunk = chunk(pos);
+            for (int localX = 0; localX < 16; localX++) {
+                for (int y = 50; y <= 72; y++) {
+                    setBlock(chunk, localX, y, 8, Blocks.STONE.defaultBlockState());
+                }
+            }
+            List<CarveProposal> proposals = new ArrayList<>(Feature.RUN.handler.carve(upstream, watershed, pos, 42));
+            proposals.addAll(Feature.RUN.handler.carve(downstream, watershed, pos, 42));
+            ChunkCarving.applyWet(chunk, pos, proposals, Blocks.STONE.defaultBlockState(), null);
+
+            assertEquals(62, chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x & 15, 8));
+            assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(x, 62, 8)).getBlock());
+            if (x == edge) {
+                assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(edge + 12, 70, 8)).getBlock());
+            }
+        }
+    }
+
+    @Test
+    void caveMouthDoesNotDeepenAnAlreadyCarvedBank() {
+        ChunkPos pos = new ChunkPos(0, 0);
+        CarveProposal bank = CarveProposal.bank(3, 4, 84, 0, 16);
+        CarveProposal cave = CarveProposal.cave(3, 4, new CaveSection(0, new BankProfile(80, 1, 16), 5, 1));
+        for (List<CarveProposal> proposals : List.of(List.of(bank, cave), List.of(cave, bank))) {
+            ProtoChunk chunk = chunk(pos);
+            fillColumn(chunk, 3, 4, 100);
+            ChunkCarving.applyWet(chunk, pos, proposals, Blocks.STONE.defaultBlockState(), null);
+            assertEquals(84, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, 3, 4));
+            assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(3, 84, 4)).getBlock());
+        }
+    }
+
+    @Test
     void caveMouthArchesOverTheStreamAndBreaksUpTheWholeCliffAcrossAChunkEdge() {
         Cell cell = new Cell(new CellPos(0, 0), Set.of()).withCellY(81).withFeature(Feature.RUN);
         Watershed watershed = mock(Watershed.class);
@@ -798,12 +890,12 @@ class ChunkCarvingTest {
 
             @Override
             public int tunnelClearanceAt(double t) {
-                return 32 * t < 12 ? 0 : 5;
+                return 32 * t < 16 ? 0 : 5;
             }
 
             @Override
             public double mouthProgressAt(double t) {
-                return Math.max(0, (32 * t - 12) / 20);
+                return Math.max(0, (32 * t - 16) / 20);
             }
         };
         when(watershed.waterlineSplines(cell.pos())).thenReturn(List.of(mouth));
@@ -821,20 +913,24 @@ class ChunkCarvingTest {
             assertEquals(Blocks.STONE, chunks[x / 16].getBlockState(new BlockPos(x, 77, 8)).getBlock());
             assertEquals(Blocks.WATER, chunks[x / 16].getBlockState(new BlockPos(x, 80, 8)).getBlock());
         }
+        int openBank = chunks[0].getHeight(Heightmap.Types.OCEAN_FLOOR_WG, 15, 0);
+        assertTrue(openBank < 140);
+        assertEquals(openBank, chunks[1].getHeight(Heightmap.Types.OCEAN_FLOOR_WG, 0, 0));
         Set<Integer> upperFaceDepths = new HashSet<>();
         for (int y = 107; y <= 140; y++) {
             for (int z = 2; z <= 14; z++) {
-                int x = 12;
+                int x = 16;
                 while (x < 32 && chunks[x / 16].getBlockState(new BlockPos(x, y, z)).isAir()) {
                     x++;
                 }
-                assertTrue(x > 12 && x < 32);
+                assertTrue(x > 16 && x < 32);
                 upperFaceDepths.add(x);
             }
         }
         assertTrue(upperFaceDepths.size() >= 5);
-        assertTrue(chunks[1].getBlockState(new BlockPos(22, 86, 8)).isAir());
-        assertEquals(Blocks.STONE, chunks[1].getBlockState(new BlockPos(22, 86, 1)).getBlock());
+        assertTrue(chunks[1].getBlockState(new BlockPos(26, 86, 8)).isAir());
+        assertEquals(Blocks.STONE, chunks[1].getBlockState(new BlockPos(26, 86, 1)).getBlock());
+        assertEquals(Blocks.STONE, chunks[1].getBlockState(new BlockPos(31, 90, 8)).getBlock());
     }
 
     @Test

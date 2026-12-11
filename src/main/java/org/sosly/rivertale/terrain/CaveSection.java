@@ -31,38 +31,31 @@ public record CaveSection(double progress, BankProfile bank, int headroom, int s
         return new CaveSection(progress, bank, height, shelfRise);
     }
 
-    public void cutSide(int x, int z, int ground, List<CarveProposal> cuts) {
+    public void cutSide(int x, int z, int ground, double bankY, List<CarveProposal> cuts) {
         if (bank.distance() <= 0) {
             return;
         }
         int waterY = (int) bank.referenceY();
-        int bottom = waterY + 1 + shelfRise;
+        double floor = Mth.lerp(progress, Math.max(waterY, bankY), waterY + shelfRise);
+        int bottom = (int) Math.round(floor) + 1;
         int top = Math.min(waterY + headroom, ground - 1);
         if (bottom <= top) {
             cuts.add(CarveProposal.face(x, z, bottom, top));
         }
     }
 
-    public void cutFace(int x, int z, int ground, List<CarveProposal> cuts) {
-        if (progress >= 1 || ground <= bank.referenceY() || bank.distance() >= bank.reach()) {
+    public void cutFace(int x, int z, int ground, double bankY, List<CarveProposal> cuts) {
+        if (progress >= 1 || ground <= bankY || bank.distance() >= bank.reach()) {
             return;
         }
         double shoulder = 1 - bank.distance() / bank.reach();
         double relief = Mth.clamp(ROCK.noise(x / 16.0, bank.referenceY() / 24, z / 16.0), -1, 1);
-        double foot = wallFoot(ground, shoulder, relief);
-        double run = Mth.clamp((ground - foot) / 6, 1, 12);
+        double run = Mth.clamp((ground - bankY) / 6, 1, 12);
         double inward = progress * REACH / shoulder;
         double rise = Mth.clamp((inward - (3 + relief)) / run, 0, 1);
-        int surface = (int) Math.round(Mth.lerp(rise, foot, ground));
+        int surface = (int) Math.round(Mth.lerp(rise, bankY, ground));
         if (surface < ground) {
             cuts.add(CarveProposal.face(x, z, surface + 1, ground));
         }
-    }
-
-    private double wallFoot(int ground, double shoulder, double relief) {
-        double weathering = (2 + 1.5 * relief) * shoulder;
-        double inset = Math.max(0, bank.distance() - weathering);
-        double insetFloor = new BankProfile(bank.referenceY(), inset, bank.reach()).targetY(ground);
-        return Math.max(insetFloor, bank.targetY(ground) - weathering);
     }
 }

@@ -18,7 +18,7 @@ class CaveSectionTest {
             int x = -26 + inward;
             CaveSection wall = CaveSection.at(x, 508, 0, 6, 5, inward / 20.0, bank);
             List<CarveProposal> cuts = new ArrayList<>();
-            wall.cutFace(x, 508, 140, cuts);
+            wall.cutFace(x, 508, 140, bank.targetY(140), cuts);
             assertTrue(cuts.size() <= 1, "The wall has an isolated shelf at " + x);
             int surface = 140;
             if (!cuts.isEmpty()) {
@@ -33,20 +33,30 @@ class CaveSectionTest {
     }
 
     @Test
-    void bothExposedFlanksHaveReliefBeyondTheRegularRiverBank() {
+    void bothFlanksStartAtTheRiverBankAndHaveReliefFartherIntoTheMouth() {
         BankProfile bank = new BankProfile(80, 4, 16);
+        double bankY = bank.targetY(140);
         for (int z : List.of(-10, 10)) {
             Set<Integer> floors = new HashSet<>();
             for (int x = -16; x <= 16; x++) {
-                CaveSection mouth = CaveSection.at(x, z, 10, 6, 5, 0, bank);
                 List<CarveProposal> cuts = new ArrayList<>();
-                mouth.cutFace(x, z, 140, cuts);
-                int floor = cuts.get(0).face().minY() - 1;
-                assertTrue(floor >= bank.referenceY());
-                floors.add(floor);
+                CaveSection.at(x, z, 10, 6, 5, 0, bank).cutFace(x, z, 140, bankY, cuts);
+                assertEquals(Math.round(bankY) + 1, cuts.get(0).face().minY());
+                cuts.clear();
+                CaveSection.at(x, z, 10, 6, 5, 0.22, bank).cutFace(x, z, 140, bankY, cuts);
+                floors.add(cuts.get(0).face().minY() - 1);
             }
             assertTrue(floors.size() > 1);
-            assertTrue(floors.stream().anyMatch(floor -> floor < bank.targetY(140)));
         }
+    }
+
+    @Test
+    void sideOpeningStartsAboveTheBankAndReturnsToTheInteriorShelf() {
+        BankProfile bank = new BankProfile(80, 2, 12);
+        List<CarveProposal> cuts = new ArrayList<>();
+        new CaveSection(0, bank, 8, 1).cutSide(0, 0, 100, 85, cuts);
+        new CaveSection(1, bank, 8, 1).cutSide(0, 0, 100, 85, cuts);
+        assertEquals(new CarveProposal.FaceCut(86, 88), cuts.get(0).face());
+        assertEquals(new CarveProposal.FaceCut(82, 88), cuts.get(1).face());
     }
 }
