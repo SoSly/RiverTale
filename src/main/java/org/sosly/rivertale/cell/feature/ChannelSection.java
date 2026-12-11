@@ -8,6 +8,9 @@ record ChannelSection(double halfWidth, double depth) {
     private static final double COURSE_DEPTH = 3;
     // At depth three this leaves just over five blocks inside the rounded cut.
     private static final double COURSE_HALF_WIDTH = 2.75;
+    private static final double TRUNK_START_FLOW = 8;
+    private static final double FULL_TRUNK_FLOW = 64;
+    private static final double MAX_TRUNK_DEPTH = 12;
 
     double wetRadius() {
         return halfWidth * Math.sqrt(1 - 0.5 / depth);
@@ -24,8 +27,19 @@ record ChannelSection(double halfWidth, double depth) {
             Mth.lerp(minimumShare, depth, Math.max(depth, COURSE_DEPTH)));
     }
 
+    private ChannelSection growTrunk(double flow) {
+        if (flow <= TRUNK_START_FLOW) {
+            return this;
+        }
+        double progress = Math.min(1, (flow - TRUNK_START_FLOW) / (FULL_TRUNK_FLOW - TRUNK_START_FLOW));
+        double blend = progress * progress * (3 - 2 * progress);
+        return new ChannelSection(Mth.lerp(blend, halfWidth, BankProfile.MAX_OPEN_CHANNEL_HALF_WIDTH),
+            Mth.lerp(blend, depth, MAX_TRUNK_DEPTH));
+    }
+
     enum Profile {
         COURSE,
+        OPEN_COURSE,
         HEADWATER,
         HEADWATER_OUTLET;
 
@@ -35,7 +49,7 @@ record ChannelSection(double halfWidth, double depth) {
 
         double minimumShare(double t) {
             return switch (this) {
-                case COURSE -> 1;
+                case COURSE, OPEN_COURSE -> 1;
                 case HEADWATER -> 0;
                 case HEADWATER_OUTLET -> {
                     double blend = Mth.clamp(4 * t - 3, 0, 1);
@@ -48,6 +62,10 @@ record ChannelSection(double halfWidth, double depth) {
     record Range(double startFlow, double endFlow, double startShare, double endShare) {
         ChannelSection at(double t) {
             return ChannelSection.at(Mth.lerp(t, startFlow, endFlow), Mth.lerp(t, startShare, endShare));
+        }
+
+        ChannelSection openAt(double t) {
+            return at(t).growTrunk(Mth.lerp(t, startFlow, endFlow));
         }
 
         ChannelSection bounds() {

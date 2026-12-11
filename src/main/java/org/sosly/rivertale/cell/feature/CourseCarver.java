@@ -29,11 +29,20 @@ final class CourseCarver {
     private CourseCarver() {}
 
     static List<CarveProposal> carve(FeatureHandler handler, Cell cell, Watershed watershed, ChunkPos chunk, long seed) {
-        return carve(handler, cell, watershed, chunk, seed, null, MAX_REACH);
+        return carve(handler, cell, watershed, chunk, seed, Profile.COURSE);
+    }
+
+    static List<CarveProposal> carve(FeatureHandler handler, Cell cell, Watershed watershed, ChunkPos chunk, long seed, Profile profile) {
+        return carve(handler, cell, watershed, chunk, seed, profile, null, searchReach(profile));
     }
 
     static List<CarveProposal> carve(FeatureHandler handler, Cell cell, Watershed watershed, ChunkPos chunk, long seed,
-                                    @Nullable LandingProfile landing, int reach) {
+                                    LandingProfile landing, int reach) {
+        return carve(handler, cell, watershed, chunk, seed, Profile.COURSE, landing, reach);
+    }
+
+    private static List<CarveProposal> carve(FeatureHandler handler, Cell cell, Watershed watershed, ChunkPos chunk, long seed,
+                                             Profile profile, @Nullable LandingProfile landing, int reach) {
         OptionalDouble flow = watershed.flow(cell.pos());
         if (cell.cellY().isEmpty() || flow.isEmpty()) {
             return List.of();
@@ -49,7 +58,16 @@ final class CourseCarver {
         }
         double outflow = flow.getAsDouble();
         double inflow = entries.isEmpty() ? outflow : watershed.flow(entries.get(0).pos()).orElseThrow();
-        return carve(reaches, inflow, outflow, chunk, CommonConfig.get().cellBlocks(), Profile.COURSE, landing, reach);
+        Profile sizing = profile == Profile.OPEN_COURSE ? openProfile(cell, watershed, exit) : profile;
+        return carve(reaches, inflow, outflow, chunk, CommonConfig.get().cellBlocks(), sizing, landing, reach);
+    }
+
+    static Profile openProfile(Cell cell, Watershed watershed, Optional<Cell> exit) {
+        if (watershed.undergroundFeature(cell.pos()).isPresent()
+            || exit.filter(next -> next.feature().handler instanceof LakeInlet).isPresent()) {
+            return Profile.COURSE;
+        }
+        return Profile.OPEN_COURSE;
     }
 
     static List<CarveProposal> carve(List<RiverSpline> reaches, double inflow, double outflow, ChunkPos chunk, int cellBlocks) {
@@ -58,7 +76,11 @@ final class CourseCarver {
 
     static List<CarveProposal> carve(List<RiverSpline> reaches, double inflow, double outflow, ChunkPos chunk, int cellBlocks,
                                      Profile profile) {
-        return carve(reaches, inflow, outflow, chunk, cellBlocks, profile, null, MAX_REACH);
+        return carve(reaches, inflow, outflow, chunk, cellBlocks, profile, null, searchReach(profile));
+    }
+
+    private static int searchReach(Profile profile) {
+        return profile == Profile.OPEN_COURSE ? BankProfile.MAX_OPEN_CHANNEL_REACH : MAX_REACH;
     }
 
     private static List<CarveProposal> carve(List<RiverSpline> reaches, double inflow, double outflow, ChunkPos chunk, int cellBlocks,
@@ -159,6 +181,7 @@ final class CourseCarver {
 
     private static void addSegments(List<Segment> nearby, RiverSpline spline, @Nullable ChunkPos chunk, int steps,
                                     double startFlow, double endFlow, Profile profile, boolean landing, int reach) {
+        boolean trunk = profile == Profile.OPEN_COURSE && supportsTrunk(spline, steps);
         Vec3 start = spline.pointAt(0);
         for (int i = 1; i <= steps; i++) {
             double startParam = (double) (i - 1) / steps;
@@ -167,13 +190,25 @@ final class CourseCarver {
             if (chunk == null || reachesChunk(start, end, chunk, reach)) {
                 ChannelSection.Range dimensions = new ChannelSection.Range(Mth.lerp(startParam, startFlow, endFlow),
                     Mth.lerp(endParam, startFlow, endFlow), profile.minimumShare(startParam), profile.minimumShare(endParam));
-                boolean steep = spline.tunnelClearanceAt(startParam) == 0 && spline.tunnelClearanceAt(endParam) == 0
-                    && SteepFace.applies(start, end);
-                nearby.add(new Segment(start, end, spline, startParam, endParam, dimensions, steep, landing,
+                boolean open = spline.tunnelClearanceAt(startParam) == 0 && spline.tunnelClearanceAt(endParam) == 0;
+                boolean steep = open && SteepFace.applies(start, end);
+                nearby.add(new Segment(start, end, spline, startParam, endParam, dimensions, steep, trunk, landing,
                     RiverCurrents.heading(end.subtract(start))));
             }
             start = end;
         }
+    }
+
+    private static boolean supportsTrunk(RiverSpline spline, int steps) {
+        if (spline instanceof FaceInset.Fitted) {
+            return false;
+        }
+        for (int i = 0; i <= steps; i++) {
+            if (spline.tunnelClearanceAt((double) i / steps) > 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean reachesChunk(Vec3 start, Vec3 end, ChunkPos chunk, int reach) {
@@ -298,6 +333,9 @@ final class CourseCarver {
 
     private record Projection(Segment segment, double fraction, double distanceSquared, boolean leftBank) {
         ChannelSection section() {
+            if (segment.trunk() && segment.waterline().tunnelClearanceAt(parameter()) == 0) {
+                return segment.dimensions().openAt(fraction);
+            }
             return segment.dimensions().at(fraction);
         }
 
@@ -331,7 +369,7 @@ final class CourseCarver {
     }
 
     private record Segment(Vec3 start, Vec3 end, RiverSpline waterline, double startParam, double endParam,
-                           ChannelSection.Range dimensions, boolean steep, boolean landing, int current) {
+                           ChannelSection.Range dimensions, boolean steep, boolean trunk, boolean landing, int current) {
         boolean leftOf(double x, double z) {
             return (end.x - start.x) * (z - start.z) >= (end.z - start.z) * (x - start.x);
         }

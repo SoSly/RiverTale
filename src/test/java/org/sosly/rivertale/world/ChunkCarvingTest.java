@@ -493,6 +493,48 @@ class ChunkCarvingTest {
     }
 
     @Test
+    void ordinaryChannelGrowsFromTheReferenceSpringBranchToTheLastRunBeforeItsMouth() {
+        Cell cell = new Cell(new CellPos(0, 0), Set.of()).withCellY(81);
+        Watershed watershed = mock(Watershed.class);
+        int z = 32;
+        int x = 8;
+        int waterY = 80;
+        when(watershed.waterlineSplines(cell.pos())).thenReturn(List.of(t -> new Vec3(32 * t, waterY, z + 0.5)));
+
+        int[] widths = new int[3];
+        int[] depths = new int[3];
+        double[] flows = {3.5, 24, 49.5};
+        for (int i = 0; i < flows.length; i++) {
+            when(watershed.flow(cell.pos())).thenReturn(OptionalDouble.of(flows[i]));
+            for (int cz = 0; cz <= 4; cz++) {
+                ChunkPos pos = new ChunkPos(0, cz);
+                ProtoChunk chunk = chunk(pos);
+                for (int dz = 0; dz < 16; dz++) {
+                    fillColumn(chunk, x, dz, 86);
+                }
+                List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, pos, 42);
+                ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
+                for (int dz = 0; dz < 16; dz++) {
+                    BlockPos top = pos.getBlockAt(x, waterY, dz);
+                    if (chunk.getFluidState(top).is(Fluids.WATER)) {
+                        widths[i]++;
+                        assertTrue(chunk.getBlockState(top.above()).isAir());
+                    }
+                }
+                if (cz == z >> 4) {
+                    depths[i] = waterY - chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z & 15);
+                }
+            }
+        }
+        assertEquals(5, widths[0]);
+        assertEquals(3, depths[0]);
+        assertTrue(widths[1] > widths[0] && widths[1] < widths[2]);
+        assertTrue(depths[1] > depths[0] && depths[1] < depths[2]);
+        assertTrue(widths[2] >= 30 && widths[2] <= 40);
+        assertTrue(depths[2] >= 10 && depths[2] <= 12);
+    }
+
+    @Test
     void taperedTopIsShallowFlowingWaterAndRetainsItsCurrentAcrossSerialization() {
         ChunkPos pos = new ChunkPos(-2, 1);
         ProtoChunk chunk = chunk(pos);
@@ -656,8 +698,8 @@ class ChunkCarvingTest {
         ProtoChunk leftSecond = carveRunChunk(left, west, east, watershed);
 
         int z = (size / 2) & 15;
-        assertEquals(76, leftFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 15, z));
-        assertEquals(76, rightFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 0, z));
+        assertEquals(74, leftFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 15, z));
+        assertEquals(74, rightFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 0, z));
         int bankZ = z <= 4 ? z + 11 : z - 8;
         int bankY = leftFirst.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 15, bankZ);
         assertTrue(bankY >= 79 && bankY < 86);
