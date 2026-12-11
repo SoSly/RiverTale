@@ -1,6 +1,7 @@
 package org.sosly.rivertale.cell.feature;
 
 import java.util.List;
+import javax.annotation.Nullable;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
@@ -9,8 +10,8 @@ import org.sosly.rivertale.world.RiverCurrents;
 
 final class SteepFace {
     private static final double JOINT_OVERLAP = 0.5;
-    private static final double OUTWARD_CLEARANCE = 1;
-    private static final int EXTRA_INWARD_DEPTH = 1;
+    static final double OUTWARD_CLEARANCE = 1;
+    static final int EXTRA_INWARD_DEPTH = 1;
 
     private SteepFace() {}
 
@@ -24,8 +25,8 @@ final class SteepFace {
         return new Vec3(-delta.z / run, 0, delta.x / run);
     }
 
-    static void carve(Vec3 start, Vec3 end, ChannelSection.Range dimensions, Vec3 originalStart, Vec3 originalEnd,
-                      ChunkPos chunk, List<CarveProposal> proposals) {
+    static void carve(Vec3 start, Vec3 end, ChannelSection.Range dimensions, @Nullable ChannelSection changed,
+                      Vec3 originalStart, Vec3 originalEnd, ChunkPos chunk, List<CarveProposal> proposals) {
         Vec3 delta = end.subtract(start);
         double length = delta.length();
         Vec3 along = delta.scale(1 / length);
@@ -33,8 +34,8 @@ final class SteepFace {
         Vec3 inward = along.cross(across);
         double from = Math.max(0, start.subtract(originalStart).dot(inward));
         double to = Math.max(0, end.subtract(originalEnd).dot(inward));
-        Frame frame = new Frame(start, along, across, inward, length, dimensions, RiverCurrents.falling(along), from, to);
-        ChannelSection bounds = dimensions.bounds();
+        Frame frame = new Frame(start, along, across, inward, length, dimensions, changed, RiverCurrents.falling(along), from, to);
+        ChannelSection bounds = changed == null ? dimensions.bounds() : changed;
         double width = bounds.halfWidth();
         double depth = Math.max(OUTWARD_CLEARANCE + Math.max(from, to), bounds.depth() + EXTRA_INWARD_DEPTH);
         double reachX = width * Math.abs(across.x) + depth * Math.abs(inward.x) + JOINT_OVERLAP * Math.abs(along.x);
@@ -56,7 +57,7 @@ final class SteepFace {
     private enum Cut { NONE, AIR, WATER }
 
     private record Frame(Vec3 origin, Vec3 along, Vec3 across, Vec3 inward, double length, ChannelSection.Range dimensions,
-                         int current, double from, double to) {
+                         @Nullable ChannelSection changed, int current, double from, double to) {
         void carveColumn(int x, int z, int minY, int maxY, List<CarveProposal> proposals) {
             double dx = x + 0.5 - origin.x;
             double dz = z + 0.5 - origin.z;
@@ -86,7 +87,7 @@ final class SteepFace {
                 return Cut.NONE;
             }
             double u = Mth.clamp(distance / length, 0, 1);
-            ChannelSection section = dimensions.at(u);
+            ChannelSection section = changed == null ? dimensions.at(u) : changed;
             double offset = lateral / section.halfWidth();
             double profile = 1 - offset * offset;
             double channelDepth = section.depth();

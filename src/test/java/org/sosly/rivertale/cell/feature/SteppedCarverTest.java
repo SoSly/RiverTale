@@ -18,6 +18,7 @@ import org.sosly.rivertale.terrain.CarveProposal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -65,6 +66,30 @@ class SteppedCarverTest {
             assertNotNull(center);
             assertEquals((long) middle.y - 3, Math.round(center.bedY()));
         }
+    }
+
+    @Test
+    void theShelvesOfARapidNarrowAsWellAsItsPitch() {
+        Cell rapid = new Cell(new CellPos(0, 0), Set.of()).withCellY(81).withFeature(Feature.RAPIDS);
+        Watershed watershed = mock(Watershed.class);
+        when(watershed.flow(rapid.pos())).thenReturn(OptionalDouble.of(24));
+        when(watershed.waterlineSplines(rapid.pos())).thenReturn(List.of(t -> new Vec3(16 * t, 80, 8.5),
+            t -> new Vec3(16 + 2 * t, 80 - 3 * t, 8.5), t -> new Vec3(18 + 14 * t, 77, 8.5)));
+        ChunkPos approach = new ChunkPos(0, 0);
+        ChunkPos landing = new ChunkPos(1, 0);
+        long upper = wetColumns(rapid, watershed, approach, 8, 80);
+        long lower = wetColumns(rapid, watershed, landing, 25, 77);
+        when(watershed.channelGrade(rapid.pos())).thenReturn(OptionalDouble.of(0.12));
+        long pinchedUpper = wetColumns(rapid, watershed, approach, 8, 80);
+        long pinchedLower = wetColumns(rapid, watershed, landing, 25, 77);
+        assertTrue(pinchedUpper > 0 && pinchedUpper < upper);
+        assertTrue(pinchedLower > 0 && pinchedLower < lower);
+    }
+
+    private static long wetColumns(Cell rapid, Watershed watershed, ChunkPos chunk, int x, int top) {
+        return Feature.RAPIDS.handler.carve(rapid, watershed, chunk, 42).stream()
+            .filter(cut -> cut.x() == x && cut.face() == null && cut.water() != null && cut.water().topY() == top)
+            .count();
     }
 
     @Test
