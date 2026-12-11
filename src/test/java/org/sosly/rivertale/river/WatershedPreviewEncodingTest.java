@@ -9,11 +9,13 @@ import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.Set;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.client.ClientRegionCache;
 import org.sosly.rivertale.config.CacheConfig;
@@ -142,6 +144,28 @@ class WatershedPreviewEncodingTest {
     }
 
     @Test
+    void sendsTheTrueFeatureAndEveryTagForATaggedWaterfall() {
+        Region region = new Region(CENTER, RegionType.FLUVIAL);
+        CellPos falls = region.cells().get(0);
+        CellPos openFalls = region.cells().get(1);
+        Map<CellPos, CellData> cells = new HashMap<>();
+        for (CellPos pos : region.cells()) {
+            cells.put(pos, sample(pos, Feature.NONE));
+        }
+        Set<CellTag> tags = Set.of(CellTag.SWALLET, CellTag.SUBTERRANEAN, CellTag.RESURGENCE);
+        Cell waterfall = sample(falls, Feature.WATERFALL).cell().withAddedTags(tags);
+        cells.put(falls, new CellData(waterfall, height(falls)));
+        cells.put(openFalls, sample(openFalls, Feature.WATERFALL));
+        CompoundTag encoded = new RiverRegion(region, cells, List.of(), List.of()).encode();
+        ClientRegionCache.Region preview = ClientRegionCache.Region.decode(encoded);
+
+        assertEquals(Feature.WATERFALL, cell(preview, falls).feature());
+        assertEquals(tags, cell(preview, falls).tags());
+        assertEquals(Feature.WATERFALL, cell(preview, openFalls).feature());
+        assertTrue(cell(preview, openFalls).tags().isEmpty());
+    }
+
+    @Test
     void decodesALargeRegionWithinTheDefaultPacketBudget() {
         int side = 64;
         CommonConfig.set(new CommonConfig(side, 1, 1, false, false, 16, 5, 10, SourceConfig.DEFAULT, CacheConfig.DEFAULT));
@@ -182,6 +206,7 @@ class WatershedPreviewEncodingTest {
             assertEquals(4_096, decoded.cells().size());
             for (ClientRegionCache.Cell cell : decoded.cells()) {
                 assertEquals(cells.get(cell.pos()).feature(), cell.feature());
+                assertTrue(cell.tags().isEmpty());
                 assertEquals(height(cell.pos()), cell.y());
             }
             assertEquals(expectedEdges, new HashSet<>(decoded.edges()));

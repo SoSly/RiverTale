@@ -2,6 +2,7 @@ package org.sosly.rivertale.river;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.Boundary;
 import org.sosly.rivertale.core.CellPos;
@@ -44,6 +46,7 @@ final class RiverPreviewEncoding {
         int[] heights = new int[positions.size()];
         IntArrayList averageYByIndex = new IntArrayList();
         IntArrayList overFillByIndex = new IntArrayList();
+        IntArrayList tagsByIndex = new IntArrayList();
         LongArrayList flowByIndex = new LongArrayList();
         for (int i = 0; i < positions.size(); i++) {
             CellPos pos = positions.get(i);
@@ -54,7 +57,14 @@ final class RiverPreviewEncoding {
                 overFillByIndex.add(i);
                 overFillByIndex.add(cell.cell().overFill());
             }
-            features[i] = (byte) (watershed == null ? cell.feature() : watershed.undergroundFeature(pos).orElse(cell.feature())).ordinal();
+            features[i] = (byte) cell.feature().ordinal();
+            Set<CellTag> tags = cell.cell().tags();
+            if (!tags.isEmpty()) {
+                for (CellTag tag : EnumSet.copyOf(tags)) {
+                    tagsByIndex.add(i);
+                    tagsByIndex.add(tag.ordinal());
+                }
+            }
             heights[i] = cellY.orElse(cell.height());
             if (cellY.isPresent()) {
                 averageYByIndex.add(i);
@@ -73,6 +83,9 @@ final class RiverPreviewEncoding {
         cells.putIntArray("averageYByIndex", averageYByIndex.toIntArray());
         if (!overFillByIndex.isEmpty()) {
             cells.putIntArray("overFillByIndex", overFillByIndex.toIntArray());
+        }
+        if (!tagsByIndex.isEmpty()) {
+            cells.putIntArray("tagsByIndex", tagsByIndex.toIntArray());
         }
         cells.putLongArray("flowByIndex", flowByIndex.toLongArray());
         return cells;

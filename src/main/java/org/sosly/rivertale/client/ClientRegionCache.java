@@ -15,6 +15,8 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
+import org.sosly.rivertale.cell.CellTag;
+import org.sosly.rivertale.cell.CellType;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.command.VisMode;
 import org.sosly.rivertale.core.Boundary;
@@ -36,9 +38,17 @@ public class ClientRegionCache {
     private int previewSeaLevel;
     private WatershedPreview preview;
 
-    public record Cell(CellPos pos, Feature feature, int y, OptionalInt averageY, OptionalDouble flow, int overFill) {
+    public record Cell(CellPos pos, Feature feature, Set<CellTag> tags, int y, OptionalInt averageY, OptionalDouble flow, int overFill) {
+        public Cell {
+            tags = Set.copyOf(tags);
+        }
+
         public Cell(CellPos pos, Feature feature, int y, OptionalInt averageY, OptionalDouble flow) {
-            this(pos, feature, y, averageY, flow, 0);
+            this(pos, feature, Set.of(), y, averageY, flow, 0);
+        }
+
+        CellType displayType() {
+            return CellTag.dominantUnderground(tags).isPresent() ? CellType.UNDERGROUND : feature.type;
         }
     }
 
@@ -112,18 +122,21 @@ public class ClientRegionCache {
             int[] averages = tag.getIntArray("averageYByIndex");
             long[] flows = tag.getLongArray("flowByIndex");
             int[] fills = tag.getIntArray("overFillByIndex");
+            int[] tags = tag.getIntArray("tagsByIndex");
             if (side < 8 || side > 64 || ids.length != side * side || ids.length != heights.length
-                || averages.length % 2 != 0 || flows.length % 2 != 0 || fills.length % 2 != 0) {
+                || averages.length % 2 != 0 || flows.length % 2 != 0 || fills.length % 2 != 0 || tags.length % 2 != 0) {
                 throw new IllegalArgumentException("Invalid preview cell arrays");
             }
 
             Feature[] features = Feature.values();
+            CellTag[] tagValues = CellTag.values();
             int minX = region.x() * side;
             int minZ = region.z() * side;
             List<Cell> cells = new ArrayList<>(ids.length);
             int averageIndex = 0;
             int flowIndex = 0;
             int fillIndex = 0;
+            int tagIndex = 0;
             for (int i = 0; i < ids.length; i++) {
                 int featureId = Byte.toUnsignedInt(ids[i]);
                 if (featureId >= features.length) {
@@ -145,12 +158,31 @@ public class ClientRegionCache {
                     depth = fills[fillIndex + 1];
                     fillIndex += 2;
                 }
-                cells.add(new Cell(pos, features[featureId], heights[i], average, flow, depth));
+                int tagsStart = tagIndex;
+                while (tagIndex < tags.length && tags[tagIndex] == i) {
+                    tagIndex += 2;
+                }
+                Set<CellTag> cellTags = decodeTags(tags, tagsStart, tagIndex, tagValues);
+                cells.add(new Cell(pos, features[featureId], cellTags, heights[i], average, flow, depth));
             }
-            if (averageIndex != averages.length || flowIndex != flows.length || fillIndex != fills.length) {
+            if (averageIndex != averages.length || flowIndex != flows.length || fillIndex != fills.length || tagIndex != tags.length) {
                 throw new IllegalArgumentException("Invalid preview cell indices");
             }
             return cells;
+        }
+
+        private static Set<CellTag> decodeTags(int[] tags, int from, int to, CellTag[] values) {
+            if (from == to) {
+                return Set.of();
+            }
+            Set<CellTag> decoded = EnumSet.noneOf(CellTag.class);
+            for (int i = from; i < to; i += 2) {
+                int id = tags[i + 1];
+                if (id < 0 || id >= values.length || !decoded.add(values[id])) {
+                    throw new IllegalArgumentException("Invalid preview cell tag: " + id);
+                }
+            }
+            return decoded;
         }
 
         private static List<Edge> decodeEdges(CompoundTag tag) {

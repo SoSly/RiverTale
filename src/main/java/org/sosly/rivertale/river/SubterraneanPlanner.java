@@ -3,6 +3,7 @@ package org.sosly.rivertale.river;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +13,7 @@ import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import org.sosly.rivertale.cell.feature.Feature;
+import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.terrain.CaveSection;
 
@@ -61,11 +62,11 @@ final class SubterraneanPlanner {
             return new Result(unchanged, Map.of());
         }
         gradeTunnels(ordered, checkCancelled);
-        Map<CellPos, Feature> features = findBreakouts(ordered, seed, checkCancelled);
+        Map<CellPos, Set<CellTag>> tags = findBreakouts(ordered, seed, checkCancelled);
         measureMouthDistances(ordered, checkCancelled);
         Map<CellPos, List<RiverSpline>> result = new HashMap<>();
         tracks.forEach((cell, paths) -> result.put(cell, paths.stream().map(track -> track.finish(seed)).toList()));
-        return new Result(result, features);
+        return new Result(result, tags);
     }
 
     private static Track sample(RiverSpline path, CellPos cell, boolean lake, ToIntFunction<BlockPos> ground,
@@ -163,8 +164,8 @@ final class SubterraneanPlanner {
         }
     }
 
-    private static Map<CellPos, Feature> findBreakouts(List<Node> nodes, long seed, Runnable checkCancelled) {
-        Map<CellPos, Feature> features = new HashMap<>();
+    private static Map<CellPos, Set<CellTag>> findBreakouts(List<Node> nodes, long seed, Runnable checkCancelled) {
+        Map<CellPos, Set<CellTag>> tags = new HashMap<>();
         for (Node node : nodes) {
             if (node.cell != null) {
                 node.checkCell(checkCancelled);
@@ -179,7 +180,7 @@ final class SubterraneanPlanner {
             }
             if (node.roof) {
                 node.next.incomingRoof = true;
-                label(features, node.cell, node.incomingRoof ? Feature.SUBTERRANEAN : Feature.SWALLET);
+                tag(tags, node.cell, node.incomingRoof ? CellTag.SUBTERRANEAN : CellTag.SWALLET);
                 continue;
             }
             if (node.tunnel && !node.incomingRoof) {
@@ -187,10 +188,11 @@ final class SubterraneanPlanner {
             }
             if (node.incomingRoof && (node.next != null || node.ground - Mth.floor(node.grade) < RESURGENCE_COVER)) {
                 node.toExit = 0;
-                label(features, node.cell == null ? node.previousCell : node.cell, Feature.RESURGENCE);
+                tag(tags, node.cell == null ? node.previousCell : node.cell, CellTag.RESURGENCE);
             }
         }
-        return features;
+        tags.replaceAll((cell, roles) -> Set.copyOf(roles));
+        return Map.copyOf(tags);
     }
 
     private static void measureMouthDistances(List<Node> nodes, Runnable checkCancelled) {
@@ -214,16 +216,8 @@ final class SubterraneanPlanner {
         }
     }
 
-    private static void label(Map<CellPos, Feature> features, CellPos cell, Feature feature) {
-        features.merge(cell, feature, (first, second) -> priority(first) >= priority(second) ? first : second);
-    }
-
-    private static int priority(Feature feature) {
-        return switch (feature) {
-            case RESURGENCE -> 2;
-            case SWALLET -> 1;
-            default -> 0;
-        };
+    private static void tag(Map<CellPos, Set<CellTag>> tags, CellPos cell, CellTag tag) {
+        tags.computeIfAbsent(cell, ignored -> EnumSet.noneOf(CellTag.class)).add(tag);
     }
 
     private static int clearance(Vec3 point, long seed) {
@@ -254,7 +248,7 @@ final class SubterraneanPlanner {
         return Math.hypot(a.x - b.x, a.z - b.z);
     }
 
-    record Result(Map<CellPos, List<RiverSpline>> waterlines, Map<CellPos, Feature> features) {}
+    record Result(Map<CellPos, List<RiverSpline>> waterlines, Map<CellPos, Set<CellTag>> tags) {}
 
     private record Join(long x, long z) {
         static Join at(Vec3 point) {

@@ -32,6 +32,7 @@ import org.mockito.MockedStatic;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.network.NetworkRegistry;
+import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellCache;
 import org.sosly.rivertale.cell.CellType;
 import org.sosly.rivertale.cell.feature.Feature;
@@ -314,22 +315,25 @@ class FlowlinePreviewTest {
         assertEquals(Feature.SNOWMELT, ready.cells().get(source).feature());
         ClientRegionCache.Region preview = ClientRegionCache.Region.decode(ready.encode());
         assertTrue(preview.cells().stream().anyMatch(cell -> cell.feature().type == CellType.COURSE));
-        assertTrue(preview.cells().stream().anyMatch(cell -> cell.feature().type == CellType.UNDERGROUND));
+        assertTrue(preview.cells().stream().anyMatch(cell -> !cell.tags().isEmpty()));
         for (ClientRegionCache.Cell cell : preview.cells()) {
             Watershed watershed = ready.watershedAt(cell.pos());
             if (watershed == null) {
                 continue;
             }
-            Feature base = ready.cells().get(cell.pos()).feature();
-            Feature raw = CellCache.get().getIfPresent(cell.pos()).feature();
+            Cell published = ready.cells().get(cell.pos()).cell();
+            Feature base = published.feature();
+            Cell cached = CellCache.get().getIfPresent(cell.pos());
+            Feature raw = cached.feature();
             if (base.type == CellType.COURSE || base.type == CellType.JUNCTION) {
                 assertTrue(raw == Feature.NONE || raw == Feature.SNOWMELT);
             } else {
                 assertEquals(base, raw);
             }
-            assertEquals(watershed.undergroundFeature(cell.pos()).orElse(base), cell.feature());
-            watershed.undergroundFeature(cell.pos()).ifPresent(feature ->
-                assertEquals(feature, Feature.classify(ready.cells().get(cell.pos()).cell(), watershed).feature()));
+            assertEquals(watershed.tags(cell.pos()), published.tags());
+            assertTrue(cached.tags().isEmpty());
+            assertEquals(base, cell.feature());
+            assertEquals(published.tags(), cell.tags());
         }
     }
 

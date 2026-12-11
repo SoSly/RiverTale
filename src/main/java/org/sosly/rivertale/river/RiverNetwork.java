@@ -18,6 +18,7 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.Boundary;
@@ -139,7 +140,10 @@ final class RiverNetwork {
         Map<CellPos, CellData> classified = qualifyWatershed(elevated, data, checkCancelled, legacyClassification);
         Watershed planned = elevated.withWaterlines(classified, ground, data.seaLevel(), seed, floods.surfaces(), outlets,
             floods::contains, checkCancelled);
-        return new FinalizedPaths.Geometry(planned.geometry(), classified);
+        Watershed.Geometry geometry = planned.geometry();
+        geometry.tags().forEach((pos, tags) -> classified.computeIfPresent(pos,
+            (key, cell) -> new CellData(cell.cell().withAddedTags(tags), cell.height())));
+        return new FinalizedPaths.Geometry(geometry, classified);
     }
 
     private static Set<Set<CellPos>> swalletLakes(List<Lake> lakes, List<Watershed> watersheds, Runnable checkCancelled) {
@@ -166,7 +170,8 @@ final class RiverNetwork {
     }
 
     private static boolean opensIntoSwallet(CellPos outlet, @Nullable Watershed watershed) {
-        return watershed != null && watershed.undergroundFeature(watershed.downstream(outlet)).orElse(Feature.NONE) == Feature.SWALLET;
+        return watershed != null
+            && CellTag.dominantUnderground(watershed.tags(watershed.downstream(outlet))).orElse(null) == CellTag.SWALLET;
     }
 
     private static List<Flowline> removeLakes(List<Flowline> paths, Set<Set<CellPos>> removed) {

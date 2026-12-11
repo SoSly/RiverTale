@@ -71,7 +71,7 @@ final class WaterlinePlanner {
         Map<CellPos, List<RiverSpline>> surfaces = SurfaceTaperPlanner.plan(watershed, tunnels.waterlines(), checkCancelled);
         Map<CellPos, List<RiverSpline>> fitted = SteepFacePlanning.fit(surfaces, watershed, pos -> classified.get(pos).cell(),
             checkCancelled);
-        return new SubterraneanPlanner.Result(fitted, tunnels.features());
+        return new SubterraneanPlanner.Result(fitted, tunnels.tags());
     }
 
     private static boolean canStartSwallet(@Nullable CellData data) {

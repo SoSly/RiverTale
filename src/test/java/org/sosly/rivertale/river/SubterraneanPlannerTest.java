@@ -9,7 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
-import org.sosly.rivertale.cell.feature.Feature;
+import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.core.CellPos;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -46,7 +46,8 @@ class SubterraneanPlannerTest {
             }
             return x < 44 ? 140 : 97;
         });
-        assertEquals(Map.of(A, Feature.SWALLET, B, Feature.SUBTERRANEAN, C, Feature.RESURGENCE), plan.features());
+        assertEquals(Map.of(A, Set.of(CellTag.SWALLET, CellTag.SUBTERRANEAN), B, Set.of(CellTag.SUBTERRANEAN),
+            C, Set.of(CellTag.SUBTERRANEAN, CellTag.RESURGENCE)), plan.tags());
 
         RiverSpline swallet = reach(plan, A);
         RiverSpline tunnel = reach(plan, B);
@@ -84,7 +85,8 @@ class SubterraneanPlannerTest {
             }
             return x < 4 ? 120 : x < 56 ? 140 : 97;
         });
-        assertEquals(Map.of(A, Feature.SWALLET, B, Feature.RESURGENCE), plan.features());
+        assertEquals(Map.of(A, Set.of(CellTag.SWALLET, CellTag.SUBTERRANEAN), B, Set.of(CellTag.SUBTERRANEAN, CellTag.RESURGENCE)),
+            plan.tags());
         assertTrue(reach(plan, B).tunnelClearanceAt(3.5 / 16) >= 3);
         assertEquals(0, reach(plan, B).tunnelClearanceAt(4.0 / 16));
         assertEquals(0, reach(plan, C).tunnelClearanceAt(0.5));
