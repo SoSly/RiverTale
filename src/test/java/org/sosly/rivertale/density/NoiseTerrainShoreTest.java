@@ -1,4 +1,4 @@
-package org.sosly.rivertale.lithosphere;
+package org.sosly.rivertale.density;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,9 +17,9 @@ import org.sosly.rivertale.core.CellPos;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-class LithosphereShoreTest {
+class NoiseTerrainShoreTest {
     private static final int SEA_LEVEL = 71;
-    private final LithosphereShore shoreline = new LithosphereShore(SEA_LEVEL);
+    private final NoiseTerrainShore shoreline = new NoiseTerrainShore(SEA_LEVEL);
     private CommonConfig originalConfig;
 
     @BeforeEach

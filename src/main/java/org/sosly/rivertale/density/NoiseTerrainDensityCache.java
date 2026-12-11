@@ -1,4 +1,4 @@
-package org.sosly.rivertale.lithosphere;
+package org.sosly.rivertale.density;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -8,7 +8,7 @@ import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.DensityFunctions;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 
-final class LithosphereDensityCache implements DensityFunction.Visitor {
+final class NoiseTerrainDensityCache implements DensityFunction.Visitor {
     private static final Holder<NormalNoise.NoiseParameters> TYPE_SAMPLE = Holder.direct(new NormalNoise.NoiseParameters(0, 1.0));
     // Factory types survive remapping and distinguish inert markers from NoiseChunk's runtime caches.
     private static final Class<?> MARKER = DensityFunctions.cacheOnce(DensityFunctions.zero()).getClass();

@@ -1,4 +1,4 @@
-package org.sosly.rivertale.lithosphere;
+package org.sosly.rivertale.density;
 
 import java.util.Optional;
 import java.util.function.IntBinaryOperator;
@@ -7,10 +7,10 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.core.Boundary;
 
-final class LithosphereShore {
+final class NoiseTerrainShore {
     private final int sea;
 
-    LithosphereShore(int sea) {
+    NoiseTerrainShore(int sea) {
         this.sea = sea;
     }
 
