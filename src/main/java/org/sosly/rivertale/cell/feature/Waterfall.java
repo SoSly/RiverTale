@@ -1,5 +1,6 @@
 package org.sosly.rivertale.cell.feature;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -13,6 +14,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.cell.feature.CourseCarver.LandingProfile;
 import org.sosly.rivertale.cell.feature.CourseCarver.WetColumn;
 import org.sosly.rivertale.river.RiverSpline;
@@ -40,12 +42,33 @@ public class Waterfall implements FeatureHandler {
 
     @Override
     public List<CarveProposal> carve(Cell cell, Watershed watershed, ChunkPos chunk, long meanderSeed) {
+        List<CarveProposal> cuts = carveCourse(cell, watershed, chunk, meanderSeed);
+        if (watershed.tags(cell.pos()).contains(CellTag.SWALLET)) {
+            return cuts.stream().map(cut -> markUnderground(cell, cut)).toList();
+        }
+        Optional<WaterfallHideout> hideout = watershed.waterfallHideout(cell.pos());
+        if (hideout.isEmpty()) {
+            return cuts;
+        }
+        List<CarveProposal> result = new ArrayList<>(cuts);
+        result.addAll(hideout.get().carve(chunk));
+        return result;
+    }
+
+    private List<CarveProposal> carveCourse(Cell cell, Watershed watershed, ChunkPos chunk, long meanderSeed) {
         OptionalDouble poolEnd = watershed.plungePoolEnd(cell.pos());
         if (poolEnd.isEmpty()) {
             return CourseCarver.carve(this, cell, watershed, chunk, meanderSeed);
         }
         LandingProfile landing = poolShape(poolEnd.getAsDouble(), meanderSeed ^ cell.pos().toLong());
         return CourseCarver.carve(this, cell, watershed, chunk, meanderSeed, landing, POOL_SEARCH_REACH);
+    }
+
+    private static CarveProposal markUnderground(Cell cell, CarveProposal cut) {
+        if ((cut.cave() != null || cut.roofY() != Integer.MAX_VALUE) && cell.pos().contains(new BlockPos(cut.x(), 0, cut.z()))) {
+            return cut.withLushCave();
+        }
+        return cut;
     }
 
     @Override
@@ -73,14 +96,16 @@ public class Waterfall implements FeatureHandler {
 
     /** Finds the end of the pool's blend on the final waterline reach, if the landing can hold a pool. */
     public static OptionalDouble planPoolEnd(List<RiverSpline> reaches, double inflow, double outflow, int cellBlocks, long seed,
-                                             ToIntFunction<BlockPos> ground, Predicate<BlockPos> lakeWater, Runnable checkCancelled) {
+                                             ToIntFunction<BlockPos> ground, Predicate<BlockPos> lakeWater, boolean swallet,
+                                             Runnable checkCancelled) {
         if (reaches.size() != 4) {
             return OptionalDouble.empty();
         }
         RiverSpline fall = reaches.get(2);
         RiverSpline landing = reaches.get(3);
         Vec3 foot = landing.pointAt(0);
-        if (!SteepFace.applies(fall.pointAt(0), foot) || fall.tunnelClearanceAt(1) > 0
+        boolean covered = landing.tunnelClearanceAt(0) > 0;
+        if (!SteepFace.applies(fall.pointAt(0), foot) || fall.tunnelClearanceAt(1) > 0 || (covered && !swallet)
             || lakeWater.test(BlockPos.containing(foot))) {
             return OptionalDouble.empty();
         }
@@ -92,20 +117,17 @@ public class Waterfall implements FeatureHandler {
             return OptionalDouble.empty();
         }
         int steps = Mth.ceil(3 * extent);
-        double end = poolEnd(landing, extent / run, steps, foot);
+        double end = poolEnd(landing, extent / run, steps, foot, covered);
         if (end * run < 3) {
             return OptionalDouble.empty();
         }
         Bounds bounds = poolBounds(landing, end, steps, MAX_POOL_WIDTH_SCALE * halfWidth);
         Function<BlockPos, WetColumn> columns = CourseCarver.wetColumns(reaches, inflow, outflow, cellBlocks,
             poolShape(end, seed), POOL_SEARCH_REACH);
-        return poolFits(bounds, columns, ground, lakeWater, checkCancelled) ? OptionalDouble.of(end) : OptionalDouble.empty();
+        return poolFits(bounds, columns, ground, lakeWater, covered, checkCancelled) ? OptionalDouble.of(end) : OptionalDouble.empty();
     }
 
-    private static double poolEnd(RiverSpline landing, double limit, int steps, Vec3 foot) {
-        if (landing.tunnelClearanceAt(0) > 0) {
-            return 0;
-        }
+    private static double poolEnd(RiverSpline landing, double limit, int steps, Vec3 foot, boolean covered) {
         int waterY = Mth.floor(foot.y);
         Vec3 previous = foot;
         double lastLevel = 0;
@@ -113,7 +135,7 @@ public class Waterfall implements FeatureHandler {
         for (int i = 1; i <= steps; i++) {
             double t = limit * i / steps;
             Vec3 point = landing.pointAt(t);
-            if (landing.tunnelClearanceAt(t) > 0 || point.y > previous.y + 1e-9 || SteepFace.applies(previous, point)) {
+            if ((landing.tunnelClearanceAt(t) > 0) != covered || point.y > previous.y + 1e-9 || SteepFace.applies(previous, point)) {
                 break;
             }
             if (Mth.floor(point.y) == waterY) {
@@ -143,7 +165,7 @@ public class Waterfall implements FeatureHandler {
     }
 
     private static boolean poolFits(Bounds bounds, Function<BlockPos, WetColumn> columns, ToIntFunction<BlockPos> ground,
-                                    Predicate<BlockPos> lakeWater, Runnable checkCancelled) {
+                                    Predicate<BlockPos> lakeWater, boolean covered, Runnable checkCancelled) {
         boolean widened = false;
         for (int x = bounds.minX(); x <= bounds.maxX(); x++) {
             checkCancelled.run();
@@ -154,7 +176,7 @@ public class Waterfall implements FeatureHandler {
                 }
                 widened = true;
                 BlockPos point = new BlockPos(x, column.waterY(), z);
-                if (lakeWater.test(point) || spills(point, columns, ground)) {
+                if ((covered && ground.applyAsInt(point) < point.getY() + 2) || lakeWater.test(point) || spills(point, columns, ground)) {
                     return false;
                 }
             }

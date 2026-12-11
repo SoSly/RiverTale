@@ -285,8 +285,50 @@ class WaterlinePlannerTest {
         assertEquals(tags, tagged.withCellY(115).withOverFill(2).withFlowDirections(List.of()).withFeature(Feature.RUN).tags());
         ChunkPos chunk = new ChunkPos(new BlockPos(falls.getMiddleBlockX(), 0, falls.getMiddleBlockZ()));
         List<CarveProposal> cuts = waterfall.feature().handler.carve(waterfall, plan, chunk, 42);
-        assertFalse(cuts.isEmpty());
+        assertTrue(cuts.stream().anyMatch(CarveProposal::lushCave));
+        assertTrue(cuts.stream().filter(CarveProposal::lushCave)
+            .allMatch(cut -> cut.cave() != null || cut.roofY() != Integer.MAX_VALUE));
+        assertTrue(cuts.stream().anyMatch(cut -> cut.water() != null && !cut.lushCave()));
+        assertTrue(plan.waterfallHideout(falls).isEmpty());
         assertEquals(cuts, tagged.feature().handler.carve(tagged, plan, chunk, 42));
+        Watershed.Geometry geometry = plan.geometry();
+        Watershed baseline = plan.withGeometry(new Watershed.Geometry(geometry.elevations(), geometry.flows(), geometry.waterlines(),
+            Map.of(falls, Set.of(CellTag.SUBTERRANEAN, CellTag.RESURGENCE)), geometry.plungePoolEnds(), Map.of(), geometry.spillways()));
+        List<CarveProposal> original = waterfall.feature().handler.carve(waterfall, baseline, chunk, 42);
+        assertEquals(original.size(), cuts.size());
+        for (int i = 0; i < original.size(); i++) {
+            CarveProposal cut = original.get(i);
+            assertEquals(cuts.get(i), cuts.get(i).lushCave() ? cut.withLushCave() : cut);
+        }
+    }
+
+    @Test
+    void selectsAnEnclosedPocketOnARealFittedWaterfallWithoutChangingItsCourse() {
+        CellPos source = new CellPos(-1, 0);
+        CellPos falls = new CellPos(0, 0);
+        CellPos outlet = new CellPos(0, 1);
+        Map<CellPos, CellData> classified = Map.of(source, cell(source, Feature.RUN, 100),
+            falls, cell(falls, Feature.WATERFALL, 100), outlet, cell(outlet, Feature.RUN, 81));
+        ToIntFunction<BlockPos> ground = pos -> pos.getX() + pos.getZ() < 2 * falls.getMiddleBlockX() + 3 ? 100 : 81;
+        PreparedRiverData data = new PreparedRiverData(Map.of(), classified, Map.of(), Map.of(), Map.of(), Map.of(), 0, 63);
+        Watershed topology = Watershed.fromLinks(outlet, Map.of(source, falls, falls, outlet))
+            .withElevations(data, 0, ground).withFlowAccumulation(1, 0);
+        for (long seed = 0; seed < 100; seed++) {
+            Watershed plan = topology.withWaterlines(classified, ground, 63, seed, () -> { });
+            if (plan.waterfallHideout(falls).isEmpty()) {
+                continue;
+            }
+            assertTrue(plan.tags(falls).isEmpty());
+            Cell waterfall = classified.get(falls).cell();
+            BlockPos point = BlockPos.containing(plan.waterfallHideout(falls).orElseThrow().entrance());
+            ChunkPos chunk = new ChunkPos(point);
+            List<CarveProposal> cuts = waterfall.feature().handler.carve(waterfall, plan, chunk, seed);
+            assertTrue(cuts.stream().anyMatch(CarveProposal::lushCave));
+            assertTrue(cuts.stream().filter(CarveProposal::lushCave).noneMatch(cut -> cut.water() != null));
+            assertTrue(cuts.stream().anyMatch(cut -> cut.face() != null && cut.water() != null));
+            return;
+        }
+        throw new AssertionError("No seeded hideout on the fitted waterfall");
     }
 
     private static void assertOpenCell(Watershed plan, CellPos cell, Feature feature) {
