@@ -82,7 +82,18 @@ minecraft {
         }
 
         client {
+            workingDirectory project.file('run/vanilla/client')
             args '--username', 'Dev'
+        }
+
+        rtfClient {
+            parent runs.client
+            workingDirectory project.file('run/client')
+        }
+
+        lithoClient {
+            parent runs.client
+            workingDirectory project.file('run/lithosphere/client')
         }
 
         server {
@@ -102,10 +113,6 @@ minecraft {
             workingDirectory file("$buildDir/vanilla-gametest")
             property 'forge.enabledGameTestNamespaces', 'rivertale,minecraft'
             property 'rivertale.testVanilla', 'true'
-        }
-        lithosphereClient {
-            parent runs.client
-            workingDirectory project.file('run/lithosphere/client')
         }
         lithosphereServer {
             parent runs.server
@@ -172,6 +179,7 @@ dependencies {
     def run = target.uncapitalize()
     def directory = target == 'GameTestServer' ? file("$buildDir/lithosphere-gametest") : file("run/lithosphere/${run}")
     def destination = new File(directory, 'mods/lithosphere-1.8.2.jar')
+    def launch = target == 'Client' ? 'LithoClient' : "Lithosphere${target}"
     def install = tasks.register("installLithosphere${target}") {
         outputs.file(destination)
         doLast {
@@ -186,7 +194,7 @@ dependencies {
             destination.bytes = bytes
         }
     }
-    tasks.matching { it.name == "prepareRunLithosphere${target}" }.configureEach {
+    tasks.matching { it.name == "prepareRun${launch}" }.configureEach {
         dependsOn install
         if (target == 'GameTestServer') {
             doLast { new File(directory, 'server.properties').text = 'level-seed=116\nview-distance=3\nsimulation-distance=3\n' }
@@ -196,17 +204,26 @@ dependencies {
         from configurations.rtfDevelopment
         into file("run/${run}/mods")
     }
-    tasks.matching { it.name == "prepareRun${target}" }.configureEach { dependsOn installRtf }
-    if (target != 'GameTestServer') {
-        tasks.register("runRtf${target}") {
-            group = 'ForgeGradle runs'
-            dependsOn "run${target}"
-        }
-    }
+    def rtfLaunch = target == 'Client' ? 'RtfClient' : target
+    tasks.matching { it.name == "prepareRun${rtfLaunch}" }.configureEach { dependsOn installRtf }
+}
+
+tasks.register('runRtfServer') {
+    group = 'ForgeGradle runs'
+    dependsOn 'runServer'
 }
 
 tasks.matching { it.name == 'runLithosphereGameTestServer' }.configureEach {
     doFirst { delete file("$buildDir/lithosphere-gametest/world") }
+}
+
+tasks.matching { it.name == 'runVanillaGameTestServer' }.configureEach {
+    doFirst {
+        def directory = file("$buildDir/vanilla-gametest")
+        directory.mkdirs()
+        delete new File(directory, 'world')
+        new File(directory, 'server.properties').text = 'level-seed=116\nview-distance=3\nsimulation-distance=3\n'
+    }
 }
 
 tasks.withType(ProcessResources).configureEach {

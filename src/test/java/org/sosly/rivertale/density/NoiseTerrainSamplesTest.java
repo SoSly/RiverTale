@@ -1,4 +1,4 @@
-package org.sosly.rivertale.lithosphere;
+package org.sosly.rivertale.density;
 
 import java.util.Set;
 import net.minecraft.SharedConstants;
@@ -13,8 +13,6 @@ import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.config.SourceConfig;
 import org.sosly.rivertale.core.CellPos;
-import org.sosly.rivertale.density.Sample;
-import org.sosly.rivertale.density.SampleCache;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,7 +21,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-class LithosphereSamplesTest {
+class NoiseTerrainSamplesTest {
     @BeforeAll
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
@@ -48,7 +46,7 @@ class LithosphereSamplesTest {
             DensityFunction.FunctionContext point = call.getArgument(0);
             return (point.blockX() + point.blockZ() + 100.5 - point.blockY()) / 144.0;
         });
-        LithosphereSamples terrain = new LithosphereSamples(router, slope, DensityFunctions.constant(0.25), 63, -64, 512, null);
+        NoiseTerrainSamples terrain = NoiseTerrainSamples.fromSlope(router, slope, DensityFunctions.constant(0.25), 63, -64, 512, 144);
         assertEquals(96, terrain.estimatedHeight(-1, -3));
         assertEquals(97, terrain.estimatedHeight(-1, -2));
         Sample sample = terrain.sampleCore(new ChunkPos(-1, -1));
@@ -67,17 +65,17 @@ class LithosphereSamplesTest {
         when(router.temperature()).thenReturn(zero);
         when(router.erosion()).thenReturn(zero);
         when(router.vegetation()).thenReturn(zero);
-        LithosphereSamples coast = new LithosphereSamples(router, zero, zero, 63, -64, 512, null);
+        NoiseTerrainSamples coast = NoiseTerrainSamples.fromSlope(router, zero, zero, 63, -64, 512, 144);
         Sample dry = coast.sampleCore(new ChunkPos(0, 0));
         assertEquals(62, dry.terrainHeight());
         assertFalse(dry.isOcean());
         assertFalse(coast.isInlandWater(dry, 63));
-        LithosphereSamples wet = new LithosphereSamples(router, DensityFunctions.constant(-0.1), zero, 63, -64, 512, null);
+        NoiseTerrainSamples wet = NoiseTerrainSamples.fromSlope(router, DensityFunctions.constant(-0.1), zero, 63, -64, 512, 144);
         Sample sea = wet.sampleCore(new ChunkPos(0, 0));
         assertTrue(sea.isOcean());
         assertFalse(wet.isInlandWater(sea, 63));
         when(router.continents()).thenReturn(DensityFunctions.constant(0.3));
-        LithosphereSamples inland = new LithosphereSamples(router, DensityFunctions.constant(-0.1), zero, 63, -64, 512, null);
+        NoiseTerrainSamples inland = NoiseTerrainSamples.fromSlope(router, DensityFunctions.constant(-0.1), zero, 63, -64, 512, 144);
         Sample lake = inland.sampleCore(new ChunkPos(0, 0));
         assertFalse(lake.isOcean());
         assertTrue(inland.isInlandWater(lake, 63));
@@ -155,10 +153,10 @@ class LithosphereSamplesTest {
         assertFalse(terrain.isSeepTerrain(cell(sample(1, 50, 0.0)), config));
     }
 
-    private static LithosphereSamples initCachedTerrain() {
+    private static NoiseTerrainSamples initCachedTerrain() {
         DensityFunction zero = DensityFunctions.zero();
         NoiseRouter router = new NoiseRouter(zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero);
-        var terrain = new LithosphereSamples(router, zero, zero, 63, -64, 512, null);
+        var terrain = NoiseTerrainSamples.fromSlope(router, zero, zero, 63, -64, 512, 144);
         SampleCache.init(terrain);
         return terrain;
     }

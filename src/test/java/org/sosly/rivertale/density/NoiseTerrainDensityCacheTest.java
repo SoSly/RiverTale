@@ -1,4 +1,4 @@
-package org.sosly.rivertale.lithosphere;
+package org.sosly.rivertale.density;
 
 import java.util.List;
 import java.util.concurrent.Executors;
@@ -16,7 +16,6 @@ import net.minecraft.world.level.levelgen.NoiseRouter;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.sosly.rivertale.density.Sample;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -28,7 +27,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-class LithosphereDensityCacheTest {
+class NoiseTerrainDensityCacheTest {
     private static final Holder<NormalNoise.NoiseParameters> NOISE_DATA = Holder.direct(new NormalNoise.NoiseParameters(-3, 1.0, 0.25));
 
     @BeforeAll
@@ -39,7 +38,7 @@ class LithosphereDensityCacheTest {
 
     @Test
     void sharesOnlyStructurallyEqualSelectedVanillaNodes() {
-        var cache = new LithosphereDensityCache();
+        var cache = new NoiseTerrainDensityCache();
         DensityFunction noise = DensityFunctions.noise(NOISE_DATA, 1, 2);
         DensityFunction equalNoise = DensityFunctions.noise(NOISE_DATA, 1, 2);
         DensityFunction differentNoise = DensityFunctions.noise(NOISE_DATA, 1, 3);
@@ -75,7 +74,7 @@ class LithosphereDensityCacheTest {
         DensityFunction noise = DensityFunctions.noise(NOISE_DATA, 0.25, 0.125);
         DensityFunction graph = DensityFunctions.flatCache(DensityFunctions.add(shifted, noise));
         DensityFunction raw = withNoise(graph, NormalNoise.create(RandomSource.create(116L), NOISE_DATA.value()));
-        DensityFunction cached = raw.mapAll(new LithosphereDensityCache());
+        DensityFunction cached = raw.mapAll(new NoiseTerrainDensityCache());
         var a = new SinglePointContext(-257, 63, 613);
         var b = new SinglePointContext(-257, 62, 613);
         var c = new SinglePointContext(16385, -59, -8191);
@@ -99,7 +98,7 @@ class LithosphereDensityCacheTest {
         DensityFunction erosion = withNoise(marker, noise);
         DensityFunction zero = DensityFunctions.zero();
         var router = new NoiseRouter(zero, zero, zero, zero, temperature, vegetation, continents, erosion, zero, zero, zero, zero, zero, zero, zero);
-        var terrain = new LithosphereSamples(router, slope, orogeny, 63, -64, 512, null);
+        var terrain = NoiseTerrainSamples.fromSlope(router, slope, orogeny, 63, -64, 512, 144);
         var pos = new ChunkPos(-1, 0);
         Sample expected = new Sample(pos, -0.25, 26, true, -0.25, -0.25, -0.25, -0.25);
         assertEquals(expected, terrain.sampleCore(pos));
@@ -112,7 +111,7 @@ class LithosphereDensityCacheTest {
         assertEquals(-0.25, router.temperature().compute(point));
         verify(noise, times(3)).getValue(-8, 63, 8);
 
-        var secondTerrain = new LithosphereSamples(router, slope, orogeny, 63, -64, 512, null);
+        var secondTerrain = NoiseTerrainSamples.fromSlope(router, slope, orogeny, 63, -64, 512, 144);
         assertEquals(expected, secondTerrain.sampleCore(pos));
         verify(noise, times(4)).getValue(-8, 63, 8);
     }
@@ -122,7 +121,7 @@ class LithosphereDensityCacheTest {
         DensityFunction inner = directFunction();
         DensityFunction outer = directFunction();
         var slope = DensityFunctions.cacheOnce(DensityFunctions.add(outer, DensityFunctions.cacheOnce(inner)));
-        var directSlope = new LithosphereDensityCache().mapSlope(slope);
+        var directSlope = new NoiseTerrainDensityCache().mapSlope(slope);
         var point = new SinglePointContext(13, -26, 39);
 
         directSlope.compute(point);
@@ -135,7 +134,7 @@ class LithosphereDensityCacheTest {
     @Test
     void remembersOnlyTheLastFullCoordinate() {
         DensityFunction base = directFunction();
-        DensityFunction cached = DensityFunctions.cache2d(base).mapAll(new LithosphereDensityCache());
+        DensityFunction cached = DensityFunctions.cache2d(base).mapAll(new NoiseTerrainDensityCache());
         var origin = new SinglePointContext(0, 0, 0);
         var x = new SinglePointContext(-1, 0, 0);
         var y = new SinglePointContext(-1, 1, 0);
@@ -152,7 +151,7 @@ class LithosphereDensityCacheTest {
     @Test
     void keepsTheLastCoordinateIndependentPerThread() throws Exception {
         DensityFunction base = directFunction();
-        DensityFunction cached = DensityFunctions.cacheOnce(base).mapAll(new LithosphereDensityCache());
+        DensityFunction cached = DensityFunctions.cacheOnce(base).mapAll(new NoiseTerrainDensityCache());
         var point = new SinglePointContext(1, 2, 3);
         var workerPoint = new SinglePointContext(1, 2, 4);
         cached.compute(point);
@@ -175,7 +174,7 @@ class LithosphereDensityCacheTest {
     @Test
     void otherContextsAndArrayFillsGoStraightToTheDelegate() {
         DensityFunction base = directFunction();
-        DensityFunction cached = DensityFunctions.cacheOnce(base).mapAll(new LithosphereDensityCache());
+        DensityFunction cached = DensityFunctions.cacheOnce(base).mapAll(new NoiseTerrainDensityCache());
         var point = new SinglePointContext(0, 0, 0);
         var other = mock(DensityFunction.FunctionContext.class);
         when(base.compute(point)).thenReturn(0.25);

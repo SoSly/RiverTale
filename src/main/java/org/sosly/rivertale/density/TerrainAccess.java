@@ -13,10 +13,16 @@ import org.sosly.rivertale.lithosphere.LithosphereTerrain;
 public record TerrainAccess(String name, int seaLevel, SampleProvider samples, BiPredicate<Biome, BlockPos> frozenRiver) {
     @Nullable
     public static TerrainAccess select(ServerLevel level) {
-        if (level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator noise
-            && LithosphereTerrain.matches(noise.generatorSettings().value().noiseRouter())) {
+        var generator = level.getChunkSource().getGenerator();
+        if (generator instanceof NoiseBasedChunkGenerator noise && LithosphereTerrain.matches(noise.generatorSettings().value().noiseRouter())) {
             return LithosphereTerrain.open(level, noise);
         }
-        return ModList.get().isLoaded("reterraforged") ? RtfSampleProvider.open(level) : null;
+        if (ModList.get().isLoaded("reterraforged")) {
+            var terrain = RtfSampleProvider.open(level);
+            if (terrain != null) {
+                return terrain;
+            }
+        }
+        return generator instanceof NoiseBasedChunkGenerator noise ? VanillaTerrain.open(level, noise) : null;
     }
 }

@@ -14,11 +14,14 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseRouter;
 import net.minecraft.world.level.levelgen.RandomState;
 import org.sosly.rivertale.RiverTale;
+import org.sosly.rivertale.density.NativeRiverBiomes;
+import org.sosly.rivertale.density.NoiseTerrainSamples;
 import org.sosly.rivertale.density.TerrainAccess;
 
 public final class LithosphereTerrain {
     public static final ResourceKey<DensityFunction> RIVER_VALLEYS = key("river_valleys");
     private static final ResourceKey<DensityFunction> FINAL = key("density/final_density");
+    private static final double BLOCKS_PER_DENSITY = 144; // sloped_cheese: 4 density units over 576 blocks
 
     private LithosphereTerrain() {}
 
@@ -43,9 +46,8 @@ public final class LithosphereTerrain {
         RandomState random = level.getChunkSource().randomState();
         DensityFunction.Visitor seed = seed(random);
         int sea = generator.getSeaLevel();
-        LithosphereSamples samples = new LithosphereSamples(random.router(), slope.get().mapAll(seed),
-            orogeny.get().mapAll(seed), sea, level.getMinBuildHeight(), level.getMaxBuildHeight(),
-            new LithosphereShore(sea));
+        var samples = NoiseTerrainSamples.fromSlope(random.router(), slope.get().mapAll(seed),
+            orogeny.get().mapAll(seed), sea, level.getMinBuildHeight(), level.getMaxBuildHeight(), BLOCKS_PER_DENSITY);
         if (generator.getBiomeSource() instanceof NativeRiverBiomes biomes) {
             biomes.rivertaleRemoveNativeRivers();
         }
