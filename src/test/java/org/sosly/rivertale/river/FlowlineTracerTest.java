@@ -494,6 +494,8 @@ class FlowlineTracerTest {
         cells.put(source, cellAtHeight(100, List.of(FlowDirection.NORTH)));
         cells.put(new CellPos(2, 2), cellAtHeight(112, List.of(FlowDirection.SOUTH)));
         cells.put(new CellPos(2, 3), cellAtHeight(90, List.of(FlowDirection.SOUTH)));
+        CellPos sideBranch = new CellPos(3, 3);
+        cells.put(sideBranch, divide(sideBranch, List.of()));
         cells.put(new CellPos(3, 4), cellAtHeight(98, List.of(FlowDirection.EAST)));
         cells.put(new CellPos(4, 4), cellAtHeight(90, List.of(FlowDirection.NORTHEAST)));
         cells.put(new CellPos(5, 3), cellAtHeight(80, List.of(FlowDirection.EAST)));

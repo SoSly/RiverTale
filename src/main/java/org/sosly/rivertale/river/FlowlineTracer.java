@@ -154,7 +154,24 @@ public class FlowlineTracer {
         if (isTerminus(source)) {
             return new Flowline(List.of(source), source, true);
         }
-        return new LakeRoutes().find(source);
+        ArrayDeque<LakeRoutes> searches = new ArrayDeque<>();
+        searches.push(new LakeRoutes(new Segment(new Notes(source), new Passage(List.of(), List.of(), Set.of()), null)));
+        while (true) {
+            LakeRoutes search = searches.element();
+            Flowline result = search.find(source);
+            if (search.retry != null) {
+                searches.push(search.retry);
+                continue;
+            }
+            searches.pop();
+            if (searches.isEmpty() || drains(result)) {
+                return result;
+            }
+        }
+    }
+
+    private static boolean drains(Flowline route) {
+        return route.isValid() && route.lakes().stream().noneMatch(lake -> lake.feature() == Feature.ENDORHEIC);
     }
 
     private void recordChosen(List<Step> chosen, List<Integer> awayAtCell) {
@@ -197,8 +214,6 @@ public class FlowlineTracer {
 
     private final class Notes {
         private final CellPos source;
-        private final Map<Arrival, Arrival> parents = new HashMap<>();
-        private final Map<Arrival, Step> taken = new HashMap<>();
         private final Set<Arrival> expanded = new HashSet<>();
         private final PriorityQueue<Node> pending = new PriorityQueue<>(FlowlineTracer::byPreference);
         private int order;
@@ -208,7 +223,9 @@ public class FlowlineTracer {
         private Node tip;
         private long returnCeiling;
         private Node lake;
-        private Arrival cutStart;
+        private Node cutStart;
+        private Node suspended;
+        private Node retry;
         private final Set<CellPos> blocked;
         private final Search search;
 
@@ -221,18 +238,25 @@ public class FlowlineTracer {
         }
 
         private Notes(CellPos source, Set<CellPos> blocked, Search search) {
+            this(source, blocked, search, new Node(new Arrival(source, 0, false), EMPTY_CHOICES, 0, null, null));
+        }
+
+        private Notes(CellPos source, Set<CellPos> blocked, Search search, Node start) {
             this.source = source;
             this.blocked = blocked;
             this.search = search;
-            pending.add(new Node(new Arrival(source, 0, false), EMPTY_CHOICES, order++, null, null));
+            pending.add(start);
+            order = start.order + 1;
         }
 
         private Flowline advanceToLakeOrOutlet() {
-            Arrival start = new Arrival(source, 0, false);
             lake = null;
-            while (!pending.isEmpty()) {
+            retry = null;
+            while (suspended != null || !pending.isEmpty()) {
                 checkCancelled.run();
-                Node current = pending.remove();
+                boolean resuming = suspended != null;
+                Node current = resuming ? suspended : pending.remove();
+                suspended = null;
                 if (!withinWindow(current.choices) || !canSwitchTo(current)) {
                     continue;
                 }
@@ -240,56 +264,87 @@ public class FlowlineTracer {
                     lake = current;
                     return null;
                 }
-                if (!expanded.add(current.arrival)) {
+                if (expanded.contains(current.arrival)) {
                     continue;
                 }
+                if (!resuming) {
+                    retry = retryBefore(current);
+                    if (retry != null) {
+                        suspended = current;
+                        return null;
+                    }
+                }
+                expanded.add(current.arrival);
+                current.markTried();
                 tip = current;
                 returnCeiling = (long) data.cell(current.arrival.cell).height() + maxBacktrackRise;
                 advanceWindow(current.choices, current.choices.length);
-                if (current.step != null) {
-                    parents.put(current.arrival, current.parent);
-                    taken.put(current.arrival, current.step);
-                }
                 if (reachedOutlet(current.arrival.cell)) {
-                    List<CellPos> cells = path(current.arrival, List.of());
+                    List<CellPos> cells = path(current, List.of());
                     publish(cells);
                     return finish(cells);
                 }
                 if (search == Search.NATURAL && !data.seaCuts(current.arrival.cell).isEmpty()) {
-                    cutStart = current.arrival;
+                    cutStart = current;
                 }
-                Set<CellPos> ancestors = used(current.arrival);
-                ancestors.remove(current.arrival.cell);
-                ancestors.addAll(blocked);
+                Set<CellPos> ancestors = exclusions(current);
                 List<CellPos> joined = reuseOutlets && search == Search.NATURAL && blocked.isEmpty()
                     ? follow(current.arrival, new HashSet<>(ancestors)) : null;
                 if (joined != null && joined.size() > 1) {
-                    List<CellPos> cells = path(current.arrival, joined.subList(1, joined.size()));
+                    List<CellPos> cells = path(current, joined.subList(1, joined.size()));
                     publish(cells);
                     return finish(cells);
                 }
-                List<Step> candidates = searchSteps(current.arrival.cell, current.arrival.wall);
-                if (search == Search.NATURAL && current.parent != null) {
-                    LakePlan lake = data.lake(current.parent.cell, current.step);
-                    if (lake != null) {
-                        pending.add(new Node(current.arrival, extend(current.choices, candidates.size()), order++, current.parent, null, lake));
-                    }
+                enqueueSteps(current, ancestors);
+            }
+            return null;
+        }
+
+        private void enqueueSteps(Node current, Set<CellPos> ancestors) {
+            List<Step> candidates = searchSteps(current.arrival.cell, current.arrival.wall);
+            if (search == Search.NATURAL && current.parent != null) {
+                LakePlan lake = data.lake(current.parent.arrival.cell, current.step);
+                if (lake != null) {
+                    pending.add(new Node(current.arrival, extend(current.choices, candidates.size()), order++, current.parent, null, lake));
                 }
-                for (int index = 0; index < candidates.size(); index++) {
-                    Step step = candidates.get(index);
-                    Arrival next = advance(current.arrival, step);
-                    if ((step.wall() && !current.arrival.wall) || next.awaySteps > awayStepAllowance || isDivide(step.pos()) || ancestors.contains(step.pos())
-                        || (search == Search.NATURAL && !blocked.isEmpty() && current.arrival.equals(start)
-                             && data.cell(step.pos()).height() >= data.cell(source).height())) {
-                        continue;
-                    }
-                    if (expanded.contains(next)) {
-                        continue;
-                    }
-                    pending.add(new Node(next, extend(current.choices, index), order++, current.arrival, step));
+            }
+            for (int index = 0; index < candidates.size(); index++) {
+                Step step = candidates.get(index);
+                Arrival next = advance(current.arrival, step);
+                if (canStep(current, step, next, ancestors) && !expanded.contains(next)) {
+                    pending.add(new Node(next, extend(current.choices, index), order++, current, step));
+                }
+            }
+        }
+
+        private Node retryBefore(Node climb) {
+            if (search != Search.NATURAL || climb.step == null || climb.step.nudgingRise() <= 0 || climb.parent.parent == null) {
+                return null;
+            }
+            Node fork = climb.parent.parent;
+            Set<CellPos> ancestors = exclusions(fork);
+            int height = data.cell(fork.arrival.cell).height();
+            List<Step> candidates = searchSteps(fork.arrival.cell, fork.arrival.wall);
+            for (int index = 0; index < candidates.size(); index++) {
+                Step step = candidates.get(index);
+                if (fork.tried(index) || data.cell(step.pos()).height() >= height) {
+                    continue;
+                }
+                Arrival next = advance(fork.arrival, step);
+                if (canStep(fork, step, next, ancestors)) {
+                    return new Node(next, extend(fork.choices, index), 0, fork, step);
                 }
             }
             return null;
+        }
+
+        private boolean canStep(Node from, Step step, Arrival next, Set<CellPos> ancestors) {
+            if ((step.wall() && !from.arrival.wall) || next.awaySteps > awayStepAllowance || isDivide(step.pos())
+                || ancestors.contains(step.pos())) {
+                return false;
+            }
+            return search != Search.NATURAL || blocked.isEmpty() || from.parent != null
+                || data.cell(step.pos()).height() < data.cell(source).height();
         }
 
         private boolean reachedOutlet(CellPos pos) {
@@ -307,7 +362,8 @@ public class FlowlineTracer {
         }
 
         private boolean canSwitchTo(Node next) {
-            if (tip == null || tip.arrival.equals(next.parent) || (next.lake != null && tip.arrival.equals(next.arrival))) {
+            if (tip == null || (next.parent != null && tip.arrival.equals(next.parent.arrival))
+                || (next.lake != null && tip.arrival.equals(next.arrival))) {
                 return true;
             }
             int fork = Arrays.mismatch(tip.choices, next.choices);
@@ -315,12 +371,12 @@ public class FlowlineTracer {
         }
 
         private boolean canReturnToDepth(int fork) {
-            Arrival cursor = tip.arrival;
+            Node cursor = tip;
             for (int i = tip.choices.length; i >= fork; i--) {
-                if (data.cell(cursor.cell).height() > returnCeiling) {
+                if (data.cell(cursor.arrival.cell).height() > returnCeiling) {
                     return false;
                 }
-                cursor = parents.get(cursor);
+                cursor = cursor.parent;
             }
             return true;
         }
@@ -377,24 +433,20 @@ public class FlowlineTracer {
             return chosen;
         }
 
-        private List<CellPos> path(Arrival end, List<CellPos> tail) {
+        private List<CellPos> path(Node end, List<CellPos> tail) {
             List<CellPos> cells = new ArrayList<>();
-            Arrival cursor = end;
-            while (cursor != null) {
-                cells.add(cursor.cell);
-                cursor = parents.get(cursor);
+            for (Node cursor = end; cursor != null; cursor = cursor.parent) {
+                cells.add(cursor.arrival.cell);
             }
-            java.util.Collections.reverse(cells);
+            Collections.reverse(cells);
             cells.addAll(tail);
             return cells;
         }
 
-        private Set<CellPos> used(Arrival end) {
-            Set<CellPos> cells = new HashSet<>();
-            Arrival cursor = end;
-            while (cursor != null) {
-                cells.add(cursor.cell);
-                cursor = parents.get(cursor);
+        private Set<CellPos> exclusions(Node from) {
+            Set<CellPos> cells = new HashSet<>(blocked);
+            for (Node cursor = from.parent; cursor != null; cursor = cursor.parent) {
+                cells.add(cursor.arrival.cell);
             }
             return cells;
         }
@@ -457,9 +509,14 @@ public class FlowlineTracer {
         private final List<CutStart> lakeCuts = new ArrayList<>();
         private Flowline fallback;
         private CutStart cut;
+        private LakeRoutes retry;
+
+        LakeRoutes(Segment start) {
+            stack.push(start);
+        }
 
         Flowline find(CellPos source) {
-            stack.push(new Segment(new Notes(source), new Passage(List.of(), List.of(), Set.of()), null));
+            retry = null;
             while (!stack.isEmpty()) {
                 checkCancelled.run();
                 Segment segment = stack.element();
@@ -471,6 +528,11 @@ public class FlowlineTracer {
                 Flowline route = segment.notes.advanceToLakeOrOutlet();
                 if (route != null) {
                     return new Flowline(segment.passage.through(route.cells()), route.terminus(), true, segment.passage.lakes());
+                }
+                if (segment.notes.retry != null) {
+                    Notes alternate = new Notes(segment.notes.source, segment.notes.blocked, Search.NATURAL, segment.notes.retry);
+                    retry = new LakeRoutes(new Segment(alternate, segment.passage, null));
+                    return null;
                 }
                 if (segment.notes.cutStart != null) {
                     List<CellPos> cells = segment.notes.path(segment.notes.cutStart, List.of());
@@ -578,7 +640,7 @@ public class FlowlineTracer {
             if (!Collections.disjoint(prefix.blocked(), plan.closed().keySet()) || plan.closed().isEmpty()) {
                 return;
             }
-            List<CellPos> incoming = notes.path(candidate.arrival, List.of());
+            List<CellPos> incoming = notes.path(candidate, List.of());
             CellPos shore = incoming.stream().filter(plan.closed()::containsKey).findFirst().orElseThrow();
             List<CellPos> approach = incoming.subList(0, incoming.indexOf(shore) + 1);
             Flowline basin = new Flowline(prefix.through(approach), shore, true, prefix.flooded(Feature.ENDORHEIC, plan.closed()));
@@ -680,9 +742,36 @@ public class FlowlineTracer {
         return Integer.compare(left.order, right.order);
     }
 
-    private record Node(Arrival arrival, int[] choices, int order, Arrival parent, Step step, LakePlan lake) {
-        Node(Arrival arrival, int[] choices, int order, Arrival parent, Step step) {
+    private static final class Node {
+        private final Arrival arrival;
+        private final int[] choices;
+        private final int order;
+        private final Node parent;
+        private final Step step;
+        private final LakePlan lake;
+        private int tried;
+
+        Node(Arrival arrival, int[] choices, int order, Node parent, Step step) {
             this(arrival, choices, order, parent, step, null);
+        }
+
+        Node(Arrival arrival, int[] choices, int order, Node parent, Step step, LakePlan lake) {
+            this.arrival = arrival;
+            this.choices = choices;
+            this.order = order;
+            this.parent = parent;
+            this.step = step;
+            this.lake = lake;
+        }
+
+        boolean tried(int index) {
+            return (tried & (1 << index)) != 0;
+        }
+
+        void markTried() {
+            if (parent != null) {
+                parent.tried |= 1 << choices[choices.length - 1];
+            }
         }
     }
 }
