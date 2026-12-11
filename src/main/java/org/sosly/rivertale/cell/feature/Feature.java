@@ -32,11 +32,6 @@ public enum Feature {
     LAGOON(CellType.LAKE, new Lagoon()),
     TECTONIC(CellType.LAKE, new Tectonic()),
 
-    // Underground
-    SWALLET(CellType.UNDERGROUND, new Swallet()),
-    SUBTERRANEAN(CellType.UNDERGROUND, new Subterranean()),
-    RESURGENCE(CellType.UNDERGROUND, new Resurgence()),
-
     // Courses (drop-based features first, then braid, then fallback)
     WATERFALL(CellType.COURSE, new Waterfall()),
     CASCADE(CellType.COURSE, new Cascade()),
@@ -64,14 +59,8 @@ public enum Feature {
         if (watershed == null && cell.isOcean()) {
             return cell.withFeature(NONE);
         }
-        if (watershed != null) {
-            Feature underground = watershed.undergroundFeature(cell.pos()).orElse(NONE);
-            if (underground != NONE && underground.handler.classify(cell, watershed)) {
-                return cell.withFeature(underground);
-            }
-            if (cell.feature() == SNOWMELT && watershed.upstream(cell.pos()).isEmpty()) {
-                return cell;
-            }
+        if (watershed != null && cell.feature() == SNOWMELT && watershed.upstream(cell.pos()).isEmpty()) {
+            return cell;
         }
 
         Timer.Record record = Store.getTimer(Feature.class, "classify").start();

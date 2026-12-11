@@ -181,7 +181,7 @@ public class RegionRenderer {
     private static void renderCellBorders(ClientRegionCache.Region region, int cellBlocks,
                                           PoseStack poseStack, BufferBuilder buffer, Vec3 camPos) {
         for (ClientRegionCache.Cell cell : region.cells()) {
-            float[] color = cell.feature().type.color;
+            float[] color = cell.displayType().color;
             double y = cell.y();
 
             double minX = cell.pos().getMinBlockX();

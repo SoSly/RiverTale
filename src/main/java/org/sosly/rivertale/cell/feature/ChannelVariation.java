@@ -43,7 +43,7 @@ final class ChannelVariation {
     @Nullable
     static ChannelVariation plan(Watershed watershed, CellPos cell, long seed, double allowedLoss) {
         OptionalDouble local = watershed.channelGrade(cell);
-        if (local.isEmpty() || watershed.undergroundFeature(cell).isPresent()) {
+        if (local.isEmpty() || watershed.hasUnderground(cell)) {
             return null;
         }
         double grade = local.getAsDouble();
@@ -87,7 +87,7 @@ final class ChannelVariation {
         Cell cell = watershed.elevatedCell(pos);
         CellPos downstream = watershed.downstream(pos);
         Cell exit = downstream == null ? null : watershed.elevatedCell(downstream);
-        return watershed.undergroundFeature(pos).isPresent()
+        return watershed.hasUnderground(pos)
             || (cell != null && (cell.feature().type == CellType.SOURCE || cell.feature().handler instanceof LakeInlet))
             || (exit != null && exit.feature().handler instanceof LakeInlet);
     }

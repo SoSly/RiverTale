@@ -69,7 +69,7 @@ final class CourseCarver {
     }
 
     static Profile openProfile(Cell cell, Watershed watershed, Optional<Cell> exit) {
-        if (watershed.undergroundFeature(cell.pos()).isPresent()
+        if (watershed.hasUnderground(cell.pos())
             || exit.filter(next -> next.feature().handler instanceof LakeInlet).isPresent()) {
             return Profile.COURSE;
         }

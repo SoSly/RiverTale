@@ -10,8 +10,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.FlowDirection;
+import org.sosly.rivertale.river.PreparedRiverData.CellData;
 import org.sosly.rivertale.river.RiverRegion;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.world.RiverShaping;
@@ -47,10 +49,13 @@ public class DebugCommand {
         Cell cell = RiverShaping.preclassify(cellPos);
         RiverRegion region = RiverShaping.getReady(cellPos.getRegion(), player.serverLevel().getChunkSource().randomState());
         Watershed watershed = region == null ? null : region.watershedAt(cellPos);
-        String feature = watershed == null ? cell.feature().name() : watershed.undergroundFeature(cellPos).orElse(cell.feature()).name();
+        CellData data = region == null ? null : region.cells().get(cellPos);
+        Cell classified = data == null ? cell : data.cell();
 
         player.sendSystemMessage(Component.literal("=== River Debug at " + pos.getX() + ", " + pos.getZ() + " ==="));
-        player.sendSystemMessage(Component.literal("Cell: " + cellPos + " (" + feature + ")"));
+        player.sendSystemMessage(Component.literal("Cell: " + cellPos));
+        player.sendSystemMessage(Component.literal("Class: " + classified.feature().name()));
+        player.sendSystemMessage(Component.literal("Tags: " + CellTag.format(classified.tags())));
 
         String flowStr = cell.flowDirections().isEmpty()
             ? FlowDirection.NONE.name()

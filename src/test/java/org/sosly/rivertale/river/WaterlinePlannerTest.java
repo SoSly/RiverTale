@@ -12,6 +12,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
@@ -139,9 +140,9 @@ class WaterlinePlannerTest {
             return pos.getX() < mountain.getMaxBlockX() - 4 ? 140 : 89;
         }, 63, 42, () -> { });
 
-        assertEquals(Optional.of(Feature.SWALLET), planned.undergroundFeature(approach));
-        assertEquals(Optional.of(Feature.RESURGENCE), planned.undergroundFeature(mountain));
-        assertEquals(Optional.empty(), planned.undergroundFeature(valley));
+        assertEquals(CellTag.SWALLET, CellTag.dominantUnderground(planned.tags(approach)).orElseThrow());
+        assertEquals(CellTag.RESURGENCE, CellTag.dominantUnderground(planned.tags(mountain)).orElseThrow());
+        assertTrue(planned.tags(valley).isEmpty());
         List<RiverSpline> fallPaths = planned.waterlineSplines(mountain);
         assertTrue(fallPaths.get(0).tunnelClearanceAt(0) >= 3);
         RiverSpline smoothed = fallPaths.get(2);
@@ -250,12 +251,46 @@ class WaterlinePlannerTest {
             63, 42, () -> { });
 
         assertOpenCell(plan, source, Feature.SNOWMELT);
-        assertEquals(Optional.of(Feature.SWALLET), plan.undergroundFeature(falls));
+        assertEquals(CellTag.SWALLET, CellTag.dominantUnderground(plan.tags(falls)).orElseThrow());
         assertTrue(plan.waterlineSplines(falls).stream().anyMatch(reach -> reach.tunnelClearanceAt(0.5) > 0));
     }
 
+    @Test
+    void preservesEveryRoleWhenATunnelEntersAndExitsInTheWaterfallCell() {
+        CellPos source = new CellPos(0, 0);
+        CellPos falls = new CellPos(1, 0);
+        CellPos valley = new CellPos(2, 0);
+        Map<CellPos, CellData> classified = Map.of(source, cell(source, Feature.SNOWMELT, 120),
+            falls, cell(falls, Feature.WATERFALL, 120), valley, cell(valley, Feature.RUN, 89));
+        ToIntFunction<BlockPos> ground = pos -> {
+            int x = pos.getX();
+            if (x < falls.getMiddleBlockX() - 8) {
+                return 120;
+            }
+            return x < falls.getMiddleBlockX() + 8 ? 160 : 89;
+        };
+        PreparedRiverData data = new PreparedRiverData(Map.of(), classified, Map.of(), Map.of(), Map.of(), Map.of(), 0, 63);
+        Watershed plan = Watershed.fromLinks(valley, Map.of(source, falls, falls, valley))
+            .withElevations(data, 0, ground).withFlowAccumulation(1, 0)
+            .withWaterlines(classified, ground, 63, 42, () -> { });
+        Set<CellTag> tags = Set.of(CellTag.SWALLET, CellTag.SUBTERRANEAN, CellTag.RESURGENCE);
+        assertEquals(tags, plan.tags(falls));
+        assertEquals(CellTag.RESURGENCE, CellTag.dominantUnderground(plan.tags(falls)).orElseThrow());
+        assertTrue(plan.tags(source).isEmpty());
+        assertTrue(plan.tags(valley).isEmpty());
+
+        Cell waterfall = classified.get(falls).cell();
+        Cell tagged = waterfall.withAddedTags(plan.tags(falls));
+        assertEquals(Feature.WATERFALL, tagged.feature());
+        assertEquals(tags, tagged.withCellY(115).withOverFill(2).withFlowDirections(List.of()).withFeature(Feature.RUN).tags());
+        ChunkPos chunk = new ChunkPos(new BlockPos(falls.getMiddleBlockX(), 0, falls.getMiddleBlockZ()));
+        List<CarveProposal> cuts = waterfall.feature().handler.carve(waterfall, plan, chunk, 42);
+        assertFalse(cuts.isEmpty());
+        assertEquals(cuts, tagged.feature().handler.carve(tagged, plan, chunk, 42));
+    }
+
     private static void assertOpenCell(Watershed plan, CellPos cell, Feature feature) {
-        assertTrue(plan.undergroundFeature(cell).isEmpty(), feature.name());
+        assertTrue(plan.tags(cell).isEmpty(), feature.name());
         List<RiverSpline> paths = plan.waterlineSplines(cell);
         assertFalse(paths.isEmpty(), feature.name());
         for (RiverSpline reach : paths) {
@@ -269,7 +304,7 @@ class WaterlinePlannerTest {
         RiverSpline downstream = plan.waterlineSplines(cell).get(0);
         assertEquals(0, downstream.tunnelClearanceAt(0));
         assertTrue(downstream.tunnelClearanceAt(0.1) > 0);
-        assertEquals(Optional.of(Feature.SWALLET), plan.undergroundFeature(cell));
+        assertEquals(CellTag.SWALLET, CellTag.dominantUnderground(plan.tags(cell)).orElseThrow());
     }
 
     private static CellData cell(CellPos pos, Feature feature, int height) {

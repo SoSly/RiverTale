@@ -10,6 +10,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.config.CacheConfig;
 import org.sosly.rivertale.config.CommonConfig;
@@ -124,13 +125,18 @@ class LakeRoutingTest {
         RiverRegion retained = buildWithEstimates(openGround);
         RiverRegion drained = buildWithEstimates(pos -> sill.equals(new CellPos(pos)) && !pos.equals(exit)
             ? 170 : openGround.applyAsInt(pos));
+        RiverRegion resurfaced = buildWithEstimates(pos -> sill.equals(new CellPos(pos))
+            && Math.abs(pos.getX() - sill.getMiddleBlockX()) <= 2 ? 170 : openGround.applyAsInt(pos));
 
         assertFalse(retained.lakeFills().isEmpty());
         assertTrue(retained.watershedAt(source).hasSpillway(entry));
-        assertTrue(retained.watershedAt(source).undergroundFeature(sill).isEmpty());
+        assertTrue(retained.watershedAt(source).tags(sill).isEmpty());
         assertTrue(drained.lakeFills().isEmpty());
         assertFalse(drained.watershedAt(source).hasSpillway(entry));
         assertEquals(retained.flowlines().get(0).cells(), drained.flowlines().get(0).cells());
+        assertEquals(retained.lakeWaterlines(), resurfaced.lakeWaterlines());
+        assertTrue(resurfaced.watershedAt(source).hasSpillway(entry));
+        assertEquals(Set.of(CellTag.SWALLET, CellTag.SUBTERRANEAN, CellTag.RESURGENCE), resurfaced.cells().get(sill).cell().tags());
     }
 
     @Test

@@ -14,6 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellCache;
+import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.cell.CellType;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
@@ -23,6 +24,8 @@ import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.region.Region;
 import org.sosly.rivertale.region.RegionCache;
 import org.sosly.rivertale.RiverTale;
+import org.sosly.rivertale.river.PreparedRiverData.CellData;
+import org.sosly.rivertale.river.RiverRegion;
 import org.sosly.rivertale.world.RiverShaping;
 
 public class SampleCommand {
@@ -102,13 +105,17 @@ public class SampleCommand {
     private static void sendCellInfo(ServerPlayer player, BlockPos pos) {
         CellPos cellPos = new CellPos(pos);
         Cell cell = RiverShaping.preclassify(cellPos);
+        RiverRegion region = RiverShaping.getReady(cellPos.getRegion(), player.serverLevel().getChunkSource().randomState());
+        CellData data = region == null ? null : region.cells().get(cellPos);
+        Cell classified = data == null ? cell : data.cell();
         int y = pos.getY();
 
         player.sendSystemMessage(withTeleport("=== Cell at " + cellPos + " ===", cellPos.getMiddleBlockX(), y, cellPos.getMiddleBlockZ()));
         player.sendSystemMessage(Component.literal("  Samples: " + cell.samplePositions().size()));
         player.sendSystemMessage(Component.literal("  Average estimated base terrain Y: " + cell.averageEstimatedTerrainHeight()));
         player.sendSystemMessage(Component.literal("  Average continents: " + format(cell.averageContinents())));
-        player.sendSystemMessage(Component.literal("  Feature: " + cell.feature().name()));
+        player.sendSystemMessage(Component.literal("  Class: " + classified.feature().name()));
+        player.sendSystemMessage(Component.literal("  Tags: " + CellTag.format(classified.tags())));
         player.sendSystemMessage(Component.literal("  Flow directions: " + cell.flowDirections() + " (sorted by steepness)"));
         player.sendSystemMessage(Component.literal("  isOcean: " + cell.isOcean() + ", isBasin: " + cell.isBasin()));
 

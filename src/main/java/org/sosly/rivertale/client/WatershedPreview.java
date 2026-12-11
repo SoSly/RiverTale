@@ -11,6 +11,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.CellType;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.RiverSpline;
@@ -32,7 +33,7 @@ record WatershedPreview(List<List<Vec3>> paths, Map<CellPos, List<List<Vec3>>> w
         Map<CellPos, Feature> features = new HashMap<>();
         for (ClientRegionCache.Region region : regions) {
             region.edges().forEach(edge -> edges.put(edge.from(), edge));
-            region.cells().forEach(cell -> features.put(cell.pos(), cell.feature()));
+            region.cells().forEach(cell -> features.put(cell.pos(), cell.displayType() == CellType.UNDERGROUND ? Feature.NONE : cell.feature()));
         }
         Map<CellPos, Cell> cells = new HashMap<>();
         Map<CellPos, List<Cell>> entries = new HashMap<>();

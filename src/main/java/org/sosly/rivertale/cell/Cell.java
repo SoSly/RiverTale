@@ -1,5 +1,6 @@
 package org.sosly.rivertale.cell;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -18,14 +19,24 @@ public record Cell(
     List<FlowDirection> flowDirections,
     Feature feature,
     OptionalInt cellY,
-    int overFill
+    int overFill,
+    Set<CellTag> tags
 ) {
+    public Cell {
+        tags = Set.copyOf(tags);
+    }
+
+    public Cell(CellPos pos, Set<ChunkPos> samplePositions, List<FlowDirection> flowDirections, Feature feature, OptionalInt cellY,
+                int overFill) {
+        this(pos, samplePositions, flowDirections, feature, cellY, overFill, Set.of());
+    }
+
     public Cell(CellPos pos, Set<ChunkPos> samplePositions, List<FlowDirection> flowDirections, Feature feature, OptionalInt cellY) {
         this(pos, samplePositions, flowDirections, feature, cellY, 0);
     }
 
     public Cell withOverFill(int depth) {
-        return new Cell(pos, samplePositions, flowDirections, feature, cellY, depth);
+        return new Cell(pos, samplePositions, flowDirections, feature, cellY, depth, tags);
     }
 
     public Cell(CellPos pos, Set<ChunkPos> samplePositions, List<FlowDirection> flowDirections, Feature feature) {
@@ -148,14 +159,23 @@ public record Cell(
     }
 
     public Cell withFlowDirections(List<FlowDirection> flowDirections) {
-        return new Cell(pos, samplePositions, flowDirections, feature, cellY, overFill);
+        return new Cell(pos, samplePositions, flowDirections, feature, cellY, overFill, tags);
     }
 
     public Cell withFeature(Feature feature) {
-        return new Cell(pos, samplePositions, flowDirections, feature, cellY, overFill);
+        return new Cell(pos, samplePositions, flowDirections, feature, cellY, overFill, tags);
     }
 
     public Cell withCellY(int height) {
-        return new Cell(pos, samplePositions, flowDirections, feature, OptionalInt.of(height), overFill);
+        return new Cell(pos, samplePositions, flowDirections, feature, OptionalInt.of(height), overFill, tags);
+    }
+
+    public Cell withAddedTags(Set<CellTag> additional) {
+        if (tags.containsAll(additional)) {
+            return this;
+        }
+        Set<CellTag> combined = EnumSet.copyOf(additional);
+        combined.addAll(tags);
+        return new Cell(pos, samplePositions, flowDirections, feature, cellY, overFill, combined);
     }
 }
