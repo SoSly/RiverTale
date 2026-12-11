@@ -12,6 +12,7 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.terrain.CaveSection;
 
 final class ChunkCarving {
     private static final int MAX_SEAL_DEPTH = 8;
@@ -45,7 +46,7 @@ final class ChunkCarving {
         double[] banks = null;
         boolean[] flooded = null;
         List<CarveProposal> faces = new ArrayList<>();
-        List<CarveProposal> cliffs = new ArrayList<>();
+        List<CarveProposal> caves = new ArrayList<>();
         List<CarveProposal> bowls = new ArrayList<>();
         for (CarveProposal proposal : proposals) {
             int x = proposal.x() - pos.getMinBlockX();
@@ -55,13 +56,7 @@ final class ChunkCarving {
             }
             int index = x * 16 + z;
             if (proposal.cave() != null) {
-                int surface = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
-                proposal.cave().cutSide(proposal.x(), proposal.z(), surface, cliffs);
-                int count = cliffs.size();
-                proposal.cave().cutFace(proposal.x(), proposal.z(), surface, cliffs);
-                if (reserved != null && cliffs.size() > count) {
-                    reserved.set(index);
-                }
+                caves.add(proposal);
                 continue;
             }
             if (reserved != null && proposal.bank() == null) {
@@ -112,6 +107,7 @@ final class ChunkCarving {
             weightedHeights[x][z] += proposal.bedY() * weight;
             weights[x][z] += weight;
         }
+        BitSet cutBanks = caves.isEmpty() ? null : new BitSet(256);
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
                 double bed = weights[x][z] > 0 ? weightedHeights[x][z] / weights[x][z] : Double.POSITIVE_INFINITY;
@@ -122,15 +118,26 @@ final class ChunkCarving {
                     protection.excludeBank(x, z);
                 }
                 if (Double.isFinite(bed)) {
+                    int index = x * 16 + z;
                     int bedY = (int) Math.round(bed);
                     int originalGround = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
-                    int roof = roofs[x * 16 + z];
-                    boolean tunnel = water != null && roof != Integer.MAX_VALUE;
-                    carveBed(chunk, x, z, bedY, originalGround, roof, ground, tunnel);
+                    int roof = roofs[index];
+                    boolean covered = roof != Integer.MAX_VALUE;
+                    carveBed(chunk, x, z, bedY, originalGround, roof, ground, water != null && covered);
+                    boolean open = !covered;
+                    if (covered && banks != null && Double.isFinite(banks[index])) {
+                        int bankY = (int) Math.round(banks[index]);
+                        int trimY = Math.max(bedY, bankY == roof + 1 ? roof : bankY);
+                        cutColumn(chunk, x, z, trimY);
+                        open = trimY <= roof;
+                        if (cutBanks != null) {
+                            cutBanks.set(index);
+                        }
+                    }
                     if (water != null) {
-                        water.setFloor(x * 16 + z, tunnel ? bedY : Math.min(bedY, originalGround));
-                        if (tunnel) {
-                            water.markTunnel(x * 16 + z);
+                        water.setFloor(index, covered ? bedY : Math.min(bedY, originalGround));
+                        if (!open) {
+                            water.markTunnel(index);
                         }
                     }
                     if (bedY <= originalGround) {
@@ -144,6 +151,9 @@ final class ChunkCarving {
                 } else if (banks != null && Double.isFinite(banks[x * 16 + z])) {
                     int bankY = (int) Math.round(banks[x * 16 + z]);
                     cutColumn(chunk, x, z, bankY);
+                    if (cutBanks != null) {
+                        cutBanks.set(x * 16 + z);
+                    }
                     if (protection != null) {
                         protection.addFloor(x, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z), z);
                     }
@@ -170,8 +180,11 @@ final class ChunkCarving {
                 painting.paint(x, z, face.minY(), face.maxY());
             }
         }
-        if (!cliffs.isEmpty()) {
-            carveCliffs(chunk, pos, cliffs, proposals);
+        if (cutBanks != null) {
+            List<CarveProposal> cliffs = resolveCaveCuts(chunk, pos, caves, cutBanks, reserved);
+            if (!cliffs.isEmpty()) {
+                carveCliffs(chunk, pos, cliffs, proposals);
+            }
         }
         if (water != null) {
             if (flooded != null) {
@@ -198,6 +211,26 @@ final class ChunkCarving {
         if (painting != null) {
             painting.apply();
         }
+    }
+
+    private static List<CarveProposal> resolveCaveCuts(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> caves,
+                                                       BitSet cutBanks, @Nullable BitSet reserved) {
+        List<CarveProposal> cliffs = new ArrayList<>();
+        for (CarveProposal proposal : caves) {
+            int x = proposal.x() - pos.getMinBlockX();
+            int z = proposal.z() - pos.getMinBlockZ();
+            int index = x * 16 + z;
+            int ground = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+            CaveSection cave = proposal.cave();
+            double bankY = cutBanks.get(index) ? ground : cave.bank().targetY(ground);
+            cave.cutSide(proposal.x(), proposal.z(), ground, bankY, cliffs);
+            int count = cliffs.size();
+            cave.cutFace(proposal.x(), proposal.z(), ground, bankY, cliffs);
+            if (reserved != null && cliffs.size() > count) {
+                reserved.set(index);
+            }
+        }
+        return cliffs;
     }
 
     private static void carveCliffs(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> cliffs, List<CarveProposal> proposals) {
