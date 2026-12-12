@@ -27,7 +27,13 @@ final class ChunkCarving {
 
     static RiverCurrents applyWet(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
                                   @Nullable RiverBiomes riverBiomes) {
+        return applyWet(chunk, pos, proposals, ground, riverBiomes, List.of());
+    }
+
+    static RiverCurrents applyWet(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
+                                  @Nullable RiverBiomes riverBiomes, List<BlockPos> impacts) {
         ChunkWaterPlacement water = new ChunkWaterPlacement(chunk);
+        impacts.forEach(water::addImpact);
         RiverCarverProtection.Builder protection = new RiverCarverProtection.Builder(chunk);
         BitSet reserved = new BitSet();
         LushCaveFootprint.Builder lush = new LushCaveFootprint.Builder(chunk);

@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -92,6 +93,9 @@ final class ChunkWaterPlacement {
             if (top <= floors[index]) {
                 continue;
             }
+            if (fill.sound() != null) {
+                currents.sounds().addChannel(x, top, z, fill.sound().surfaceFlow(), fill.sound().rapids());
+            }
             if (tunnels.get(index) && !fill.lakeBowl() && (flooded == null || !flooded[index])) {
                 tunnelColumns.add(index);
                 tunnelColumns.add(floors[index]);
@@ -141,6 +145,10 @@ final class ChunkWaterPlacement {
             top = y;
         }
         return top;
+    }
+
+    void addImpact(BlockPos impact) {
+        currents.sounds().addImpact(impact);
     }
 
     RiverCurrents currents() {

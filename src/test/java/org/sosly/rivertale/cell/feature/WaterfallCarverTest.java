@@ -49,6 +49,15 @@ class WaterfallCarverTest {
     }
 
     @Test
+    void impactIsAtTheLandingEvenWhenLakeWaterPreventsAPlungePool() {
+        List<RiverSpline> reaches = handler.buildWaterlineSplines(falls, List.of(upstream), Optional.of(downstream), 42, 63);
+        Vec3 landing = reaches.get(3).pointAt(0);
+        assertTrue(Waterfall.planPoolEnd(reaches, 18, 18, 64, 42, pos -> 100, pos -> true, false, () -> { }).isEmpty());
+        assertEquals(Optional.of(BlockPos.containing(landing)), Waterfall.impact(reaches));
+        assertTrue(Waterfall.impact(reaches.subList(0, 2)).isEmpty());
+    }
+
+    @Test
     void nearVerticalFaceCutsDepthUpstreamRatherThanBelowTheWaterline() {
         RiverSpline descent = t -> new Vec3(8.5 + t, 100 - 20 * t, 8.5);
         List<CarveProposal> cuts = CourseCarver.carve(List.of(descent), 24, 24, new ChunkPos(0, 0), 16);

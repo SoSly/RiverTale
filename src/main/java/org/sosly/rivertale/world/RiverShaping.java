@@ -3,6 +3,7 @@ package org.sosly.rivertale.world;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
@@ -86,20 +87,26 @@ public class RiverShaping {
         int minimumReach = Math.max(Waterfall.POOL_SEARCH_REACH, LakeCarver.searchReach(config.cellBlocks()));
         int shoreReach = config.cellBlocks() / 2 + 8 + BankProfile.MAX_OPEN_CHANNEL_REACH;
         int reach = Math.max(shoreReach, Math.max(minimumReach, config.carvingSearchRadius()));
+        List<BlockPos> impacts = new ArrayList<>();
         List<CarveProposal> proposals = carveNearby(pos, reach, active.meanderSeed(), active.rivers()::getOrBuild,
-            feature -> feature.handler);
+            feature -> feature.handler, impacts::add);
         if (config.maxLakeCells() > 0) {
             floodNearby(pos, active.rivers()::getOrBuild, proposals);
         }
-        if (proposals.isEmpty()) {
+        if (proposals.isEmpty() && impacts.isEmpty()) {
             CaveBankTerrain.captureIfSupported(chunk, null, new BitSet());
             return;
         }
-        RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, proposals, ground, active.riverBiomes()));
+        RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, proposals, ground, active.riverBiomes(), impacts));
     }
 
     static List<CarveProposal> carveNearby(ChunkPos chunk, int radius, long seed,
                                           Function<RegionPos, RiverRegion> regions, Function<Feature, FeatureHandler> handlers) {
+        return carveNearby(chunk, radius, seed, regions, handlers, impact -> { });
+    }
+
+    private static List<CarveProposal> carveNearby(ChunkPos chunk, int radius, long seed, Function<RegionPos, RiverRegion> regions,
+                                                   Function<Feature, FeatureHandler> handlers, Consumer<BlockPos> impacts) {
         CellPos min = new CellPos(new BlockPos(chunk.getMinBlockX() - radius, 0, chunk.getMinBlockZ() - radius));
         CellPos max = new CellPos(new BlockPos(chunk.getMaxBlockX() + radius, 0, chunk.getMaxBlockZ() + radius));
         RegionPos first = min.getRegion();
@@ -111,7 +118,7 @@ public class RiverShaping {
                 if (pos.containsOutOfBoundsCells()) {
                     continue;
                 }
-                carveRegion(regions.apply(pos), min, max, chunk, seed, handlers, proposals);
+                carveRegion(regions.apply(pos), min, max, chunk, seed, handlers, proposals, impacts);
             }
         }
         return proposals;
@@ -132,7 +139,8 @@ public class RiverShaping {
     }
 
     private static void carveRegion(RiverRegion region, CellPos min, CellPos max, ChunkPos chunk, long meanderSeed,
-                                    Function<Feature, FeatureHandler> handlers, List<CarveProposal> proposals) {
+                                    Function<Feature, FeatureHandler> handlers, List<CarveProposal> proposals,
+                                    Consumer<BlockPos> impacts) {
         CellPos start = region.region().pos().getMinCell();
         int side = CommonConfig.get().cellsPerRegion();
         int maxX = Math.min(max.x(), start.x() + side - 1);
@@ -149,8 +157,13 @@ public class RiverShaping {
                         region.lakeWaterlines().get(pos)));
                 }
                 Watershed watershed = region.watershedAt(pos);
-                if (watershed != null) {
-                    proposals.addAll(handlers.apply(data.feature()).carve(data.cell(), watershed, chunk, meanderSeed));
+                if (watershed == null) {
+                    continue;
+                }
+                proposals.addAll(handlers.apply(data.feature()).carve(data.cell(), watershed, chunk, meanderSeed));
+                if (data.feature() == Feature.WATERFALL) {
+                    Waterfall.impact(watershed.waterlineSplines(pos)).filter(impact -> new ChunkPos(impact).equals(chunk))
+                        .ifPresent(impacts);
                 }
             }
         }

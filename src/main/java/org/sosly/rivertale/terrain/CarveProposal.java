@@ -49,11 +49,15 @@ public record CarveProposal(int x, int z, double bedY, double influence, boolean
     }
 
     public CarveProposal withWaterSpeed(WaterSpeed speed) {
+        return withWaterSpeed(speed, null);
+    }
+
+    public CarveProposal withWaterSpeed(WaterSpeed speed, @Nullable WaterSound sound) {
         if (water == null) {
             throw new IllegalStateException("A dry cut cannot carry water speed");
         }
         return new CarveProposal(x, z, bedY, influence, bedCeiling, bank, face,
-            new WaterFill(water.topY(), water.current(), water.surfaceLowering(), water.lakeBowl(), speed), roofY, cave, lushCave);
+            new WaterFill(water.topY(), water.current(), water.surfaceLowering(), water.lakeBowl(), speed, sound), roofY, cave, lushCave);
     }
 
     public CarveProposal withWaterTop(int topY) {
@@ -61,7 +65,7 @@ public record CarveProposal(int x, int z, double bedY, double influence, boolean
             throw new IllegalStateException("A dry cut cannot carry a water top");
         }
         return new CarveProposal(x, z, bedY, influence, bedCeiling, bank, face,
-            new WaterFill(topY, water.current(), water.surfaceLowering(), water.lakeBowl(), water.speed()), roofY, cave, lushCave);
+            new WaterFill(topY, water.current(), water.surfaceLowering(), water.lakeBowl(), water.speed(), water.sound()), roofY, cave, lushCave);
     }
 
     public CarveProposal asBedCeiling() {
@@ -75,9 +79,13 @@ public record CarveProposal(int x, int z, double bedY, double influence, boolean
     /** Inclusive face interval. Water is placed only within this interval, even when the column is cleared to the sky. */
     public record FaceCut(int minY, int maxY) {}
 
-    public record WaterFill(int topY, int current, int surfaceLowering, boolean lakeBowl, @Nullable WaterSpeed speed) {
+    public record WaterFill(int topY, int current, int surfaceLowering, boolean lakeBowl, @Nullable WaterSpeed speed,
+                            @Nullable WaterSound sound) {
         public WaterFill(int topY, int current, int surfaceLowering, boolean lakeBowl) {
-            this(topY, current, surfaceLowering, lakeBowl, null);
+            this(topY, current, surfaceLowering, lakeBowl, null, null);
         }
     }
+
+    /** Width in blocks times representative surface speed in blocks per tick. */
+    public record WaterSound(double surfaceFlow, boolean rapids) {}
 }

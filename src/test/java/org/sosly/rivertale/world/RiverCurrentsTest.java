@@ -1,7 +1,10 @@
 package org.sosly.rivertale.world;
 
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
@@ -9,6 +12,29 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class RiverCurrentsTest {
+    @Test
+    void soundPositionsRoundTripIncludingAnImpactWithoutGeneratedCurrent() {
+        ChunkPos chunk = new ChunkPos(-2, 3);
+        BlockPos stream = chunk.getBlockAt(0, -24, 10);
+        BlockPos rapid = chunk.getBlockAt(2, 7, 2);
+        BlockPos impact = chunk.getBlockAt(15, -42, 4);
+        var builder = new RiverCurrents.Builder();
+        builder.sounds().addChannel(stream.getX(), stream.getY(), stream.getZ(), 0.25, false);
+        builder.sounds().addChannel(rapid.getX(), rapid.getY(), rapid.getZ(), 1.5, true);
+        builder.sounds().addImpact(impact);
+        CompoundTag saved = new CompoundTag();
+        builder.build().write(saved);
+        Map<BlockPos, Sound> sounds = new HashMap<>();
+        RiverCurrents loaded = RiverCurrents.read(saved);
+        loaded.sounds().forEach(chunk, (x, y, z, kind, flow) -> sounds.put(new BlockPos(x, y, z), new Sound(kind, flow)));
+
+        assertEquals(Map.of(stream, new Sound(RiverSoundSources.Kind.CHANNEL, 0.25),
+            rapid, new Sound(RiverSoundSources.Kind.RAPIDS, 1.5), impact, new Sound(RiverSoundSources.Kind.WATERFALL, 0)), sounds);
+        assertNull(loaded.at(impact));
+    }
+
+    private record Sound(RiverSoundSources.Kind kind, double flow) {}
+
     @Test
     void velocityRoundTripsAlongsideDirectionTapersAndLegacyWater() {
         BlockPos slow = new BlockPos(3, -5, 2);
