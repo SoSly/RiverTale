@@ -1237,7 +1237,14 @@ class ChunkCarvingTest {
             }
         }
         List<CarveProposal> cuts = Feature.WATERFALL.handler.carve(falls, watershed, pos, 42);
-        ChunkCarving.applyWet(landing, pos, cuts, Blocks.STONE.defaultBlockState(), null);
+        BlockPos impact = Waterfall.impact(paths).orElseThrow();
+        RiverCurrents currents = ChunkCarving.applyWet(landing, pos, cuts, Blocks.STONE.defaultBlockState(), null, List.of(impact));
+        Map<RiverSoundSources.Kind, Set<BlockPos>> emitters = new HashMap<>();
+        currents.sounds().forEach(pos, (x, y, z, kind, flow) -> emitters.computeIfAbsent(kind, ignored -> new HashSet<>())
+            .add(new BlockPos(x, y, z)));
+        assertEquals(Set.of(impact), emitters.get(RiverSoundSources.Kind.WATERFALL));
+        assertTrue(emitters.get(RiverSoundSources.Kind.CHANNEL).contains(new BlockPos(24, 80, 8)));
+        assertTrue(emitters.values().stream().flatMap(Set::stream).allMatch(point -> landing.getBlockState(point).is(Blocks.WATER)));
 
         assertEquals(Blocks.WATER, landing.getBlockState(new BlockPos(24, 75, 8)).getBlock());
         assertEquals(Blocks.WATER, landing.getBlockState(new BlockPos(24, 80, 14)).getBlock());

@@ -21,6 +21,7 @@ import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.terrain.CarveProposal.WaterSound;
 import org.sosly.rivertale.terrain.CaveSection;
 import org.sosly.rivertale.world.RiverCurrents;
 import org.sosly.rivertale.world.RiverShaping;
@@ -65,7 +66,8 @@ final class CourseCarver {
         double inflow = entries.isEmpty() ? outflow : watershed.flow(entries.get(0).pos()).orElseThrow();
         Profile sizing = profile == Profile.OPEN_COURSE ? openProfile(cell, watershed, exit) : profile;
         ChannelVariation variation = variation(cell, watershed, seed, exit);
-        return carve(reaches, inflow, outflow, chunk, CommonConfig.get().cellBlocks(), sizing, landing, reach, variation);
+        return carve(reaches, inflow, outflow, chunk, CommonConfig.get().cellBlocks(), sizing, landing, reach, variation,
+            handler instanceof Rapids);
     }
 
     static Profile openProfile(Cell cell, Watershed watershed, Optional<Cell> exit) {
@@ -87,7 +89,7 @@ final class CourseCarver {
 
     static List<CarveProposal> carve(List<RiverSpline> reaches, double inflow, double outflow, ChunkPos chunk, int cellBlocks,
                                      Profile profile, @Nullable ChannelVariation variation) {
-        return carve(reaches, inflow, outflow, chunk, cellBlocks, profile, null, searchReach(profile), variation);
+        return carve(reaches, inflow, outflow, chunk, cellBlocks, profile, null, searchReach(profile), variation, false);
     }
 
     @Nullable
@@ -103,13 +105,14 @@ final class CourseCarver {
     }
 
     private static List<CarveProposal> carve(List<RiverSpline> reaches, double inflow, double outflow, ChunkPos chunk, int cellBlocks,
-                                             Profile profile, @Nullable LandingProfile landing, int reach, @Nullable ChannelVariation variation) {
+                                             Profile profile, @Nullable LandingProfile landing, int reach, @Nullable ChannelVariation variation,
+                                             boolean rapids) {
         List<Segment> segments = nearbySegments(reaches, chunk, SAMPLES_PER_CELL_BLOCK * cellBlocks, inflow, outflow, profile, reach, variation);
         if (segments.isEmpty()) {
             return List.of();
         }
         SectionShape shape = shape(variation, landing, reaches.get(reaches.size() - 1));
-        return carveSegments(segments, chunk, landing, reach, shape);
+        return carveSegments(segments, chunk, landing, reach, shape, rapids);
     }
 
     private static SectionShape shape(@Nullable ChannelVariation variation, @Nullable LandingProfile landing, RiverSpline lastReach) {
@@ -171,7 +174,7 @@ final class CourseCarver {
     }
 
     private static List<CarveProposal> carveSegments(List<Segment> nearby, ChunkPos chunk, @Nullable LandingProfile landing, int reach,
-                                                     SectionShape shape) {
+                                                     SectionShape shape, boolean rapids) {
         List<CarveProposal> proposals = new ArrayList<>();
         Map<Segment, Map<Double, CurrentSlice>> slices = new IdentityHashMap<>();
         for (int x = chunk.getMinBlockX(); x <= chunk.getMaxBlockX(); x++) {
@@ -180,7 +183,7 @@ final class CourseCarver {
                 if (nearest == null || nearest.segment().steep()) {
                     continue;
                 }
-                proposeColumn(x, z, nearest, nearby, reach, landing, shape, slices, proposals);
+                proposeColumn(x, z, nearest, nearby, reach, landing, shape, slices, proposals, rapids);
             }
         }
         for (Segment segment : nearby) {
@@ -318,7 +321,7 @@ final class CourseCarver {
 
     private static void proposeColumn(int x, int z, Projection nearest, List<Segment> nearby, int reach,
                                       @Nullable LandingProfile landing, SectionShape shape, Map<Segment, Map<Double, CurrentSlice>> slices,
-                                      List<CarveProposal> proposals) {
+                                      List<CarveProposal> proposals, boolean rapids) {
         ChannelSection usual = shape.at(nearest.section(), nearest.segment(), nearest.fraction(), CrossSection.BED);
         ChannelSection section = nearest.adjusted(usual, landing);
         int waterY = nearest.waterY();
@@ -348,7 +351,8 @@ final class CourseCarver {
             CurrentSlice slice = slices.computeIfAbsent(nearest.segment(), ignored -> new HashMap<>())
                 .computeIfAbsent(nearest.fraction(), ignored -> nearest.current(usual, landing));
             double across = Math.sqrt(nearest.distanceSquared()) * (nearest.leftBank() ? 1 : -1);
-            proposals.add(wet.withWaterSpeed(slice.column(across)));
+            double surfaceFlow = (slice.wetLeft() + slice.wetRight()) * slice.speedScale();
+            proposals.add(wet.withWaterSpeed(slice.column(across), new WaterSound(surfaceFlow, rapids)));
             return;
         }
         if (clearance > 0) {

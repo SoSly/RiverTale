@@ -65,6 +65,10 @@ class SteppedCarverTest {
             }
             assertNotNull(center);
             assertEquals((long) middle.y - 3, Math.round(center.bedY()));
+            assertNotNull(center.water());
+            assertNotNull(center.water().sound());
+            assertEquals(feature == Feature.RAPIDS, center.water().sound().rapids());
+            assertTrue(center.water().sound().surfaceFlow() > 0);
         }
     }
 

@@ -14,7 +14,7 @@ import net.minecraft.world.phys.Vec3;
 public final class RiverCurrents {
     public static final int STILL = 0;
     private static final int[] NO_ENTRIES = new int[0];
-    public static final RiverCurrents EMPTY = new RiverCurrents(NO_ENTRIES, NO_ENTRIES, NO_ENTRIES);
+    public static final RiverCurrents EMPTY = new RiverCurrents(NO_ENTRIES, NO_ENTRIES, NO_ENTRIES, RiverSoundSources.EMPTY);
     private static final String CURRENT_TAG = "rivertale:currents";
     private static final String SPEED_TAG = "rivertale:current_speeds";
     private static final String TAPER_TAG = "rivertale:surface_tapers";
@@ -28,11 +28,17 @@ public final class RiverCurrents {
     private final int[] entries;
     private final int[] tapers;
     private final int[] speeds;
+    private final RiverSoundSources sounds;
 
-    private RiverCurrents(int[] entries, int[] tapers, int[] speeds) {
+    private RiverCurrents(int[] entries, int[] tapers, int[] speeds, RiverSoundSources sounds) {
         this.entries = entries;
         this.tapers = tapers;
         this.speeds = speeds;
+        this.sounds = sounds;
+    }
+
+    public RiverSoundSources sounds() {
+        return sounds;
     }
 
     public static int heading(Vec3 tangent) {
@@ -99,6 +105,7 @@ public final class RiverCurrents {
         writeEntries(tag, CURRENT_TAG, entries);
         writeEntries(tag, TAPER_TAG, tapers);
         writeEntries(tag, SPEED_TAG, speeds);
+        sounds.write(tag);
     }
 
     private static void writeEntries(CompoundTag tag, String name, int[] entries) {
@@ -110,7 +117,8 @@ public final class RiverCurrents {
     public static RiverCurrents read(CompoundTag tag) {
         int[] entries = tag.getIntArray(CURRENT_TAG).clone();
         int[] tapers = readEntries(tag, TAPER_TAG);
-        if (entries.length == 0 && tapers.length == 0) {
+        RiverSoundSources sounds = RiverSoundSources.read(tag);
+        if (entries.length == 0 && tapers.length == 0 && sounds.isEmpty()) {
             return EMPTY;
         }
         int[] speeds = tag.getIntArray(SPEED_TAG);
@@ -118,7 +126,7 @@ public final class RiverCurrents {
             speeds = NO_ENTRIES;
         }
         Arrays.sort(entries);
-        return new RiverCurrents(entries, tapers, speeds.clone());
+        return new RiverCurrents(entries, tapers, speeds.clone(), sounds);
     }
 
     private static boolean inOrder(int[] entries) {
@@ -158,6 +166,7 @@ public final class RiverCurrents {
 
     static final class Builder {
         private final Int2IntMap directions = new Int2IntOpenHashMap();
+        private final RiverSoundSources.Builder sounds = new RiverSoundSources.Builder();
         private Int2IntMap tapers;
         private Int2IntMap speeds;
 
@@ -188,13 +197,18 @@ public final class RiverCurrents {
             tapers.put(key(x, y, z), lowering);
         }
 
+        RiverSoundSources.Builder sounds() {
+            return sounds;
+        }
+
         RiverCurrents build() {
-            if (directions.isEmpty()) {
+            RiverSoundSources sources = sounds.build();
+            if (directions.isEmpty() && sources.isEmpty()) {
                 return EMPTY;
             }
             int[] entries = pack(directions, DIRECTION_BITS);
             int[] tapers = this.tapers == null ? NO_ENTRIES : pack(this.tapers, SURFACE_BITS);
-            return new RiverCurrents(entries, tapers, packSpeeds(entries));
+            return new RiverCurrents(entries, tapers, packSpeeds(entries), sources);
         }
 
         private int[] packSpeeds(int[] entries) {

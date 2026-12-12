@@ -94,6 +94,19 @@ public class Waterfall implements FeatureHandler {
             reach(bend, foot, 1, end.y, end.y));
     }
 
+    /** Returns the foot of the falling sheet on the fitted waterline, whether or not it forms a pool. */
+    public static Optional<BlockPos> impact(List<RiverSpline> reaches) {
+        if (reaches.size() != 4) {
+            return Optional.empty();
+        }
+        RiverSpline fall = reaches.get(2);
+        Vec3 foot = reaches.get(3).pointAt(0);
+        if (fall.tunnelClearanceAt(1) > 0 || !SteepFace.applies(fall.pointAt(0), foot)) {
+            return Optional.empty();
+        }
+        return Optional.of(BlockPos.containing(foot));
+    }
+
     /** Finds the end of the pool's blend on the final waterline reach, if the landing can hold a pool. */
     public static OptionalDouble planPoolEnd(List<RiverSpline> reaches, double inflow, double outflow, int cellBlocks, long seed,
                                              ToIntFunction<BlockPos> ground, Predicate<BlockPos> lakeWater, boolean swallet,

@@ -1,0 +1,14 @@
+{
+  "stream": {
+    "sounds": ["rivertale:stream"]
+  },
+  "river": {
+    "sounds": ["rivertale:river"]
+  },
+  "rapids": {
+    "sounds": ["rivertale:rapids"]
+  },
+  "waterfall": {
+    "sounds": ["rivertale:waterfall"]
+  }
+}
