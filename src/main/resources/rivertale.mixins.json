@@ -24,7 +24,10 @@
     "NaturalSpawnerMixin",
     "NoiseBasedChunkGeneratorMixin",
     "ProtoChunkCarverProtectionMixin",
-    "SeagrassFeatureMixin"
+    "RuinedPortalPieceMixin",
+    "SeagrassFeatureMixin",
+    "SinglePoolElementAccessor",
+    "StructureStartMixin"
   ],
   "client": [
     "RenderChunkCurrentMixin"
