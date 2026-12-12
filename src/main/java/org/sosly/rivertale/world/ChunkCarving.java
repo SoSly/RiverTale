@@ -44,6 +44,11 @@ final class ChunkCarving {
         return water.currents();
     }
 
+    static void previewSurfaceChannels(ChunkAccess chunk, List<CarveProposal> proposals, BlockState ground,
+                                       SurfaceRiverChannels channels) {
+        apply(chunk, chunk.getPos(), proposals, ground, null, new ChunkWaterPlacement(chunk, channels), null, null, null);
+    }
+
     private static void apply(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
                               @Nullable RiverBiomes riverBiomes, @Nullable ChunkWaterPlacement water,
                               @Nullable RiverCarverProtection.Builder protection, @Nullable BitSet reserved,
@@ -224,6 +229,7 @@ final class ChunkCarving {
                 int z = proposal.z() - pos.getMinBlockZ();
                 int waterTop = Math.min(proposal.face().maxY(), proposal.water().topY());
                 int top = water.fill(x, z, proposal.face().minY(), waterTop, proposal.water());
+                water.recordChannel(x, z, proposal.face().minY() - 1, waterTop);
                 if (painting != null) {
                     painting.paintFall(x, z, proposal.face().minY(), top);
                 }

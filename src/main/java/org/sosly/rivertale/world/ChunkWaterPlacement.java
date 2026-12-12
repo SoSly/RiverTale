@@ -18,13 +18,20 @@ final class ChunkWaterPlacement {
     private final double[] influences = new double[256];
     private final int[] floors = new int[256];
     private final RiverCurrents.Builder currents = new RiverCurrents.Builder();
+    @Nullable
+    private final SurfaceRiverChannels channels;
     private final BitSet tunnels = new BitSet();
     private final IntArrayList tunnelColumns = new IntArrayList();
     @Nullable
     private boolean[] flooded;
 
     ChunkWaterPlacement(ChunkAccess chunk) {
+        this(chunk, null);
+    }
+
+    ChunkWaterPlacement(ChunkAccess chunk, @Nullable SurfaceRiverChannels channels) {
         this.chunk = chunk;
+        this.channels = channels;
         Arrays.fill(floors, chunk.getMinBuildHeight() - 1);
     }
 
@@ -90,6 +97,12 @@ final class ChunkWaterPlacement {
             int x = index / 16;
             int z = index % 16;
             int top = fill(x, z, floors[index] + 1, fill.topY(), fill);
+            if (channels != null) {
+                if (!tunnels.get(index) && !fill.lakeBowl() && (flooded == null || !flooded[index])) {
+                    recordChannel(x, z, floors[index], fill.topY());
+                }
+                continue;
+            }
             if (top <= floors[index]) {
                 continue;
             }
@@ -137,14 +150,32 @@ final class ChunkWaterPlacement {
             BlockState water = y == to ? surfaceWater : source;
             section.setBlockState(x, y & 15, z, water, false);
             surface.update(x, y, z, water);
-            double speed = fill.speed() == null ? Double.NaN : fill.speed().at(y, min, max);
-            currents.add(x, y, z, fill.current(), speed);
-            if (y == to && lowering > 0) {
-                currents.lowerSurface(x, y, z, lowering);
+            if (channels == null) {
+                double speed = fill.speed() == null ? Double.NaN : fill.speed().at(y, min, max);
+                currents.add(x, y, z, fill.current(), speed);
+                if (y == to && lowering > 0) {
+                    currents.lowerSurface(x, y, z, lowering);
+                }
             }
             top = y;
         }
         return top;
+    }
+
+    void recordChannel(int x, int z, int bed, int waterTop) {
+        if (channels == null) {
+            return;
+        }
+        int minY = chunk.getMinBuildHeight();
+        int bottom = Math.max(bed + 1, minY);
+        int top = Math.min(waterTop, chunk.getMaxBuildHeight() - 1);
+        for (int y = top; y >= bottom; y--) {
+            LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));
+            if (section.getBlockState(x, y & 15, z).is(Blocks.WATER)) {
+                channels.add(x, z, Math.max(bed, minY));
+                return;
+            }
+        }
     }
 
     void addImpact(BlockPos impact) {

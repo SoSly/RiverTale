@@ -83,21 +83,34 @@ public class RiverShaping {
             return;
         }
 
-        CommonConfig config = CommonConfig.get();
-        int minimumReach = Math.max(Waterfall.POOL_SEARCH_REACH, LakeCarver.searchReach(config.cellBlocks()));
-        int shoreReach = config.cellBlocks() / 2 + 8 + BankProfile.MAX_OPEN_CHANNEL_REACH;
-        int reach = Math.max(shoreReach, Math.max(minimumReach, config.carvingSearchRadius()));
         List<BlockPos> impacts = new ArrayList<>();
-        List<CarveProposal> proposals = carveNearby(pos, reach, active.meanderSeed(), active.rivers()::getOrBuild,
-            feature -> feature.handler, impacts::add);
-        if (config.maxLakeCells() > 0) {
-            floodNearby(pos, active.rivers()::getOrBuild, proposals);
-        }
+        List<CarveProposal> proposals = proposals(pos, active, impacts::add);
         if (proposals.isEmpty() && impacts.isEmpty()) {
             CaveBankTerrain.captureIfSupported(chunk, null, new BitSet());
             return;
         }
         RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, proposals, ground, active.riverBiomes(), impacts));
+    }
+
+    static List<CarveProposal> proposals(ChunkPos pos, RandomState state) {
+        ActiveWorld active = activeWorld(state);
+        if (active == null || new RegionPos(pos.getMiddleBlockPosition(0)).containsOutOfBoundsCells()) {
+            return List.of();
+        }
+        return proposals(pos, active, impact -> { });
+    }
+
+    private static List<CarveProposal> proposals(ChunkPos pos, ActiveWorld active, Consumer<BlockPos> impacts) {
+        CommonConfig config = CommonConfig.get();
+        int minimumReach = Math.max(Waterfall.POOL_SEARCH_REACH, LakeCarver.searchReach(config.cellBlocks()));
+        int shoreReach = config.cellBlocks() / 2 + 8 + BankProfile.MAX_OPEN_CHANNEL_REACH;
+        int reach = Math.max(shoreReach, Math.max(minimumReach, config.carvingSearchRadius()));
+        List<CarveProposal> proposals = carveNearby(pos, reach, active.meanderSeed(), active.rivers()::getOrBuild,
+            feature -> feature.handler, impacts);
+        if (config.maxLakeCells() > 0) {
+            floodNearby(pos, active.rivers()::getOrBuild, proposals);
+        }
+        return proposals;
     }
 
     static List<CarveProposal> carveNearby(ChunkPos chunk, int radius, long seed,
