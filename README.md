@@ -5,6 +5,8 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 ![Version](https://img.shields.io/badge/Version-0.1.0--alpha-red.svg)
 
+![RiverTale](https://raw.githubusercontent.com/SoSly/RiverTale/refs/heads/1.20.1/src/main/resources/rivertale.png)
+
 RiverTale generates rivers that run from high ground into lakes and the ocean. It works with **vanilla Minecraft**, **Lithosphere**, and **ReTerraForged**. It doesn't bundle any terrain mods.
 
 ## Setup
