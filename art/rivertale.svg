@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="101" viewBox="0 0 400 101">
+  <title>RiverTale</title>
+  <defs>
+    <clipPath id="banner">
+      <rect x="20" y="9" width="358" height="83" rx="11"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#banner)">
+    <!-- River panel: blocky ground and a stepped river with two banks. -->
+    <rect x="20" y="9" width="180" height="83" fill="#395954"/>
+    <path fill="#41635a" d="M20 14h24v12H20z M56 14h24v12H56z M88 9h24v9H88z M168 16h32v12H168z
+      M28 38h32v12H28z M72 42h16v12H72z M144 38h24v12H144z M176 50h24v14H176z
+      M20 62h24v16H20z M80 78h32v14H80z M136 64h24v12H136z M164 80h24v12H164z"/>
+    <path fill="#4b6b5e" d="M44 24h16v12H44z M80 20h16v8H80z M178 28h22v8H178z M48 50h16v12H48z
+      M148 50h16v12H148z M120 76h16v16H120z M160 68h16v12H160z M188 74h12v12H188z"/>
+    <path fill="#324c49" d="M20 30h20v12H20z M68 30h16v10H68z M106 18h20v8H106z M156 26h16v10H156z
+      M20 56h16v8H20z M168 40h16v10H168z M140 84h16v8H140z M180 64h12v8H180z"/>
+    <path fill="#223e40" d="M24 92V66h27V50h42V20h30V9h54v19h-20v16h-25v29H85v16H59v3z"/>
+    <path fill="#457f9c" d="M29 92V71h27V55h42V25h30V9h44v14h-20v16h-25v29H80v16H54v8z"/>
+    <path fill="#5696ad" d="M37 92V77h27V61h42V31h30V15h20V9h8v10h-20v16h-25v29H72v16H46v12z"/>
+    <path d="M38 82h7v10h-7z M58 73h10v3H58z M87 62h13v3H87z M113 48h13v3h-13z M108 29h12v3h-12z M143 13h12v3h-12z" fill="#87b3bc"/>
+
+    <rect x="200" y="9" width="178" height="83" fill="#3679ac"/>
+    <path d="M200 10h178 M200 90h178" fill="none" stroke="#fff" stroke-opacity=".22"/>
+  </g>
+  <rect x="20.5" y="9.5" width="357" height="82" rx="10.5" fill="none" stroke="#172e3c" stroke-opacity=".4"/>
+
+  <g font-family="Bondie" font-size="64" text-anchor="middle">
+    <text x="110" y="75" fill="#163043" opacity=".65">RIVER</text>
+    <text x="110" y="72" fill="#fff">RIVER</text>
+  </g>
+  <g font-family="Minecraft" font-size="61" text-anchor="middle">
+    <text x="289" y="75" fill="#163043" opacity=".65">TALE</text>
+    <text x="289" y="72" fill="#fff">TALE</text>
+  </g>
+</svg>
