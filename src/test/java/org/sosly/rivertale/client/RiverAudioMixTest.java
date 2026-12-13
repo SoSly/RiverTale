@@ -48,11 +48,23 @@ class RiverAudioMixTest {
     }
 
     @Test
-    void rapidsFadeOutAtThreeChunks() {
+    void streamsFadeOutAtTwoChunksAndRiversAtFour() {
         RiverAudioMix mix = new RiverAudioMix(new Vec3(0.5, 65.875, 0.5));
-        mix.add(48, 65, 0, Kind.RAPIDS, 0.8, pos -> true);
+        mix.add(32, 65, 0, Kind.CHANNEL, 0.1, pos -> true);
+        mix.add(64, 65, 0, Kind.CHANNEL, 0.8, pos -> true);
         assertTrue(mix.channel().isEmpty());
-        mix.add(47, 65, 0, Kind.RAPIDS, 0.8, pos -> true);
+        mix.add(31, 65, 0, Kind.CHANNEL, 0.1, pos -> true);
+        mix.add(63, 65, 0, Kind.CHANNEL, 0.8, pos -> true);
+        assertTrue(gain(mix, Layer.STREAM) > 0);
+        assertTrue(gain(mix, Layer.RIVER) > 0);
+    }
+
+    @Test
+    void rapidsFadeOutAtSixChunks() {
+        RiverAudioMix mix = new RiverAudioMix(new Vec3(0.5, 65.875, 0.5));
+        mix.add(96, 65, 0, Kind.RAPIDS, 0.8, pos -> true);
+        assertTrue(mix.channel().isEmpty());
+        mix.add(95, 65, 0, Kind.RAPIDS, 0.8, pos -> true);
         assertTrue(gain(mix, Layer.RAPIDS) > 0);
     }
 
@@ -71,14 +83,14 @@ class RiverAudioMixTest {
     @Test
     void fallsCarryBeyondStreamsAndHaveIndependentImpactPositions() {
         RiverAudioMix mix = new RiverAudioMix(new Vec3(0.5, 65.875, 0.5));
-        mix.add(24, 65, 0, Kind.CHANNEL, 0.1, pos -> true);
-        mix.add(24, 65, 0, Kind.WATERFALL, 0, pos -> true);
-        mix.add(40, 65, 0, Kind.WATERFALL, 0, pos -> true);
-        mix.add(64, 65, 0, Kind.WATERFALL, 0, pos -> true);
+        mix.add(48, 65, 0, Kind.CHANNEL, 0.1, pos -> true);
+        mix.add(48, 65, 0, Kind.WATERFALL, 0, pos -> true);
+        mix.add(127, 65, 0, Kind.WATERFALL, 0, pos -> true);
+        mix.add(128, 65, 0, Kind.WATERFALL, 0, pos -> true);
         mix.add(0, 65, 0, Kind.WATERFALL, 0, pos -> false);
         assertTrue(mix.channel().isEmpty());
         assertEquals(2, mix.waterfalls().size());
-        assertTrue(mix.waterfalls().get(new BlockPos(24, 65, 0)).gain() > mix.waterfalls().get(new BlockPos(40, 65, 0)).gain());
+        assertTrue(mix.waterfalls().get(new BlockPos(48, 65, 0)).gain() > mix.waterfalls().get(new BlockPos(127, 65, 0)).gain());
     }
 
     @Test

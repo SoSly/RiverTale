@@ -1,14 +1,14 @@
 {
   "stream": {
-    "sounds": ["rivertale:stream"]
+    "sounds": [{"name": "rivertale:stream", "volume": 0.5}]
   },
   "river": {
-    "sounds": ["rivertale:river"]
+    "sounds": [{"name": "rivertale:river", "volume": 0.5}]
   },
   "rapids": {
-    "sounds": ["rivertale:rapids"]
+    "sounds": [{"name": "rivertale:rapids", "volume": 0.5}]
   },
   "waterfall": {
-    "sounds": ["rivertale:waterfall"]
+    "sounds": [{"name": "rivertale:waterfall", "volume": 0.5}]
   }
 }

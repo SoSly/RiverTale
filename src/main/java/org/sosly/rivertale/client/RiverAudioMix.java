@@ -66,10 +66,10 @@ final class RiverAudioMix {
     record Target(Layer layer, BlockPos pos, float gain) {}
 
     enum Layer {
-        STREAM("stream", 16, 0.26f, 1.0f),
-        RIVER("river", 32, 0.45f, 1.0f),
-        RAPIDS("rapids", 48, 0.24f, 1.0f),
-        WATERFALL("waterfall", 64, 0.60f, 1.0f);
+        STREAM("stream", 32, 0.26f, 1.0f),
+        RIVER("river", 64, 0.45f, 1.0f),
+        RAPIDS("rapids", 96, 0.24f, 1.0f),
+        WATERFALL("waterfall", 128, 0.60f, 1.0f);
 
         final String sound;
         final int range;
