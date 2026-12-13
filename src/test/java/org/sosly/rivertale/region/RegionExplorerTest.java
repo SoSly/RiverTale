@@ -29,7 +29,6 @@ import org.sosly.rivertale.metric.Store;
 import org.sosly.rivertale.river.Flowline;
 import org.sosly.rivertale.river.FlowlineTracer;
 import org.sosly.rivertale.river.RiverPreparation;
-import org.sosly.rivertale.world.RiverShaping;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -455,10 +454,6 @@ class RegionExplorerTest {
         assertEquals(Set.of(origin, outlet), RegionExplorer.discover(center.getWorldPosition(0)));
     }
 
-    /**
-     * Preparation loads cells through RiverShaping.preclassify, so that is where the intended cells are supplied.
-     * Every cell is a non-ocean land cell at height 100 flowing east; only the source is classified SNOWMELT.
-     */
     /** Tests whose fluvial region is asked about border flow need every border cell to flow east. */
     private void stubEastwardBorderFlow() {
         when(cellCache.getOrComputeWithFlow(any(CellPos.class))).thenAnswer(invocation ->
@@ -466,17 +461,13 @@ class RegionExplorerTest {
     }
 
     private Flowline traceEastFrom(CellPos source) {
-        try (MockedStatic<RiverShaping> shaping = mockStatic(RiverShaping.class)) {
-            shaping.when(() -> RiverShaping.preclassify(any(CellPos.class))).thenAnswer(invocation -> {
-                CellPos pos = invocation.getArgument(0);
-                Feature feature = pos.equals(source) ? Feature.SNOWMELT : Feature.NONE;
-                Cell cell = spy(new Cell(pos, Set.of(), List.of(FlowDirection.EAST), feature));
-                doReturn(100).when(cell).averageEstimatedTerrainHeight();
-                return cell;
-            });
-            RegionPos region = source.getRegion();
-            return new FlowlineTracer(RiverPreparation.prepare(Set.of(region))).trace(source);
-        }
+        RegionPos region = source.getRegion();
+        return new FlowlineTracer(RiverPreparation.prepare(Set.of(region), 63, pos -> {
+            Feature feature = pos.equals(source) ? Feature.SNOWMELT : Feature.NONE;
+            Cell cell = spy(new Cell(pos, Set.of(), List.of(FlowDirection.EAST), feature));
+            doReturn(100).when(cell).averageEstimatedTerrainHeight();
+            return cell;
+        })).trace(source);
     }
 
     private Map<RegionPos, Region> inlandMap() {

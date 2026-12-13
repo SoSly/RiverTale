@@ -1,8 +1,9 @@
 package org.sosly.rivertale.cell.feature;
 
 import java.util.Arrays;
-import javax.annotation.Nullable;
+import java.util.function.Predicate;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.cell.CellType;
 import org.sosly.rivertale.metric.Store;
 import org.sosly.rivertale.metric.Timer;
@@ -55,19 +56,24 @@ public enum Feature {
         this.type = type;
     }
 
-    public static Cell classify(Cell cell, @Nullable Watershed watershed) {
-        if (watershed == null && cell.isOcean()) {
+    public static Cell classifyTerrain(Cell cell, CellClassifier classifier) {
+        if (cell.isOcean()) {
             return cell.withFeature(NONE);
         }
-        if (watershed != null && cell.feature() == SNOWMELT && watershed.upstream(cell.pos()).isEmpty()) {
+        return classify(cell, VALUES, feature -> feature.handler.classifyTerrain(cell, classifier));
+    }
+
+    public static Cell classifyWatershed(Cell cell, Watershed watershed) {
+        if (cell.feature() == SNOWMELT && watershed.upstream(cell.pos()).isEmpty()) {
             return cell;
         }
+        return classify(cell, WATERSHED_FEATURES, feature -> feature.handler.classify(cell, watershed));
+    }
 
+    private static Cell classify(Cell cell, Feature[] candidates, Predicate<Feature> matches) {
         Timer.Record record = Store.getTimer(Feature.class, "classify").start();
-
-        Feature[] candidates = watershed == null ? VALUES : WATERSHED_FEATURES;
         for (Feature feature : candidates) {
-            if (feature.handler.classify(cell, watershed)) {
+            if (matches.test(feature)) {
                 record.stop();
                 return cell.withFeature(feature);
             }

@@ -8,6 +8,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellCache;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
@@ -20,7 +22,6 @@ import org.sosly.rivertale.region.RegionCache;
 import org.sosly.rivertale.region.RegionExplorer;
 import org.sosly.rivertale.region.RegionTypeCache;
 import org.sosly.rivertale.river.PreparedRiverData.Step;
-import org.sosly.rivertale.world.RiverShaping;
 
 public final class RiverPreparation {
     private final RiverGraph graph;
@@ -34,12 +35,12 @@ public final class RiverPreparation {
         this.checkCancelled = checkCancelled;
     }
 
-    public static PreparedRiverData prepare(Set<RegionPos> roots) {
-        return prepare(roots, graph());
-    }
-
-    static PreparedRiverData prepare(Set<RegionPos> roots, Runnable checkCancelled) {
-        return prepare(roots, graph(), checkCancelled);
+    public static PreparedRiverData prepare(Set<RegionPos> roots, int seaLevel, Function<CellPos, Cell> classify) {
+        CommonConfig config = CommonConfig.get();
+        RiverGraph graph = new RiverGraph(pos -> RegionCache.get().getOrCompute(pos),
+            pos -> RegionExplorer.discover(pos.getWorldPosition(0)), classify,
+            config.fallbackApproachCells(), config.awayStepAllowance(), seaLevel);
+        return prepare(roots, graph);
     }
 
     static PreparedRiverData prepare(Set<RegionPos> roots, RiverGraph graph) {
@@ -61,12 +62,13 @@ public final class RiverPreparation {
         }
     }
 
-    static Selection select(Set<RegionPos> roots, FinalizedPaths paths, Runnable checkCancelled) {
+    static Selection select(Set<RegionPos> roots, FinalizedPaths paths, Runnable checkCancelled, int seaLevel,
+                            Function<CellPos, Cell> classify) {
         CommonConfig config = CommonConfig.get();
         RiverGraph graph = RiverGraph.directed(pos -> RegionCache.get().getOrCompute(pos),
             pos -> RegionTypeCache.get().getOrCompute(pos, SampleCache.get()),
-            pos -> CellCache.get().getOrComputeWithFlow(pos).flowDirections(), RiverShaping::preclassify,
-            config.fallbackApproachCells(), config.awayStepAllowance());
+            pos -> CellCache.get().getOrComputeWithFlow(pos).flowDirections(), classify,
+            config.fallbackApproachCells(), config.awayStepAllowance(), seaLevel);
         return select(roots, graph, paths, checkCancelled);
     }
 
@@ -83,13 +85,6 @@ public final class RiverPreparation {
     }
 
     record Selection(PreparedRiverData terrain, List<Flowline> paths) {}
-
-    private static RiverGraph graph() {
-        CommonConfig config = CommonConfig.get();
-        return new RiverGraph(pos -> RegionCache.get().getOrCompute(pos),
-            pos -> RegionExplorer.discover(pos.getWorldPosition(0)), RiverShaping::preclassify,
-            config.fallbackApproachCells(), config.awayStepAllowance());
-    }
 
     private Set<RegionPos> prepareUpstreamRegions(Set<RegionPos> roots) {
         Set<RegionPos> found = new HashSet<>(roots);

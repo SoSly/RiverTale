@@ -18,6 +18,7 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.config.CommonConfig;
@@ -31,22 +32,18 @@ import org.sosly.rivertale.metric.Store;
 import org.sosly.rivertale.metric.Timer;
 import org.sosly.rivertale.river.Flowline.Lake;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
-import org.sosly.rivertale.world.LakeFloodplain;
-import org.sosly.rivertale.world.LakeFloodplain.Fill;
-import org.sosly.rivertale.world.RiverShaping;
+import org.sosly.rivertale.terrain.LakeFloodplain;
+import org.sosly.rivertale.terrain.LakeFloodplain.Fill;
 
 final class RiverNetwork {
     private RiverNetwork() {
     }
 
-    static Map<RegionPos, RiverRegion> build(Set<RegionPos> roots, Runnable checkCancelled, long meanderSeed) {
-        return build(roots, new FinalizedPaths(), checkCancelled, meanderSeed);
-    }
-
-    static Map<RegionPos, RiverRegion> build(Set<RegionPos> roots, FinalizedPaths paths, Runnable checkCancelled, long meanderSeed) {
+    static Map<RegionPos, RiverRegion> build(Set<RegionPos> roots, FinalizedPaths paths, Runnable checkCancelled, long meanderSeed,
+                                            int seaLevel, Function<CellPos, Cell> classify) {
         Timer.Record timer = Store.getAlwaysOnTimer(RiverNetwork.class, "build").start();
         try {
-            RiverPreparation.Selection selected = RiverPreparation.select(roots, paths, checkCancelled);
+            RiverPreparation.Selection selected = RiverPreparation.select(roots, paths, checkCancelled, seaLevel, classify);
             SampleProvider terrain = SampleCache.get().provider();
             ToIntFunction<BlockPos> ground = pos -> terrain.estimatedHeight(pos.getX(), pos.getZ());
             return assemble(roots, selected, ground, terrain::shoreOutlet, meanderSeed, checkCancelled, paths);
@@ -407,8 +404,8 @@ final class RiverNetwork {
             CellData cell = data.cell(pos);
             Cell elevated = watershed.elevatedCell(pos);
             if (elevated.feature() == Feature.NONE || elevated.feature() == Feature.SNOWMELT) {
-                Feature feature = legacyClassification ? RiverShaping.qualify(pos, watershed).feature()
-                    : Feature.classify(elevated, watershed).feature();
+                Feature feature = legacyClassification ? CellClassifier.qualifyWatershed(pos, watershed).feature()
+                    : Feature.classifyWatershed(elevated, watershed).feature();
                 elevated = elevated.withFeature(feature);
             }
             classified.put(pos, new CellData(elevated, cell.height()));

@@ -10,6 +10,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Heightmap;
+import org.sosly.rivertale.terrain.CarveProposal.SurfaceFlow;
 import org.sosly.rivertale.terrain.CarveProposal.WaterFill;
 
 final class ChunkWaterPlacement {
@@ -18,6 +19,8 @@ final class ChunkWaterPlacement {
     private final double[] influences = new double[256];
     private final int[] floors = new int[256];
     private final RiverCurrents.Builder currents = new RiverCurrents.Builder();
+    private final SurfaceTapers.Builder tapers = new SurfaceTapers.Builder();
+    private final RiverAudioData.Builder audio = new RiverAudioData.Builder();
     @Nullable
     private final SurfaceRiverChannels channels;
     private final BitSet tunnels = new BitSet();
@@ -106,8 +109,9 @@ final class ChunkWaterPlacement {
             if (top <= floors[index]) {
                 continue;
             }
-            if (fill.sound() != null) {
-                currents.sounds().addChannel(x, top, z, fill.sound().surfaceFlow(), fill.sound().rapids());
+            SurfaceFlow surfaceFlow = fill.surfaceFlow();
+            if (surfaceFlow != null) {
+                audio.addChannel(x, top, z, surfaceFlow.rate(), surfaceFlow.rapids());
             }
             if (tunnels.get(index) && !fill.lakeBowl() && (flooded == null || !flooded[index])) {
                 tunnelColumns.add(index);
@@ -154,7 +158,7 @@ final class ChunkWaterPlacement {
                 double speed = fill.speed() == null ? Double.NaN : fill.speed().at(y, min, max);
                 currents.add(x, y, z, fill.current(), speed);
                 if (y == to && lowering > 0) {
-                    currents.lowerSurface(x, y, z, lowering);
+                    tapers.add(x, y, z, lowering);
                 }
             }
             top = y;
@@ -179,10 +183,10 @@ final class ChunkWaterPlacement {
     }
 
     void addImpact(BlockPos impact) {
-        currents.sounds().addImpact(impact);
+        audio.addImpact(impact);
     }
 
-    RiverCurrents currents() {
-        return currents.build();
+    RiverChunkData data() {
+        return new RiverChunkData(currents.build(), tapers.build(), audio.build());
     }
 }

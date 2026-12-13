@@ -3,16 +3,21 @@ package org.sosly.rivertale.world;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.RandomState;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.cell.CellCache;
+import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.cell.feature.FeatureHandler;
 import org.sosly.rivertale.cell.feature.Waterfall;
@@ -28,25 +33,39 @@ import org.sosly.rivertale.river.RiverRegionCache;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.terrain.LakeCarver;
+import org.sosly.rivertale.terrain.LakeFloodplain;
 
-public class RiverShaping {
-    private static volatile ActiveWorld world;
+public final class RiverShaping {
+    private static final ResourceLocation CRATER_RANDOM = new ResourceLocation(RiverTale.MOD_ID, "crater");
+    private final CellClassifier classifier;
+    private final long meanderSeed;
+    private final RiverRegionCache rivers;
+    @Nullable
+    private final RiverBiomes riverBiomes;
 
-    private RiverShaping() {}
-
-    public static void init(int waterLevel, RandomState state, long meanderSeed) {
-        init(waterLevel, state, meanderSeed, null);
+    private RiverShaping(CellClassifier classifier, long meanderSeed, @Nullable RiverBiomes riverBiomes) {
+        this.classifier = classifier;
+        this.meanderSeed = meanderSeed;
+        this.rivers = new RiverRegionCache(meanderSeed, classifier);
+        this.riverBiomes = riverBiomes;
     }
 
-    public static void init(int waterLevel, RandomState state, long meanderSeed, @Nullable RiverBiomes riverBiomes) {
-        world = new ActiveWorld(state, waterLevel, meanderSeed, new RiverRegionCache(meanderSeed), riverBiomes);
+    public static void init(int seaLevel, RandomState state, long meanderSeed, @Nullable RiverBiomes riverBiomes) {
+        RiverWorldStorage storage = Objects.requireNonNull(RiverWorldStorage.from(state), "Missing river storage on RandomState");
+        CellClassifier classifier = new CellClassifier(seaLevel, state.getOrCreateRandomFactory(CRATER_RANDOM));
+        storage.rivertaleSetRiverShaping(new RiverShaping(classifier, meanderSeed, riverBiomes));
     }
 
-    public static void shutdown() {
-        ActiveWorld active = world;
+    public static void shutdown(@Nullable RandomState state) {
+        RiverWorldStorage storage = RiverWorldStorage.from(state);
+        if (storage == null) {
+            return;
+        }
+        RiverShaping active = storage.rivertaleGetRiverShaping();
         if (active != null) {
-            active.rivers().shutdown();
-            world = null;
+            active.rivers.shutdown();
+            storage.rivertaleSetRiverShaping(null);
         }
     }
 
@@ -54,26 +73,19 @@ public class RiverShaping {
         return activeWorld(state) != null;
     }
 
-    public static int getSeaLevel() {
-        ActiveWorld active = world;
-        return active == null ? 63 : active.seaLevel();
+    public static OptionalInt seaLevel(RandomState state) {
+        RiverShaping active = activeWorld(state);
+        return active == null ? OptionalInt.empty() : OptionalInt.of(active.classifier.seaLevel());
     }
 
-    public static RandomState getRandomState() {
-        ActiveWorld active = world;
-        return active == null ? null : active.state();
-    }
-
-    private static ActiveWorld activeWorld(RandomState state) {
-        ActiveWorld active = world;
-        if (state == null || active == null || state != active.state()) {
-            return null;
-        }
-        return active;
+    @Nullable
+    private static RiverShaping activeWorld(RandomState state) {
+        RiverWorldStorage storage = RiverWorldStorage.from(state);
+        return storage == null ? null : storage.rivertaleGetRiverShaping();
     }
 
     public static void shape(ChunkAccess chunk, RandomState state, BlockState ground) {
-        ActiveWorld active = activeWorld(state);
+        RiverShaping active = activeWorld(state);
         if (active == null) {
             return;
         }
@@ -89,37 +101,38 @@ public class RiverShaping {
             CaveBankTerrain.captureIfSupported(chunk, null, new BitSet());
             return;
         }
-        RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, proposals, ground, active.riverBiomes(), impacts));
+        RiverChunkStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, proposals, ground, active.riverBiomes, impacts));
     }
 
     static List<CarveProposal> proposals(ChunkPos pos, RandomState state) {
-        ActiveWorld active = activeWorld(state);
+        RiverShaping active = activeWorld(state);
         if (active == null || new RegionPos(pos.getMiddleBlockPosition(0)).containsOutOfBoundsCells()) {
             return List.of();
         }
         return proposals(pos, active, impact -> { });
     }
 
-    private static List<CarveProposal> proposals(ChunkPos pos, ActiveWorld active, Consumer<BlockPos> impacts) {
+    private static List<CarveProposal> proposals(ChunkPos pos, RiverShaping active, Consumer<BlockPos> impacts) {
         CommonConfig config = CommonConfig.get();
         int minimumReach = Math.max(Waterfall.POOL_SEARCH_REACH, LakeCarver.searchReach(config.cellBlocks()));
         int shoreReach = config.cellBlocks() / 2 + 8 + BankProfile.MAX_OPEN_CHANNEL_REACH;
         int reach = Math.max(shoreReach, Math.max(minimumReach, config.carvingSearchRadius()));
-        List<CarveProposal> proposals = carveNearby(pos, reach, active.meanderSeed(), active.rivers()::getOrBuild,
-            feature -> feature.handler, impacts);
+        List<CarveProposal> proposals = carveNearby(pos, reach, active.meanderSeed, active.classifier.seaLevel(),
+            active.rivers::getOrBuild, feature -> feature.handler, impacts);
         if (config.maxLakeCells() > 0) {
-            floodNearby(pos, active.rivers()::getOrBuild, proposals);
+            floodNearby(pos, active.rivers::getOrBuild, proposals);
         }
         return proposals;
     }
 
-    static List<CarveProposal> carveNearby(ChunkPos chunk, int radius, long seed,
+    static List<CarveProposal> carveNearby(ChunkPos chunk, int radius, long seed, int seaLevel,
                                           Function<RegionPos, RiverRegion> regions, Function<Feature, FeatureHandler> handlers) {
-        return carveNearby(chunk, radius, seed, regions, handlers, impact -> { });
+        return carveNearby(chunk, radius, seed, seaLevel, regions, handlers, impact -> { });
     }
 
-    private static List<CarveProposal> carveNearby(ChunkPos chunk, int radius, long seed, Function<RegionPos, RiverRegion> regions,
-                                                   Function<Feature, FeatureHandler> handlers, Consumer<BlockPos> impacts) {
+    private static List<CarveProposal> carveNearby(ChunkPos chunk, int radius, long seed, int seaLevel,
+                                                   Function<RegionPos, RiverRegion> regions, Function<Feature, FeatureHandler> handlers,
+                                                   Consumer<BlockPos> impacts) {
         CellPos min = new CellPos(new BlockPos(chunk.getMinBlockX() - radius, 0, chunk.getMinBlockZ() - radius));
         CellPos max = new CellPos(new BlockPos(chunk.getMaxBlockX() + radius, 0, chunk.getMaxBlockZ() + radius));
         RegionPos first = min.getRegion();
@@ -131,7 +144,7 @@ public class RiverShaping {
                 if (pos.containsOutOfBoundsCells()) {
                     continue;
                 }
-                carveRegion(regions.apply(pos), min, max, chunk, seed, handlers, proposals, impacts);
+                carveRegion(regions.apply(pos), min, max, chunk, seed, seaLevel, handlers, proposals, impacts);
             }
         }
         return proposals;
@@ -151,7 +164,7 @@ public class RiverShaping {
         }
     }
 
-    private static void carveRegion(RiverRegion region, CellPos min, CellPos max, ChunkPos chunk, long meanderSeed,
+    private static void carveRegion(RiverRegion region, CellPos min, CellPos max, ChunkPos chunk, long meanderSeed, int seaLevel,
                                     Function<Feature, FeatureHandler> handlers, List<CarveProposal> proposals,
                                     Consumer<BlockPos> impacts) {
         CellPos start = region.region().pos().getMinCell();
@@ -173,7 +186,7 @@ public class RiverShaping {
                 if (watershed == null) {
                     continue;
                 }
-                proposals.addAll(handlers.apply(data.feature()).carve(data.cell(), watershed, chunk, meanderSeed));
+                proposals.addAll(handlers.apply(data.feature()).carve(data.cell(), watershed, chunk, meanderSeed, seaLevel));
                 if (data.feature() == Feature.WATERFALL) {
                     Waterfall.impact(watershed.waterlineSplines(pos)).filter(impact -> new ChunkPos(impact).equals(chunk))
                         .ifPresent(impacts);
@@ -183,18 +196,18 @@ public class RiverShaping {
     }
 
     public static void prepareNearby(RegionPos center, RandomState state) {
-        ActiveWorld active = activeWorld(state);
+        RiverShaping active = activeWorld(state);
         if (active != null) {
-            active.rivers().prepareNearby(center);
+            active.rivers.prepareNearby(center);
         }
     }
 
     public static boolean rebuild(RegionPos center, RandomState state, CommonConfig tuning) {
-        ActiveWorld active = activeWorld(state);
+        RiverShaping active = activeWorld(state);
         if (active == null) {
             return false;
         }
-        active.rivers().rebuild(center, () -> {
+        active.rivers.rebuild(center, () -> {
             CommonConfig.set(tuning);
             clearTerrainCaches();
         });
@@ -209,31 +222,12 @@ public class RiverShaping {
     }
 
     public static RiverRegion getReady(RegionPos pos, RandomState state) {
-        ActiveWorld active = activeWorld(state);
-        return active == null ? null : active.rivers().getReady(pos);
+        RiverShaping active = activeWorld(state);
+        return active == null ? null : active.rivers.getReady(pos);
     }
 
-    public static Cell preclassify(CellPos pos) {
-        return qualify(pos, null);
-    }
-
-    public static Cell qualify(CellPos pos, @Nullable Watershed watershed) {
-        CellCache cache = CellCache.get();
-        Cell cell = watershed == null ? null : watershed.elevatedCell(pos);
-        if (cell == null || cell.feature() != Feature.SNOWMELT) {
-            cell = watershed == null ? cache.getOrComputeWithFlow(pos) : cache.getOrCompute(pos);
-        }
-        if (watershed != null && cell.feature() == Feature.SNOWMELT) {
-            return Feature.classify(cell, watershed);
-        }
-        if (cell.feature() != Feature.NONE) {
-            return cell;
-        }
-
-        return cache.setFeatureIfNone(Feature.classify(cell, watershed));
-    }
-
-    private record ActiveWorld(RandomState state, int seaLevel, long meanderSeed, RiverRegionCache rivers,
-                               @Nullable RiverBiomes riverBiomes) {
+    public static Cell preclassify(CellPos pos, RandomState state) {
+        RiverShaping active = Objects.requireNonNull(activeWorld(state), "River shaping is not active");
+        return active.classifier.preclassify(pos);
     }
 }

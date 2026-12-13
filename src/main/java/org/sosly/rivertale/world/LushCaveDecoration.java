@@ -63,7 +63,7 @@ public final class LushCaveDecoration {
         List<BlockPos> wetFloors = new ArrayList<>();
         List<BlockPos> ceilings = new ArrayList<>();
         Set<BlockPos> quarts = new HashSet<>();
-        RiverCurrents currents = RiverCurrentStorage.get(chunk);
+        RiverCurrents currents = RiverChunkStorage.currents(chunk);
         cave.forEachInterior(pos -> {
             boolean air = chunk.getBlockState(pos).isAir();
             boolean river = currents.at(pos) != null;
@@ -173,7 +173,7 @@ public final class LushCaveDecoration {
     }
 
     private void place(ResourceKey<ConfiguredFeature<?, ?>> key, BlockPos pos, @Nullable BlockPos pool) {
-        WRITES.set(new WriteScope(cave, chunk, RiverCurrentStorage.get(chunk), pool));
+        WRITES.set(new WriteScope(cave, chunk, RiverChunkStorage.currents(chunk), pool));
         try {
             features.getOrThrow(key).place(level, generator, random, pos);
         } finally {

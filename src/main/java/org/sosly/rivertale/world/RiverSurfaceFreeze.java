@@ -16,7 +16,7 @@ public final class RiverSurfaceFreeze {
 
     public static boolean shouldSuppress(LevelReader level, BlockPos water) {
         ChunkAccess chunk = availableChunk(level, water);
-        if (chunk == null || RiverCurrentStorage.get(chunk).at(water) == null) {
+        if (chunk == null || RiverChunkStorage.currents(chunk).at(water) == null) {
             return false;
         }
 

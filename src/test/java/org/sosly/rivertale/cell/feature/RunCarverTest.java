@@ -12,6 +12,8 @@ import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.terrain.ChannelSection;
+import org.sosly.rivertale.terrain.CourseCarver;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -84,11 +86,11 @@ class RunCarverTest {
         int size = CommonConfig.get().cellBlocks();
         ChunkPos chunkAtJoin = new ChunkPos(size / 16, size / 32);
 
-        List<CarveProposal> ending = Feature.RUN.handler.carve(middle, watershed, chunkAtJoin, 42);
-        List<CarveProposal> starting = Feature.RUN.handler.carve(downstream, watershed, chunkAtJoin, 42);
+        List<CarveProposal> ending = Feature.RUN.handler.carve(middle, watershed, chunkAtJoin, 42, 63);
+        List<CarveProposal> starting = Feature.RUN.handler.carve(downstream, watershed, chunkAtJoin, 42, 63);
         CarveProposal outgoing = at(ending, size, size / 2);
         ChunkPos beforeJoin = new ChunkPos(chunkAtJoin.x - 1, chunkAtJoin.z);
-        List<CarveProposal> entering = Feature.RUN.handler.carve(downstream, watershed, beforeJoin, 42);
+        List<CarveProposal> entering = Feature.RUN.handler.carve(downstream, watershed, beforeJoin, 42, 63);
         CarveProposal incoming = at(entering, size - 1, size / 2);
         CarveProposal inside = at(starting, size, size / 2);
         assertTrue(outgoing.bedY() < 76);
@@ -110,9 +112,12 @@ class RunCarverTest {
         int x = from.pos().getMaxBlockX() - 1;
         int z = from.pos().getMiddleBlockZ();
 
-        List<CarveProposal> cuts = Feature.RUN.handler.carve(from, watershed, new ChunkPos(x >> 4, z >> 4), 42);
+        ChunkPos chunk = new ChunkPos(x >> 4, z >> 4);
+        List<CarveProposal> cuts = Feature.RUN.handler.carve(from, watershed, chunk, 42, 63);
+        List<CarveProposal> higherSea = Feature.RUN.handler.carve(from, watershed, chunk, 42, 71);
 
         assertEquals(59, Math.round(at(cuts, x, z).bedY()));
+        assertEquals(67, Math.round(at(higherSea, x, z).bedY()));
     }
 
     @Test
@@ -122,7 +127,7 @@ class RunCarverTest {
         when(watershed.flow(from.pos())).thenReturn(OptionalDouble.of(1));
         when(watershed.waterlineSplines(from.pos())).thenReturn(List.of(t -> new Vec3(16 * t, 70, 8.5)));
 
-        List<CarveProposal> cuts = Feature.RUN.handler.carve(from, watershed, new ChunkPos(0, 0), 42);
+        List<CarveProposal> cuts = Feature.RUN.handler.carve(from, watershed, new ChunkPos(0, 0), 42, 63);
 
         assertEquals(67, Math.round(at(cuts, 8, 8).bedY()));
         assertEquals(70, at(cuts, 8, 12).bank().referenceY());

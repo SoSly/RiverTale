@@ -12,6 +12,8 @@ import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.terrain.ChannelSection;
+import org.sosly.rivertale.terrain.SteepFace;
 
 public record WaterfallHideout(Vec3 entrance, Vec3 inward, double curtainDepth, int floor) {
     private static final int MIN_DROP = 12;

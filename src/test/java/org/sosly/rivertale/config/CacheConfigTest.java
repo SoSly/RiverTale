@@ -54,7 +54,7 @@ class CacheConfigTest {
         SampleCache.init(provider);
         CellCache.init();
         RegionTypeCache.init();
-        RegionCache.init();
+        RegionCache.init(63);
         ClientRegionCache.init();
     }
 

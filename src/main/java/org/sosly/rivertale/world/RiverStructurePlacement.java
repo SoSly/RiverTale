@@ -74,7 +74,7 @@ public final class RiverStructurePlacement {
     }
 
     static boolean isSurfaceWaterOrBed(@Nullable ChunkAccess chunk, BlockPos pos) {
-        RiverCurrents water = RiverCurrentStorage.get(chunk);
+        RiverCurrents water = RiverChunkStorage.currents(chunk);
         if (water.at(pos) == null && water.at(pos.above()) == null) {
             return false;
         }

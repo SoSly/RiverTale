@@ -16,6 +16,7 @@ import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
+import org.sosly.rivertale.networking.WaterlinePreviewData;
 import org.sosly.rivertale.region.Region;
 import org.sosly.rivertale.region.RegionType;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
@@ -184,8 +185,8 @@ class WaterlinePlannerTest {
         assertEquals(lake.waterlineSplines(falls).stream().map(RiverSpline::previewPoints).toList(),
             valley.waterlineSplines(falls).stream().map(RiverSpline::previewPoints).toList());
         ChunkPos chunk = new ChunkPos(fittedFoot.east(4));
-        List<CarveProposal> pool = Feature.WATERFALL.handler.carve(waterfall, valley, chunk, 42);
-        List<CarveProposal> normal = Feature.WATERFALL.handler.carve(waterfall, lake, chunk, 42);
+        List<CarveProposal> pool = Feature.WATERFALL.handler.carve(waterfall, valley, chunk, 42, 63);
+        List<CarveProposal> normal = Feature.WATERFALL.handler.carve(waterfall, lake, chunk, 42, 63);
         double poolFloor = deepestBed(pool, 80);
         assertTrue(poolFloor <= 75.5);
         assertTrue(deepestBed(normal, 80) > poolFloor + 1);
@@ -217,7 +218,7 @@ class WaterlinePlannerTest {
         assertEquals(fitted.waterlineSplines(falls).get(3).pointAt(0), preview.get(preview.size() - 1));
         assertTrue(face.pointAt(0.5).x < raw.pointAt(0.5).x);
         ChunkPos chunk = new ChunkPos(BlockPos.containing(face.pointAt(0.5)));
-        assertTrue(Feature.WATERFALL.handler.carve(cell, fitted, chunk, 42).stream()
+        assertTrue(Feature.WATERFALL.handler.carve(cell, fitted, chunk, 42, 63).stream()
             .anyMatch(cut -> cut.face() != null && cut.water() == null));
     }
 
@@ -284,17 +285,17 @@ class WaterlinePlannerTest {
         assertEquals(Feature.WATERFALL, tagged.feature());
         assertEquals(tags, tagged.withCellY(115).withOverFill(2).withFlowDirections(List.of()).withFeature(Feature.RUN).tags());
         ChunkPos chunk = new ChunkPos(new BlockPos(falls.getMiddleBlockX(), 0, falls.getMiddleBlockZ()));
-        List<CarveProposal> cuts = waterfall.feature().handler.carve(waterfall, plan, chunk, 42);
+        List<CarveProposal> cuts = waterfall.feature().handler.carve(waterfall, plan, chunk, 42, 63);
         assertTrue(cuts.stream().anyMatch(CarveProposal::lushCave));
         assertTrue(cuts.stream().filter(CarveProposal::lushCave)
             .allMatch(cut -> cut.cave() != null || cut.roofY() != Integer.MAX_VALUE));
         assertTrue(cuts.stream().anyMatch(cut -> cut.water() != null && !cut.lushCave()));
         assertTrue(plan.waterfallHideout(falls).isEmpty());
-        assertEquals(cuts, tagged.feature().handler.carve(tagged, plan, chunk, 42));
+        assertEquals(cuts, tagged.feature().handler.carve(tagged, plan, chunk, 42, 63));
         Watershed.Geometry geometry = plan.geometry();
         Watershed baseline = plan.withGeometry(new Watershed.Geometry(geometry.elevations(), geometry.flows(), geometry.waterlines(),
             Map.of(falls, Set.of(CellTag.SUBTERRANEAN, CellTag.RESURGENCE)), geometry.plungePoolEnds(), Map.of(), geometry.spillways()));
-        List<CarveProposal> original = waterfall.feature().handler.carve(waterfall, baseline, chunk, 42);
+        List<CarveProposal> original = waterfall.feature().handler.carve(waterfall, baseline, chunk, 42, 63);
         assertEquals(original.size(), cuts.size());
         for (int i = 0; i < original.size(); i++) {
             CarveProposal cut = original.get(i);
@@ -322,7 +323,7 @@ class WaterlinePlannerTest {
             Cell waterfall = classified.get(falls).cell();
             BlockPos point = BlockPos.containing(plan.waterfallHideout(falls).orElseThrow().entrance());
             ChunkPos chunk = new ChunkPos(point);
-            List<CarveProposal> cuts = waterfall.feature().handler.carve(waterfall, plan, chunk, seed);
+            List<CarveProposal> cuts = waterfall.feature().handler.carve(waterfall, plan, chunk, seed, 63);
             assertTrue(cuts.stream().anyMatch(CarveProposal::lushCave));
             assertTrue(cuts.stream().filter(CarveProposal::lushCave).noneMatch(cut -> cut.water() != null));
             assertTrue(cuts.stream().anyMatch(cut -> cut.face() != null && cut.water() != null));

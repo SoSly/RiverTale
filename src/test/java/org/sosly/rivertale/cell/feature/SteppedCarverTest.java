@@ -14,6 +14,7 @@ import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.terrain.CourseCarver;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -55,7 +56,7 @@ class SteppedCarverTest {
             int x = (int) Math.floor(middle.x);
             int z = (int) Math.floor(middle.z);
             ChunkPos chunk = new ChunkPos(x >> 4, z >> 4);
-            List<CarveProposal> proposals = chunks.computeIfAbsent(chunk, pos -> handler.carve(course, watershed, pos, 42));
+            List<CarveProposal> proposals = chunks.computeIfAbsent(chunk, pos -> handler.carve(course, watershed, pos, 42, 63));
             CarveProposal center = null;
             for (CarveProposal proposal : proposals) {
                 if (proposal.x() == x && proposal.z() == z) {
@@ -66,9 +67,9 @@ class SteppedCarverTest {
             assertNotNull(center);
             assertEquals((long) middle.y - 3, Math.round(center.bedY()));
             assertNotNull(center.water());
-            assertNotNull(center.water().sound());
-            assertEquals(feature == Feature.RAPIDS, center.water().sound().rapids());
-            assertTrue(center.water().sound().surfaceFlow() > 0);
+            assertNotNull(center.water().surfaceFlow());
+            assertEquals(feature == Feature.RAPIDS, center.water().surfaceFlow().rapids());
+            assertTrue(center.water().surfaceFlow().rate() > 0);
         }
     }
 
@@ -91,7 +92,7 @@ class SteppedCarverTest {
     }
 
     private static long wetColumns(Cell rapid, Watershed watershed, ChunkPos chunk, int x, int top) {
-        return Feature.RAPIDS.handler.carve(rapid, watershed, chunk, 42).stream()
+        return Feature.RAPIDS.handler.carve(rapid, watershed, chunk, 42, 63).stream()
             .filter(cut -> cut.x() == x && cut.face() == null && cut.water() != null && cut.water().topY() == top)
             .count();
     }

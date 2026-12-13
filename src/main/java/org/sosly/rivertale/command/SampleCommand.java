@@ -10,8 +10,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.levelgen.RandomState;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellCache;
 import org.sosly.rivertale.cell.CellTag;
@@ -104,8 +106,11 @@ public class SampleCommand {
 
     private static void sendCellInfo(ServerPlayer player, BlockPos pos) {
         CellPos cellPos = new CellPos(pos);
-        Cell cell = RiverShaping.preclassify(cellPos);
-        RiverRegion region = RiverShaping.getReady(cellPos.getRegion(), player.serverLevel().getChunkSource().randomState());
+        ServerChunkCache chunkSource = player.serverLevel().getChunkSource();
+        RandomState state = chunkSource.randomState();
+        Cell cell = RiverShaping.preclassify(cellPos, state);
+        RiverRegion region = RiverShaping.getReady(cellPos.getRegion(), state);
+        int seaLevel = RiverShaping.seaLevel(state).orElseGet(() -> chunkSource.getGenerator().getSeaLevel());
         CellData data = region == null ? null : region.cells().get(cellPos);
         Cell classified = data == null ? cell : data.cell();
         int y = pos.getY();
@@ -117,7 +122,7 @@ public class SampleCommand {
         player.sendSystemMessage(Component.literal("  Class: " + classified.feature().name()));
         player.sendSystemMessage(Component.literal("  Tags: " + CellTag.format(classified.tags())));
         player.sendSystemMessage(Component.literal("  Flow directions: " + cell.flowDirections() + " (sorted by steepness)"));
-        player.sendSystemMessage(Component.literal("  isOcean: " + cell.isOcean() + ", isBasin: " + cell.isBasin()));
+        player.sendSystemMessage(Component.literal("  isOcean: " + cell.isOcean() + ", isBasin: " + cell.isBasin(seaLevel)));
 
         try {
             player.sendSystemMessage(Component.literal("  Average erosion: " + format(cell.averageErosion())));

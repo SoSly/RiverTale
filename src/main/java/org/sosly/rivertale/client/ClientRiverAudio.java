@@ -18,7 +18,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.client.RiverAudioMix.Layer;
 import org.sosly.rivertale.client.RiverAudioMix.Target;
-import org.sosly.rivertale.world.RiverCurrentStorage;
+import org.sosly.rivertale.world.RiverChunkStorage;
 
 final class ClientRiverAudio {
     private static final int SCAN_INTERVAL = 4;
@@ -80,7 +80,7 @@ final class ClientRiverAudio {
                     continue;
                 }
                 Predicate<BlockPos> isWater = pos -> chunk.getFluidState(pos).is(FluidTags.WATER);
-                RiverCurrentStorage.get(chunk).sounds().forEach(chunk.getPos(),
+                RiverChunkStorage.get(chunk).audio().forEach(chunk.getPos(),
                     (sx, sy, sz, kind, flow) -> mix.add(sx, sy, sz, kind, flow, isWater));
             }
         }

@@ -12,11 +12,11 @@ import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
-import org.sosly.rivertale.world.RiverShaping;
+import org.sosly.rivertale.terrain.CourseCarver;
 
-interface LakeInlet extends FeatureHandler {
+public interface LakeInlet extends FeatureHandler {
     @Override
-    default List<CarveProposal> carve(Cell lake, Watershed watershed, ChunkPos chunk, long seed) {
+    default List<CarveProposal> carve(Cell lake, Watershed watershed, ChunkPos chunk, long seed, int seaLevel) {
         if (lake.cellY().isEmpty()) {
             return List.of();
         }
@@ -24,7 +24,7 @@ interface LakeInlet extends FeatureHandler {
             .map(watershed::elevatedCell).toList();
         List<RiverSpline> paths = watershed.waterlineSplines(lake.pos());
         if (paths.isEmpty()) {
-            paths = buildWaterlineSplines(lake, entries, Optional.empty(), seed, RiverShaping.getSeaLevel());
+            paths = buildWaterlineSplines(lake, entries, Optional.empty(), seed, seaLevel);
         }
         List<CarveProposal> cuts = new ArrayList<>();
         for (int i = 0; i < entries.size(); i++) {

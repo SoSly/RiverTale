@@ -58,6 +58,8 @@ import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
 import org.sosly.rivertale.terrain.CaveSection;
+import org.sosly.rivertale.terrain.LakeCarver;
+import org.sosly.rivertale.terrain.LakeFloodplain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -195,7 +197,7 @@ class ChunkCarvingTest {
                     for (int localZ = 8; localZ <= 10; localZ++) {
                         fillColumn(wet, 15, localZ, 90);
                     }
-                    RiverCurrentStorage.set(wet, ChunkCarving.applyWet(wet, wetPos, List.of(
+                    RiverChunkStorage.set(wet, ChunkCarving.applyWet(wet, wetPos, List.of(
                         CarveProposal.wetBed(x - 1, z, 77, 1, 83, RiverCurrents.STILL),
                         CarveProposal.wetBed(x - 1, z + 1, 77, 1, 83, RiverCurrents.STILL),
                         CarveProposal.wetBed(x - 1, z + 2, 77, 1, 83, RiverCurrents.STILL)
@@ -204,7 +206,7 @@ class ChunkCarvingTest {
                     for (int localZ = 8; localZ <= 10; localZ++) {
                         fillColumn(bank, 0, localZ, 77);
                     }
-                    RiverCurrentStorage.set(bank, ChunkCarving.applyWet(bank, bankPos, List.of(
+                    RiverChunkStorage.set(bank, ChunkCarving.applyWet(bank, bankPos, List.of(
                         CarveProposal.bank(x, z, 82, 0, 4), CarveProposal.bank(x + 1, z, 82, 1, 4),
                         CarveProposal.bank(x, z + 1, 82, 0, 4), CarveProposal.wetBed(x, z + 1, 76, 1, 78, RiverCurrents.STILL),
                         CarveProposal.bank(x, z + 2, 82, 0, 4), CarveProposal.wetFace(x, z + 2, 78, 81, RiverCurrents.STILL)
@@ -215,7 +217,7 @@ class ChunkCarvingTest {
             RiverCarverProtection.get(bank).write(tag);
             RiverCarverProtection.load(bank, tag);
             RiverCarverProtection protection = RiverCarverProtection.get(bank);
-            Function<ChunkPos, RiverCurrents> neighbors = pos -> pos.equals(wetPos) ? RiverCurrentStorage.get(wet) : RiverCurrents.EMPTY;
+            Function<ChunkPos, RiverCurrents> neighbors = pos -> pos.equals(wetPos) ? RiverChunkStorage.currents(wet) : RiverCurrents.EMPTY;
             CarvingMask.Mask vanilla = (localX, y, localZ) -> false;
             assertFalse(protection.combine(bank, neighbors, vanilla).test(0, 83, 8));
 
@@ -249,7 +251,7 @@ class ChunkCarvingTest {
                     fillColumn(chunk, x, 8, 90);
                 }
                 if (chunk == west) {
-                    RiverCurrentStorage.set(west, ChunkCarving.applyWet(west, westPos, List.of(
+                    RiverChunkStorage.set(west, ChunkCarving.applyWet(west, westPos, List.of(
                         CarveProposal.wetBed(water.getX(), water.getZ(), 80, 1, 84, RiverCurrents.STILL, 8)
                     ), Blocks.STONE.defaultBlockState(), null));
                 } else {
@@ -262,7 +264,7 @@ class ChunkCarvingTest {
             for (ProtectedProtoChunk chunk : order) {
                 CarvingMask mask = new CarvingMask(chunk.getHeight(), chunk.getMinBuildHeight());
                 CarvingMask.Mask additional = RiverCarverProtection.get(chunk).combine(chunk,
-                    pos -> RiverCurrentStorage.get(neighbors.get(pos)), (x, y, z) -> false);
+                    pos -> RiverChunkStorage.currents(neighbors.get(pos)), (x, y, z) -> false);
                 mask.setAdditionalMask(additional);
                 cave.carveAcrossBorder(chunk, water.east(), mask);
                 BlockPos wall = chunk == west ? water.west() : water.east();
@@ -275,7 +277,7 @@ class ChunkCarvingTest {
             for (int up = 0; up < 4; up++) {
                 assertEquals(Blocks.WATER, west.getBlockState(water.above(up)).getBlock());
             }
-            assertTrue(RiverCurrentStorage.get(west).holdsTaper(water.above(3), west.getFluidState(water.above(3))));
+            assertTrue(RiverChunkStorage.get(west).tapers().matches(water.above(3), west.getFluidState(water.above(3))));
             assertEquals(Blocks.STONE, west.getBlockState(water.below(3)).getBlock());
             assertTrue(west.getBlockState(water.below(4)).isAir());
             assertTrue(east.getBlockState(water.east(2)).isAir());
@@ -367,7 +369,7 @@ class ChunkCarvingTest {
             }
             proposals.add(CarveProposal.tunnelBed(0, z, 68, 1, 70, RiverCurrents.STILL, 0, 75));
         }
-        RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, chunk.getPos(), proposals, Blocks.DEEPSLATE.defaultBlockState(), null));
+        RiverChunkStorage.set(chunk, ChunkCarving.applyWet(chunk, chunk.getPos(), proposals, Blocks.DEEPSLATE.defaultBlockState(), null));
         RiverCarverProtection.prepareBanks(chunk, ignored -> null, Blocks.DEEPSLATE.defaultBlockState());
 
         BitSet widths = new BitSet();
@@ -453,7 +455,7 @@ class ChunkCarvingTest {
 
     private static void shapeTunnel(ProtectedProtoChunk chunk, int x, int z, int bed, int water) {
         List<CarveProposal> proposals = List.of(CarveProposal.tunnelBed(x, z, bed, 1, water, RiverCurrents.STILL, 0, water + 5));
-        RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, chunk.getPos(), proposals, Blocks.DEEPSLATE.defaultBlockState(), null));
+        RiverChunkStorage.set(chunk, ChunkCarving.applyWet(chunk, chunk.getPos(), proposals, Blocks.DEEPSLATE.defaultBlockState(), null));
     }
 
     @Test
@@ -476,9 +478,9 @@ class ChunkCarvingTest {
             ChunkPos pos = new ChunkPos(x >> 4, z >> 4);
             ProtoChunk chunk = chunk(pos);
             fillColumn(chunk, x & 15, z & 15, 86);
-            List<CarveProposal> proposals = new ArrayList<>(Feature.RUN.handler.carve(west, watershed, pos, 42));
-            proposals.addAll(Feature.RUN.handler.carve(east, watershed, pos, 42));
-            RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, proposals, Blocks.STONE.defaultBlockState(), null);
+            List<CarveProposal> proposals = new ArrayList<>(Feature.RUN.handler.carve(west, watershed, pos, 42, 63));
+            proposals.addAll(Feature.RUN.handler.carve(east, watershed, pos, 42, 63));
+            RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, proposals, Blocks.STONE.defaultBlockState(), null).currents();
 
             for (int y = 78; y <= 80; y++) {
                 BlockPos wet = new BlockPos(x, y, z);
@@ -512,7 +514,7 @@ class ChunkCarvingTest {
                 for (int dz = 0; dz < 16; dz++) {
                     fillColumn(chunk, x, dz, 86);
                 }
-                List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, pos, 42);
+                List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, pos, 42, 63);
                 ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
                 for (int dz = 0; dz < 16; dz++) {
                     BlockPos top = pos.getBlockAt(x, waterY, dz);
@@ -557,7 +559,7 @@ class ChunkCarvingTest {
             for (int z = 0; z < 16; z++) {
                 fillColumn(chunk, x & 15, z, 86);
             }
-            List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, pos, 42);
+            List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, pos, 42, 63);
             ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
             for (int z = 0; z < 16; z++) {
                 BlockPos top = pos.getBlockAt(x & 15, 80, z);
@@ -591,8 +593,8 @@ class ChunkCarvingTest {
             for (int z = 0; z < 16; z++) {
                 fillColumn(chunk, x, z, 86);
             }
-            var cuts = Feature.RUN.handler.carve(cell, watershed, pos, 42);
-            var currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
+            var cuts = Feature.RUN.handler.carve(cell, watershed, pos, 42, 63);
+            var currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null).currents();
             for (int z = 0; z < 16; z++) {
                 BlockPos water = pos.getBlockAt(x, 80, z);
                 while (chunk.getFluidState(water).isSource()) {
@@ -613,11 +615,11 @@ class ChunkCarvingTest {
         int x = pos.getMinBlockX();
         int z = pos.getMinBlockZ();
         Vec3 east = new Vec3(1, 0, 0);
-        RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, List.of(
+        RiverChunkData water = ChunkCarving.applyWet(chunk, pos, List.of(
             CarveProposal.wetBed(x, z, 77, 1, 80, RiverCurrents.heading(east), 8)), Blocks.STONE.defaultBlockState(), null);
         CompoundTag tag = new CompoundTag();
-        currents.write(tag);
-        RiverCurrents reloaded = RiverCurrents.read(tag);
+        water.write(tag);
+        RiverChunkData reloaded = RiverChunkData.read(tag);
         BlockPos surface = new BlockPos(x, 80, z);
 
         FluidState top = chunk.getFluidState(surface);
@@ -626,13 +628,13 @@ class ChunkCarvingTest {
         assertEquals(4.0F / 9, top.getHeight(chunk, surface));
         assertTrue(chunk.getFluidState(surface.below()).isSource());
         assertEquals(77, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, 0, 0));
-        assertEquals(east, reloaded.at(surface));
-        assertTrue(reloaded.holdsTaper(surface, top));
-        assertFalse(reloaded.holdsTaper(surface, Fluids.WATER.getSource(false)));
-        assertFalse(reloaded.holdsTaper(surface, Fluids.FLOWING_WATER.getFlowing(5, false)));
-        assertFalse(reloaded.holdsTaper(surface, Fluids.FLOWING_WATER.getFlowing(4, true)));
-        assertFalse(reloaded.holdsTaper(surface.below(), top));
-        assertFalse(reloaded.holdsTaper(surface.east(), top));
+        assertEquals(east, reloaded.currents().at(surface));
+        assertTrue(reloaded.tapers().matches(surface, top));
+        assertFalse(reloaded.tapers().matches(surface, Fluids.WATER.getSource(false)));
+        assertFalse(reloaded.tapers().matches(surface, Fluids.FLOWING_WATER.getFlowing(5, false)));
+        assertFalse(reloaded.tapers().matches(surface, Fluids.FLOWING_WATER.getFlowing(4, true)));
+        assertFalse(reloaded.tapers().matches(surface.below(), top));
+        assertFalse(reloaded.tapers().matches(surface.east(), top));
     }
 
     @Test
@@ -649,7 +651,7 @@ class ChunkCarvingTest {
             CarveProposal.bank(x, z, 80, 0, 4),
             CarveProposal.wetFace(x + 4, z, 76, 80, RiverCurrents.falling(east)),
             CarveProposal.wetBed(x + 8, z, 74, 1, 78, RiverCurrents.STILL),
-            CarveProposal.wetBed(x + 8, z, 74, 1, 81, RiverCurrents.heading(east))), Blocks.STONE.defaultBlockState(), null);
+            CarveProposal.wetBed(x + 8, z, 74, 1, 81, RiverCurrents.heading(east))), Blocks.STONE.defaultBlockState(), null).currents();
         CompoundTag tag = new CompoundTag();
         currents.write(tag);
         RiverCurrents reloaded = RiverCurrents.read(tag);
@@ -822,10 +824,9 @@ class ChunkCarvingTest {
             for (int z = 4; z <= 12; z++) {
                 fillColumn(chunk, x, z, 120);
             }
-            List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, pos, 42);
+            List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, pos, 42, 63);
             assertTrue(cuts.stream().noneMatch(cut -> cut.bank() != null));
-            RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
-            RiverCurrentStorage.set(chunk, currents);
+            RiverChunkStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null));
             assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(worldX, 80, 8)).getBlock());
             for (int y = 81; y <= 83; y++) {
                 assertTrue(chunk.getBlockState(new BlockPos(worldX, y, 8)).isAir());
@@ -869,7 +870,7 @@ class ChunkCarvingTest {
                     fillColumn(chunk, x, z, z == 4 ? 82 : 105);
                 }
             }
-            List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, chunk.getPos(), 42);
+            List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, chunk.getPos(), 42, 63);
             ChunkCarving.applyWet(chunk, chunk.getPos(), cuts, Blocks.STONE.defaultBlockState(), null);
             for (int x = chunk.getPos().getMinBlockX(); x <= chunk.getPos().getMaxBlockX(); x++) {
                 int crown = 81;
@@ -964,8 +965,8 @@ class ChunkCarvingTest {
                     setBlock(chunk, localX, y, 8, Blocks.STONE.defaultBlockState());
                 }
             }
-            List<CarveProposal> proposals = new ArrayList<>(Feature.RUN.handler.carve(upstream, watershed, pos, 42));
-            proposals.addAll(Feature.RUN.handler.carve(downstream, watershed, pos, 42));
+            List<CarveProposal> proposals = new ArrayList<>(Feature.RUN.handler.carve(upstream, watershed, pos, 42, 63));
+            proposals.addAll(Feature.RUN.handler.carve(downstream, watershed, pos, 42, 63));
             ChunkCarving.applyWet(chunk, pos, proposals, Blocks.STONE.defaultBlockState(), null);
 
             assertEquals(62, chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x & 15, 8));
@@ -1019,7 +1020,7 @@ class ChunkCarvingTest {
                     fillColumn(chunk, x, z, 140);
                 }
             }
-            List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, chunk.getPos(), 42);
+            List<CarveProposal> cuts = Feature.RUN.handler.carve(cell, watershed, chunk.getPos(), 42, 63);
             ChunkCarving.applyWet(chunk, chunk.getPos(), cuts, Blocks.STONE.defaultBlockState(), null);
         }
         for (int x = 0; x < 32; x++) {
@@ -1062,7 +1063,7 @@ class ChunkCarvingTest {
                     fillColumn(chunk, x, z, 86);
                 }
             }
-            apply(chunk, Feature.WATERFALL.handler.carve(falls, watershed, chunk.getPos(), 42));
+            apply(chunk, Feature.WATERFALL.handler.carve(falls, watershed, chunk.getPos(), 42, 63));
         }
 
         assertTrue(upper.getBlockState(new BlockPos(14, 84, 8)).isAir());
@@ -1093,8 +1094,8 @@ class ChunkCarvingTest {
                     fillColumn(chunk, x, z, 86);
                 }
             }
-            var proposals = Feature.WATERFALL.handler.carve(falls, watershed, pos, 42);
-            RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, proposals, Blocks.STONE.defaultBlockState(), null);
+            var proposals = Feature.WATERFALL.handler.carve(falls, watershed, pos, 42, 63);
+            RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, proposals, Blocks.STONE.defaultBlockState(), null).currents();
             int falling = 0;
             for (var cut : proposals) {
                 if (cut.face() == null || cut.water() == null) {
@@ -1133,7 +1134,7 @@ class ChunkCarvingTest {
                 fillColumn(chunk, x, 8, 102);
             }
             RiverCurrents currents = ChunkCarving.applyWet(chunk, chunk.getPos(),
-                Feature.SPRING.handler.carve(spring, watershed, chunk.getPos(), 42), Blocks.STONE.defaultBlockState(), null);
+                Feature.SPRING.handler.carve(spring, watershed, chunk.getPos(), 42, 63), Blocks.STONE.defaultBlockState(), null).currents();
             if (chunk == upper) {
                 assertTrue(currents.at(lip.below()).y < 0);
             }
@@ -1157,7 +1158,7 @@ class ChunkCarvingTest {
         RiverCurrents currents = ChunkCarving.applyWet(chunk, chunk.getPos(), List.of(CarveProposal.wetFace(8, 8, 189, 195, current),
             CarveProposal.wetFace(9, 8, 189, 195, current), CarveProposal.wetBed(9, 8, 199, 1, 200, current),
             CarveProposal.wetFace(8, 8, 180, 183, current), CarveProposal.face(7, 8, 189, 195),
-            CarveProposal.tunnelBed(10, 8, 180, 1, 183, current, 0, 189)), Blocks.STONE.defaultBlockState(), null);
+            CarveProposal.tunnelBed(10, 8, 180, 1, 183, current, 0, 189)), Blocks.STONE.defaultBlockState(), null).currents();
         assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(8, 195, 8)).getBlock());
         for (int y = 196; y <= 200; y++) {
             assertTrue(chunk.getBlockState(new BlockPos(8, y, 8)).isAir());
@@ -1203,8 +1204,8 @@ class ChunkCarvingTest {
             for (int x = 0; x < 16; x++) {
                 fillColumn(chunk, x, 8, 76);
             }
-            List<CarveProposal> cuts = Feature.CONFLUENCE.handler.carve(join, watershed, pos, 42);
-            RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
+            List<CarveProposal> cuts = Feature.CONFLUENCE.handler.carve(join, watershed, pos, 42, 63);
+            RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null).currents();
             for (int x : chunkX == 0 ? List.of(14, 15) : List.of(16, 17)) {
                 BlockPos surface = new BlockPos(x, 64, 8);
                 assertTrue(chunk.getBlockState(surface.above()).isAir(), "x=" + x);
@@ -1236,15 +1237,15 @@ class ChunkCarvingTest {
                 fillColumn(landing, x, z, 84);
             }
         }
-        List<CarveProposal> cuts = Feature.WATERFALL.handler.carve(falls, watershed, pos, 42);
+        List<CarveProposal> cuts = Feature.WATERFALL.handler.carve(falls, watershed, pos, 42, 63);
         BlockPos impact = Waterfall.impact(paths).orElseThrow();
-        RiverCurrents currents = ChunkCarving.applyWet(landing, pos, cuts, Blocks.STONE.defaultBlockState(), null, List.of(impact));
-        Map<RiverSoundSources.Kind, Set<BlockPos>> emitters = new HashMap<>();
-        currents.sounds().forEach(pos, (x, y, z, kind, flow) -> emitters.computeIfAbsent(kind, ignored -> new HashSet<>())
+        RiverChunkData water = ChunkCarving.applyWet(landing, pos, cuts, Blocks.STONE.defaultBlockState(), null, List.of(impact));
+        Map<RiverAudioData.Kind, Set<BlockPos>> samples = new HashMap<>();
+        water.audio().forEach(pos, (x, y, z, kind, flow) -> samples.computeIfAbsent(kind, ignored -> new HashSet<>())
             .add(new BlockPos(x, y, z)));
-        assertEquals(Set.of(impact), emitters.get(RiverSoundSources.Kind.WATERFALL));
-        assertTrue(emitters.get(RiverSoundSources.Kind.CHANNEL).contains(new BlockPos(24, 80, 8)));
-        assertTrue(emitters.values().stream().flatMap(Set::stream).allMatch(point -> landing.getBlockState(point).is(Blocks.WATER)));
+        assertEquals(Set.of(impact), samples.get(RiverAudioData.Kind.WATERFALL));
+        assertTrue(samples.get(RiverAudioData.Kind.CHANNEL).contains(new BlockPos(24, 80, 8)));
+        assertTrue(samples.values().stream().flatMap(Set::stream).allMatch(point -> landing.getBlockState(point).is(Blocks.WATER)));
 
         assertEquals(Blocks.WATER, landing.getBlockState(new BlockPos(24, 75, 8)).getBlock());
         assertEquals(Blocks.WATER, landing.getBlockState(new BlockPos(24, 80, 14)).getBlock());
@@ -1273,13 +1274,13 @@ class ChunkCarvingTest {
             for (int chunkX = -1; chunkX <= lakePos.getMiddleBlockX() >> 4; chunkX++) {
                 ChunkPos pos = new ChunkPos(chunkX, z >> 4);
                 ProtoChunk chunk = chunk(pos);
-                List<CarveProposal> cuts = new ArrayList<>(Feature.RUN.handler.carve(river, watershed, pos, 42));
+                List<CarveProposal> cuts = new ArrayList<>(Feature.RUN.handler.carve(river, watershed, pos, 42, 63));
                 cuts.addAll(LakeCarver.carve(lakePos, data, Map.of(lakePos, data), List.of(), pos, 42, 79));
-                cuts.addAll(type.handler.carve(lake, watershed, pos, 42));
+                cuts.addAll(type.handler.carve(lake, watershed, pos, 42, 63));
                 for (int x = 0; x < 16; x++) {
                     fillColumn(chunk, x, z & 15, 86);
                 }
-                RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
+                RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null).currents();
                 for (int x = Math.max(-1, pos.getMinBlockX()); x <= Math.min(lakePos.getMiddleBlockX(), pos.getMaxBlockX()); x++) {
                     int bed = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x & 15, z & 15);
                     assertEquals(79, chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x & 15, z & 15));
@@ -1295,7 +1296,7 @@ class ChunkCarvingTest {
             }
             assertEquals(79 - CommonConfig.get().maxLakeCells(), previous);
             ChunkPos shore = new ChunkPos(0, 0);
-            assertTrue(type.handler.carve(lake, watershed, shore, 42).stream()
+            assertTrue(type.handler.carve(lake, watershed, shore, 42, 63).stream()
                 .noneMatch(cut -> cut.bank() == null && cut.x() == 0 && cut.z() == 0));
         }
     }
@@ -1321,7 +1322,7 @@ class ChunkCarvingTest {
             }
         }
         List<CarveProposal> cuts = new ArrayList<>(LakeCarver.carve(pos, data, Map.of(pos, data), List.of(), chunkPos, 42, 79));
-        cuts.addAll(Feature.KETTLE.handler.carve(lake, watershed, chunkPos, 42));
+        cuts.addAll(Feature.KETTLE.handler.carve(lake, watershed, chunkPos, 42, 63));
         ChunkCarving.applyWet(chunk, chunkPos, cuts, Blocks.STONE.defaultBlockState(), null);
 
         int edge = sill.getMinBlockX() - 1;
@@ -1339,7 +1340,7 @@ class ChunkCarvingTest {
         fillColumn(chunk, 8, 8, 74);
         List<CarveProposal> cuts = List.of(CarveProposal.flood(6, 8, 79, RiverCurrents.STILL),
             CarveProposal.flood(7, 8, 79, RiverCurrents.STILL));
-        RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
+        RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null).currents();
 
         assertEquals(Blocks.STONE, chunk.getBlockState(new BlockPos(6, 74, 8)).getBlock());
         assertEquals(Blocks.WATER, chunk.getBlockState(new BlockPos(6, 79, 8)).getBlock());
@@ -1398,7 +1399,7 @@ class ChunkCarvingTest {
                         fillColumn(chunk, x, z, ground.applyAsInt(pos.getBlockAt(x, 0, z)));
                     }
                 }
-                List<CarveProposal> cuts = RiverShaping.carveNearby(pos, LakeCarver.searchReach(CommonConfig.get().cellBlocks()), 42,
+                List<CarveProposal> cuts = RiverShaping.carveNearby(pos, LakeCarver.searchReach(CommonConfig.get().cellBlocks()), 42, 63,
                     region -> new RiverRegion(new Region(region, RegionType.INLAND), members, List.of(), List.of(), List.of(lake),
                         waterlines, Map.of()), feature -> feature.handler);
                 if (pos.equals(new ChunkPos(wetShore))) {
@@ -1407,12 +1408,12 @@ class ChunkCarvingTest {
                 }
                 flood.byRegion().values().stream().map(owned -> owned.get(pos)).filter(columns -> columns != null)
                     .forEach(columns -> new LakeFloodplain.Fill(flood.surfaceY(), columns).propose(pos, cuts));
-                RiverCurrentStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null));
+                RiverChunkStorage.set(chunk, ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null));
                 return chunk;
             });
         }
         chunks.values().forEach(chunk -> RiverCarverProtection.get(chunk).sealBanks(chunk,
-            pos -> chunks.containsKey(pos) ? RiverCurrentStorage.get(chunks.get(pos)) : RiverCurrents.EMPTY, Blocks.STONE.defaultBlockState()));
+            pos -> chunks.containsKey(pos) ? RiverChunkStorage.currents(chunks.get(pos)) : RiverCurrents.EMPTY, Blocks.STONE.defaultBlockState()));
         for (BlockPos point : wet) {
             ProtoChunk chunk = chunks.get(new ChunkPos(point));
             int floor = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, point.getX() & 15, point.getZ() & 15);
@@ -1420,7 +1421,7 @@ class ChunkCarvingTest {
             for (int y = floor + 1; y <= point.getY(); y++) {
                 assertEquals(Blocks.WATER, chunk.getBlockState(point.atY(y)).getBlock());
             }
-            assertEquals(Vec3.ZERO, RiverCurrentStorage.get(chunk).at(point));
+            assertEquals(Vec3.ZERO, RiverChunkStorage.currents(chunk).at(point));
             assertTrue(chunk.getBlockState(point.above()).isAir());
         }
         ProtoChunk shore = chunks.get(new ChunkPos(wetShore));
@@ -1443,7 +1444,7 @@ class ChunkCarvingTest {
             CarveProposal.lakeBed(1, 0, 80, 1, 79, RiverCurrents.STILL),
             CarveProposal.wetBed(1, 0, 76, 1, 83, current));
 
-        RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null);
+        RiverCurrents currents = ChunkCarving.applyWet(chunk, pos, cuts, Blocks.STONE.defaultBlockState(), null).currents();
 
         BlockPos riverTop = new BlockPos(0, 83, 0);
         BlockPos lakeTop = new BlockPos(1, 79, 0);
@@ -1470,8 +1471,8 @@ class ChunkCarvingTest {
                 fillColumn(chunk, x, z, 86);
             }
         }
-        List<CarveProposal> proposals = new ArrayList<>(Feature.RUN.handler.carve(west, watershed, pos, 42));
-        proposals.addAll(Feature.RUN.handler.carve(east, watershed, pos, 42));
+        List<CarveProposal> proposals = new ArrayList<>(Feature.RUN.handler.carve(west, watershed, pos, 42, 63));
+        proposals.addAll(Feature.RUN.handler.carve(east, watershed, pos, 42, 63));
         apply(chunk, proposals);
         return chunk;
     }
@@ -1530,10 +1531,10 @@ class ChunkCarvingTest {
         }
     }
 
-    private static final class ProtectedProtoChunk extends ProtoChunk implements RiverCarverProtection.Storage, RiverCurrentStorage,
+    private static final class ProtectedProtoChunk extends ProtoChunk implements RiverCarverProtection.Storage, RiverChunkStorage,
         CaveBankTerrain.Storage {
         private RiverCarverProtection protection;
-        private RiverCurrents currents = RiverCurrents.EMPTY;
+        private RiverChunkData riverData = RiverChunkData.EMPTY;
         private CaveBankTerrain caveBankTerrain;
 
         private ProtectedProtoChunk(ChunkPos pos, Registry<Biome> registry) {
@@ -1562,13 +1563,13 @@ class ChunkCarvingTest {
         }
 
         @Override
-        public RiverCurrents rivertaleGetCurrents() {
-            return currents;
+        public RiverChunkData rivertaleGetRiverData() {
+            return riverData;
         }
 
         @Override
-        public void rivertaleSetCurrents(RiverCurrents currents) {
-            this.currents = currents;
+        public void rivertaleSetRiverData(RiverChunkData data) {
+            riverData = data;
         }
     }
 }

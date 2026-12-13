@@ -3,6 +3,7 @@ package org.sosly.rivertale.event;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import javax.annotation.Nullable;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
@@ -30,6 +31,8 @@ import org.sosly.rivertale.world.RiverShaping;
 
 public class ServerLifecycleHandler {
     private final Map<UUID, RegionPos> playerRegions = new HashMap<>();
+    @Nullable
+    private RandomState activeState;
 
     @SubscribeEvent
     public void onLevelLoad(LevelEvent.Load event) {
@@ -55,12 +58,13 @@ public class ServerLifecycleHandler {
         SampleCache.init(terrain.samples());
         CellCache.init();
         RegionTypeCache.init();
-        RegionCache.init();
+        RegionCache.init(terrain.seaLevel());
 
         Registry<Biome> biomes = serverLevel.registryAccess().registryOrThrow(Registries.BIOME);
         RiverBiomes riverBiomes = new RiverBiomes(biomes.getHolderOrThrow(Biomes.RIVER), biomes.getHolderOrThrow(Biomes.FROZEN_RIVER),
             terrain.frozenRiver());
         RiverShaping.init(terrain.seaLevel(), randomState, BiomeManager.obfuscateSeed(serverLevel.getSeed()), riverBiomes);
+        activeState = randomState;
         RiverTale.LOGGER.info("RiverTale initialized with {} terrain and sea level {}", terrain.name(), terrain.seaLevel());
     }
 
@@ -109,7 +113,8 @@ public class ServerLifecycleHandler {
     @SubscribeEvent
     public void onServerStopped(ServerStoppedEvent event) {
         playerRegions.clear();
-        RiverShaping.shutdown();
+        RiverShaping.shutdown(activeState);
+        activeState = null;
         RegionCache.shutdown();
         RegionTypeCache.shutdown();
         CellCache.shutdown();

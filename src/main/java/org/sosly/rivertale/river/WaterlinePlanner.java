@@ -14,9 +14,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellType;
-import org.sosly.rivertale.cell.feature.SteepFacePlanning;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
+import org.sosly.rivertale.terrain.SteepFacePlanning;
 
 final class WaterlinePlanner {
     private WaterlinePlanner() {}

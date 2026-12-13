@@ -6,16 +6,25 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.cell.Cell;
-import org.sosly.rivertale.cell.feature.ChannelSection.Profile;
+import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
-import org.sosly.rivertale.world.RiverShaping;
+import org.sosly.rivertale.terrain.ChannelSection.Profile;
+import org.sosly.rivertale.terrain.CourseCarver;
 
 interface SourceFeature extends FeatureHandler {
     @Override
-    default List<CarveProposal> carve(Cell cell, Watershed watershed, ChunkPos chunk, long seed) {
+    default boolean classify(Cell cell, Watershed watershed) {
+        return false;
+    }
+
+    @Override
+    boolean classifyTerrain(Cell cell, CellClassifier classifier);
+
+    @Override
+    default List<CarveProposal> carve(Cell cell, Watershed watershed, ChunkPos chunk, long seed, int seaLevel) {
         OptionalDouble flow = watershed.flow(cell.pos());
         if (cell.cellY().isEmpty() || flow.isEmpty()) {
             return List.of();
@@ -25,7 +34,7 @@ interface SourceFeature extends FeatureHandler {
         Optional<Cell> exit = Optional.ofNullable(watershed.downstream(cell.pos())).map(watershed::elevatedCell);
         List<RiverSpline> paths = watershed.waterlineSplines(cell.pos());
         if (paths.isEmpty()) {
-            paths = buildWaterlineSplines(cell, entries, exit, seed, RiverShaping.getSeaLevel());
+            paths = buildWaterlineSplines(cell, entries, exit, seed, seaLevel);
         }
         int size = CommonConfig.get().cellBlocks();
         if (entries.isEmpty() && exit.isPresent()) {

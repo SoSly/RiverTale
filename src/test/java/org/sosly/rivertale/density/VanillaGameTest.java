@@ -21,7 +21,7 @@ import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.sosly.rivertale.RiverTale;
-import org.sosly.rivertale.world.RiverCurrentStorage;
+import org.sosly.rivertale.world.RiverChunkStorage;
 import org.sosly.rivertale.world.RiverCurrents;
 import org.sosly.rivertale.world.RiverShaping;
 
@@ -107,7 +107,7 @@ public class VanillaGameTest {
         for (int x = (center.getX() >> 4) - 14; x <= (center.getX() >> 4) + 14; x++) {
             for (int z = (center.getZ() >> 4) - 14; z <= (center.getZ() >> 4) + 14; z++) {
                 var chunk = level.getChunk(x, z);
-                var currents = RiverCurrentStorage.get(chunk);
+                var currents = RiverChunkStorage.currents(chunk);
                 if (currents == RiverCurrents.EMPTY) {
                     continue;
                 }

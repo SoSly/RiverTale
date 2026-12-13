@@ -23,6 +23,7 @@ import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.metric.Store;
+import org.sosly.rivertale.networking.RiverPreviewEncoding;
 import org.sosly.rivertale.region.Region;
 import org.sosly.rivertale.region.RegionCache;
 import org.sosly.rivertale.region.RegionExplorer;
@@ -248,7 +249,7 @@ class PreparationBoundaryTest {
             Map<RegionPos, RiverRegion> result = RiverNetwork.assemble(roots, data, pos -> RiverWorld.LAND_HEIGHT);
             assertEquals(roots, result.keySet());
             for (RegionPos pos : roots) {
-                assertEquals(pos.toLong(), result.get(pos).encode().getLong("pos"));
+                assertEquals(pos.toLong(), RiverPreviewEncoding.encode(result.get(pos)).getLong("pos"));
             }
             return result;
         }
@@ -268,6 +269,6 @@ class PreparationBoundaryTest {
         }, pos -> {
             assertFalse(tracing.get());
             return cells.getOrDefault(pos, land(pos, Feature.NONE));
-        }, 0, CommonConfig.get().awayStepAllowance());
+        }, 0, CommonConfig.get().awayStepAllowance(), 63);
     }
 }

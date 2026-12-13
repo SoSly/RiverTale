@@ -3,12 +3,14 @@ package org.sosly.rivertale.cell.feature;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellCache;
+import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.config.CacheConfig;
 import org.sosly.rivertale.config.SourceConfig;
@@ -27,6 +29,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class FeatureTest {
+    private final CellClassifier classifier = new CellClassifier(63, RandomSource.create(0).forkPositional());
 
     private TestSampleProvider provider;
 
@@ -51,7 +54,7 @@ class FeatureTest {
         CellPos pos = new CellPos(10, 20);
         Cell original = cellWith(pos, 73, 0.1);
 
-        Cell classified = Feature.classify(original, null);
+        Cell classified = Feature.classifyTerrain(original, classifier);
 
         assertEquals(Feature.NONE, classified.feature());
         assertEquals(pos, classified.pos());
@@ -66,14 +69,14 @@ class FeatureTest {
         cellWith(pos.relative(FlowDirection.NORTH), 181, 0.1);
         cellWith(pos.relative(FlowDirection.SOUTH), 182, 0.1);
 
-        assertEquals(Feature.SNOWMELT, Feature.classify(cell, null).feature());
+        assertEquals(Feature.SNOWMELT, Feature.classifyTerrain(cell, classifier).feature());
     }
 
     @Test
     void classifyReplacesTheExistingFeature() {
         Cell original = cellWith(new CellPos(5, 5), 73, 0.1).withFeature(Feature.RUN);
 
-        Cell classified = Feature.classify(original, null);
+        Cell classified = Feature.classifyTerrain(original, classifier);
 
         assertEquals(Feature.NONE, classified.feature());
     }
@@ -82,9 +85,9 @@ class FeatureTest {
     void classifyPicksTheFirstMatchingHandlerInDeclarationOrder() {
         Cell cell = cellWith(new CellPos(10, 20), 180, 0.5);
 
-        assertTrue(Feature.SEEP.handler.classify(cell, null));
-        assertTrue(Feature.SPRING.handler.classify(cell, null));
-        assertEquals(Feature.SEEP, Feature.classify(cell, null).feature());
+        assertTrue(Feature.SEEP.handler.classifyTerrain(cell, classifier));
+        assertTrue(Feature.SPRING.handler.classifyTerrain(cell, classifier));
+        assertEquals(Feature.SEEP, Feature.classifyTerrain(cell, classifier).feature());
     }
 
     @Test
@@ -94,7 +97,7 @@ class FeatureTest {
         when(ocean.isOcean()).thenReturn(true);
         when(ocean.withFeature(Feature.NONE)).thenReturn(unclassified);
 
-        assertEquals(unclassified, Feature.classify(ocean, null));
+        assertEquals(unclassified, Feature.classifyTerrain(ocean, classifier));
         verify(ocean).isOcean();
         verify(ocean).withFeature(Feature.NONE);
         verifyNoMoreInteractions(ocean);

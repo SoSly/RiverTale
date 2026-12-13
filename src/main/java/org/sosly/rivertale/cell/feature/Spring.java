@@ -4,19 +4,20 @@ import java.util.List;
 import java.util.Optional;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellCache;
+import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.config.SourceConfig;
 import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.river.RiverSpline;
-import org.sosly.rivertale.river.Watershed;
+import org.sosly.rivertale.river.SourceChannel;
 
 public class Spring implements SourceFeature {
 
     @Override
-    public boolean classify(Cell cell, Watershed watershed) {
+    public boolean classifyTerrain(Cell cell, CellClassifier classifier) {
         CommonConfig config = CommonConfig.get();
         SourceConfig sources = config.sources();
-        if (cell.flowDirections().isEmpty() || !isLand(cell)) {
+        if (cell.flowDirections().isEmpty() || !isLand(cell, classifier.seaLevel())) {
             return false;
         }
         if (cell.averageRidges() >= sources.springMaxRidges() || cell.hasInflowingNeighbor()) {
@@ -29,7 +30,7 @@ public class Spring implements SourceFeature {
                 continue;
             }
             Cell neighbor = CellCache.get().getOrCompute(cell.pos().relative(direction));
-            if (!isLand(neighbor)) {
+            if (!isLand(neighbor, classifier.seaLevel())) {
                 continue;
             }
             double drop = height - neighbor.averageEstimatedTerrainHeight();
@@ -50,7 +51,7 @@ public class Spring implements SourceFeature {
         return List.of(channel.toExit(channel.origin(-0.25, 0.125)));
     }
 
-    private boolean isLand(Cell cell) {
-        return !cell.isOcean() && !cell.isBasin();
+    private boolean isLand(Cell cell, int seaLevel) {
+        return !cell.isOcean() && !cell.isBasin(seaLevel);
     }
 }

@@ -28,7 +28,6 @@ import org.sosly.rivertale.region.RegionType;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
 import org.sosly.rivertale.river.PreparedRiverData.Routing;
 import org.sosly.rivertale.river.PreparedRiverData.Step;
-import org.sosly.rivertale.world.RiverShaping;
 
 final class RiverGraph implements TraceTerrain {
     private final Function<RegionPos, Collection<Region>> regionProvider;
@@ -45,6 +44,7 @@ final class RiverGraph implements TraceTerrain {
     private final Map<RegionPos, List<CellPos>> sources = new HashMap<>();
     private final long fallbackDistanceSquared;
     private final int awayStepAllowance;
+    private final int seaLevel;
     private final boolean enableNudging;
     private final int nudgingLimit;
     private final Map<CellPos, List<Step>> wallMoves = new HashMap<>();
@@ -53,19 +53,19 @@ final class RiverGraph implements TraceTerrain {
     private final Map<CellPos, Map<CellPos, LakePlan>> lakeInlets = new HashMap<>();
 
     RiverGraph(Function<RegionPos, Region> regionLoader, Function<RegionPos, Collection<Region>> regionProvider,
-               Function<CellPos, Cell> cellLoader, int fallback, int awayStepAllowance) {
-        this(regionLoader, pos -> regionLoader.apply(pos).type(), regionProvider, null, cellLoader, fallback, awayStepAllowance);
+               Function<CellPos, Cell> cellLoader, int fallback, int awayStepAllowance, int seaLevel) {
+        this(regionLoader, pos -> regionLoader.apply(pos).type(), regionProvider, null, cellLoader, fallback, awayStepAllowance, seaLevel);
     }
 
     static RiverGraph directed(Function<RegionPos, Region> regionLoader, Function<RegionPos, RegionType> typeLoader,
                                Function<CellPos, List<FlowDirection>> borderFlow, Function<CellPos, Cell> cellLoader,
-                               int fallback, int awayStepAllowance) {
-        return new RiverGraph(regionLoader, typeLoader, null, borderFlow, cellLoader, fallback, awayStepAllowance);
+                               int fallback, int awayStepAllowance, int seaLevel) {
+        return new RiverGraph(regionLoader, typeLoader, null, borderFlow, cellLoader, fallback, awayStepAllowance, seaLevel);
     }
 
     private RiverGraph(Function<RegionPos, Region> regionLoader, Function<RegionPos, RegionType> typeLoader,
                        Function<RegionPos, Collection<Region>> regionProvider, Function<CellPos, List<FlowDirection>> borderFlow,
-                       Function<CellPos, Cell> cellLoader, int fallback, int awayStepAllowance) {
+                       Function<CellPos, Cell> cellLoader, int fallback, int awayStepAllowance, int seaLevel) {
         this.regionLoader = regionLoader;
         this.typeLoader = typeLoader;
         this.directed = regionProvider == null;
@@ -73,6 +73,7 @@ final class RiverGraph implements TraceTerrain {
         this.cellLoader = cellLoader;
         this.fallbackDistanceSquared = (long) fallback * fallback;
         this.awayStepAllowance = awayStepAllowance;
+        this.seaLevel = seaLevel;
         this.enableNudging = CommonConfig.get().enableNudging();
         this.nudgingLimit = CommonConfig.get().nudgingLimit();
     }
@@ -168,7 +169,7 @@ final class RiverGraph implements TraceTerrain {
             preparedMoves.put(from, combined);
         });
         return new PreparedRiverData(preparedRegions, preparedCells, routing, preparedMoves, incoming, sources,
-            awayStepAllowance, RiverShaping.getSeaLevel(), lakes, seaCuts);
+            awayStepAllowance, seaLevel, lakes, seaCuts);
     }
 
     @Override
@@ -319,7 +320,7 @@ final class RiverGraph implements TraceTerrain {
 
     @Override
     public int seaLevel() {
-        return RiverShaping.getSeaLevel();
+        return seaLevel;
     }
 
     @Override
@@ -533,7 +534,7 @@ final class RiverGraph implements TraceTerrain {
             return true;
         }
         Cell cell = cell(pos).cell();
-        return !cell.isOcean() && !cell.isBasin();
+        return !cell.isOcean() && !cell.isBasin(seaLevel);
     }
 
     private static long distanceSquared(CellPos from, CellPos to) {

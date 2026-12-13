@@ -3,15 +3,16 @@ package org.sosly.rivertale.cell.feature;
 import java.util.List;
 import java.util.Optional;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.river.RiverSpline;
-import org.sosly.rivertale.river.Watershed;
+import org.sosly.rivertale.river.SourceChannel;
 
 public class Seep implements SourceFeature {
 
     @Override
-    public boolean classify(Cell cell, Watershed watershed) {
+    public boolean classifyTerrain(Cell cell, CellClassifier classifier) {
         if (cell.hasInflowingNeighbor()) {
             return false;
         }

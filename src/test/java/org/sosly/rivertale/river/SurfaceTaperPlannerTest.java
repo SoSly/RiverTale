@@ -115,7 +115,7 @@ class SurfaceTaperPlannerTest {
     }
 
     private static WaterFill water(Cell cell, Watershed watershed, int x) {
-        return Feature.RUN.handler.carve(cell, watershed, new ChunkPos(x >> 4, RIVER_Z >> 4), 42).stream()
+        return Feature.RUN.handler.carve(cell, watershed, new ChunkPos(x >> 4, RIVER_Z >> 4), 42, 63).stream()
             .filter(cut -> cut.x() == x && cut.z() == RIVER_Z && cut.face() == null && cut.water() != null)
             .map(cut -> cut.water()).findFirst().orElseThrow();
     }

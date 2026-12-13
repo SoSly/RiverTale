@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CellFlowTest {
+    private final CellClassifier classifier = new CellClassifier(63, RandomSource.create(0).forkPositional());
     private static final CellPos CENTER = new CellPos(0, 0);
     private TestSampleProvider provider;
     private CommonConfig originalConfig;
@@ -74,7 +76,7 @@ class CellFlowTest {
 
         assertTrue(cell.isOcean());
         assertTrue(cell.flowDirections().isEmpty());
-        assertEquals(Feature.NONE, Feature.classify(cell, null).feature());
+        assertEquals(Feature.NONE, Feature.classifyTerrain(cell, classifier).feature());
     }
 
     @Test
@@ -85,7 +87,7 @@ class CellFlowTest {
         Cell cell = CellCache.get().getOrCompute(center);
 
         assertTrue(cell.hasInflowingNeighbor());
-        assertEquals(Feature.NONE, Feature.classify(cell, null).feature());
+        assertEquals(Feature.NONE, Feature.classifyTerrain(cell, classifier).feature());
         assertTrue(provider.requested.stream().allMatch(pos -> Math.abs(pos.x) <= 2 && Math.abs(pos.z) <= 2));
     }
 
@@ -98,7 +100,7 @@ class CellFlowTest {
         provider.put(northeast, 82, false, -0.6);
 
         Cell cell = CellCache.get().getOrCompute(CENTER);
-        assertEquals(Feature.SNOWMELT, Feature.classify(cell, null).feature());
+        assertEquals(Feature.SNOWMELT, Feature.classifyTerrain(cell, classifier).feature());
         assertEquals(FlowDirection.NORTHEAST, primaryArrow(southwest));
         assertEquals(FlowDirection.SOUTHWEST, primaryArrow(northeast));
     }
@@ -174,7 +176,7 @@ class CellFlowTest {
     }
 
     private boolean isSnowmeltCandidate() {
-        return Feature.SNOWMELT.handler.classify(CellCache.get().getOrCompute(CENTER), null);
+        return Feature.SNOWMELT.handler.classifyTerrain(CellCache.get().getOrCompute(CENTER), classifier);
     }
 
     private FlowDirection primaryArrow(CellPos pos) {
@@ -187,14 +189,14 @@ class CellFlowTest {
         provider.defaultHeight = 105;
         provider.put(hillside.relative(FlowDirection.EAST), 103, false);
 
-        assertEquals(Feature.SPRING, Feature.classify(CellCache.get().getOrComputeWithFlow(hillside), null).feature());
+        assertEquals(Feature.SPRING, Feature.classifyTerrain(CellCache.get().getOrComputeWithFlow(hillside), classifier).feature());
 
         CellPos plateau = new CellPos(10, 0);
         provider.put(plateau, 130, false);
         for (FlowDirection direction : FlowDirection.D8) {
             provider.put(plateau.relative(direction), 129, false);
         }
-        assertFalse(new Spring().classify(CellCache.get().getOrComputeWithFlow(plateau), null));
+        assertFalse(new Spring().classifyTerrain(CellCache.get().getOrComputeWithFlow(plateau), classifier));
     }
 
     @Test
@@ -203,12 +205,12 @@ class CellFlowTest {
         CellPos outlet = center.relative(FlowDirection.NORTHEAST);
         provider.put(outlet, 118, false);
         Spring spring = new Spring();
-        assertFalse(spring.classify(CellCache.get().getOrComputeWithFlow(center), null));
+        assertFalse(spring.classifyTerrain(CellCache.get().getOrComputeWithFlow(center), classifier));
 
         provider.put(outlet, 117, false);
         CellCache.get().clear();
         SampleCache.get().clear();
-        assertTrue(spring.classify(CellCache.get().getOrComputeWithFlow(center), null));
+        assertTrue(spring.classifyTerrain(CellCache.get().getOrComputeWithFlow(center), classifier));
     }
 
     @Test
@@ -217,12 +219,12 @@ class CellFlowTest {
         provider.put(center.relative(FlowDirection.NORTH), 60, true);
         provider.put(center.relative(FlowDirection.SOUTH), 60, false);
         Spring spring = new Spring();
-        assertFalse(spring.classify(CellCache.get().getOrComputeWithFlow(center), null));
+        assertFalse(spring.classifyTerrain(CellCache.get().getOrComputeWithFlow(center), classifier));
 
         provider.put(center.relative(FlowDirection.EAST), 118, false);
         CellCache.get().clear();
         SampleCache.get().clear();
-        assertTrue(spring.classify(CellCache.get().getOrComputeWithFlow(center), null));
+        assertTrue(spring.classifyTerrain(CellCache.get().getOrComputeWithFlow(center), classifier));
     }
 
     @Test
@@ -230,7 +232,7 @@ class CellFlowTest {
         CellPos center = new CellPos(0, 0);
         provider.put(center.relative(FlowDirection.EAST), 118, false);
         provider.put(center.relative(FlowDirection.WEST), 121, false);
-        assertFalse(new Spring().classify(CellCache.get().getOrComputeWithFlow(center), null));
+        assertFalse(new Spring().classifyTerrain(CellCache.get().getOrComputeWithFlow(center), classifier));
     }
 
     private static class TestSampleProvider implements ChunkFixture {

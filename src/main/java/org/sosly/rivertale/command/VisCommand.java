@@ -6,13 +6,10 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerChunkCache;
@@ -24,15 +21,12 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkEvent;
 import org.sosly.rivertale.RiverTale;
-import org.sosly.rivertale.client.ClientRegionCache;
-import org.sosly.rivertale.client.RegionRenderer;
 import org.sosly.rivertale.core.RegionPos;
-import org.sosly.rivertale.networking.Message;
 import org.sosly.rivertale.networking.Network;
-import org.sosly.rivertale.region.Region;
+import org.sosly.rivertale.networking.RegionPacket;
+import org.sosly.rivertale.networking.VisClearPacket;
+import org.sosly.rivertale.networking.VisTogglePacket;
 import org.sosly.rivertale.river.RiverRegion;
 import org.sosly.rivertale.world.RiverShaping;
 
@@ -132,9 +126,8 @@ public class VisCommand {
     private static void sendUpdate(ServerPlayer player) {
         EnumSet<VisMode> modes = ENABLED_MODES.getOrDefault(player.getUUID(), EnumSet.noneOf(VisMode.class));
         ServerChunkCache chunkSource = player.serverLevel().getChunkSource();
-        int seaLevel = RiverShaping.isActive(chunkSource.randomState())
-            ? RiverShaping.getSeaLevel() : chunkSource.getGenerator().getSeaLevel();
-        Network.sendToPlayer(new TogglePacket(modes, seaLevel, BiomeManager.obfuscateSeed(player.serverLevel().getSeed())), player);
+        int seaLevel = RiverShaping.seaLevel(chunkSource.randomState()).orElseGet(() -> chunkSource.getGenerator().getSeaLevel());
+        Network.sendToPlayer(new VisTogglePacket(modes, seaLevel, BiomeManager.obfuscateSeed(player.serverLevel().getSeed())), player);
     }
 
     private static void sendRegions(ServerPlayer player, RegionPos center, int tick) {
@@ -143,7 +136,7 @@ public class VisCommand {
         for (RegionPos pos : center.neighborhood()) {
             RiverRegion region = RiverShaping.getReady(pos, state);
             if (region != null) {
-                Network.sendToPlayer(new Region.Packet(region.encode()), player);
+                Network.sendToPlayer(new RegionPacket(region), player);
             }
         }
     }
@@ -152,7 +145,7 @@ public class VisCommand {
         for (ServerPlayer player : level.players()) {
             if (isEnabled(player)) {
                 LAST_REFRESH.remove(player.getUUID());
-                Network.sendToPlayer(new ClearPacket(), player);
+                Network.sendToPlayer(new VisClearPacket(), player);
             }
         }
     }
@@ -220,77 +213,5 @@ public class VisCommand {
     }
 
     private record Refresh(RegionPos center, int tick) {
-    }
-
-    public static class ClearPacket extends Message {
-        public static ClearPacket decode(FriendlyByteBuf buf) {
-            return new ClearPacket();
-        }
-
-        public static void encode(ClearPacket msg, FriendlyByteBuf buf) {
-        }
-
-        public static void handle(ClearPacket msg, Supplier<NetworkEvent.Context> ctx) {
-            NetworkEvent.Context context = ctx.get();
-            if (context.getDirection() == NetworkDirection.PLAY_TO_CLIENT) {
-                context.enqueueWork(() -> {
-                    if (ClientRegionCache.isEnabled()) {
-                        ClientRegionCache.get().clear();
-                    }
-                });
-            }
-            context.setPacketHandled(true);
-        }
-    }
-
-    public static class TogglePacket extends Message {
-        private final EnumSet<VisMode> modes;
-        private final int seaLevel;
-        private final long meanderSeed;
-
-        public TogglePacket(Set<VisMode> modes, int seaLevel, long meanderSeed) {
-            this.modes = modes.isEmpty()
-                ? EnumSet.noneOf(VisMode.class)
-                : EnumSet.copyOf(modes);
-            this.seaLevel = seaLevel;
-            this.meanderSeed = meanderSeed;
-        }
-
-        public static TogglePacket decode(FriendlyByteBuf buf) {
-            int flags = buf.readInt();
-            EnumSet<VisMode> modes = EnumSet.noneOf(VisMode.class);
-            for (VisMode mode : VisMode.values()) {
-                if ((flags & (1 << mode.ordinal())) == 0) {
-                    continue;
-                }
-                modes.add(mode);
-            }
-            return new TogglePacket(modes, buf.readInt(), buf.readLong());
-        }
-
-        public static void encode(TogglePacket msg, FriendlyByteBuf buf) {
-            int flags = 0;
-            for (VisMode mode : VisMode.values()) {
-                if (!msg.modes.contains(mode)) {
-                    continue;
-                }
-                flags |= (1 << mode.ordinal());
-            }
-            buf.writeInt(flags);
-            buf.writeInt(msg.seaLevel);
-            buf.writeLong(msg.meanderSeed);
-        }
-
-        public static void handle(TogglePacket msg, Supplier<NetworkEvent.Context> ctx) {
-            NetworkEvent.Context context = ctx.get();
-            if (context.getDirection() == NetworkDirection.PLAY_TO_CLIENT) {
-                context.enqueueWork(() -> {
-                    RegionRenderer.setSeaLevel(msg.modes.isEmpty() ? null : msg.seaLevel);
-                    ClientRegionCache.get().setMeanderSeed(msg.meanderSeed);
-                    ClientRegionCache.setEnabledModes(msg.modes);
-                });
-            }
-            context.setPacketHandled(true);
-        }
     }
 }

@@ -7,7 +7,7 @@ import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import org.sosly.rivertale.world.RiverSoundSources.Kind;
+import org.sosly.rivertale.world.RiverAudioData.Kind;
 
 final class RiverAudioMix {
     static final double WATER_SURFACE_OFFSET = 0.875;

@@ -99,7 +99,7 @@ public final class NoiseTerrainSamples implements SampleProvider {
 
     @Override
     public boolean isSeepTerrain(Cell cell, SourceConfig config) {
-        return !cell.isOcean() && !cell.isBasin() && majority(cell, NoiseTerrainSamples::votesSeep);
+        return !cell.isOcean() && !cell.isBasin(sea) && majority(cell, NoiseTerrainSamples::votesSeep);
     }
 
     private static boolean votesSeep(Sample sample) {

@@ -9,12 +9,15 @@ import java.util.OptionalDouble;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
-import org.sosly.rivertale.cell.feature.ChannelSection.Profile;
 import org.sosly.rivertale.config.CommonConfig;
+import org.sosly.rivertale.river.CellCrossings;
 import org.sosly.rivertale.river.RiverSpline;
+import org.sosly.rivertale.river.RunSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
-import org.sosly.rivertale.world.RiverShaping;
+import org.sosly.rivertale.terrain.ChannelSection.Profile;
+import org.sosly.rivertale.terrain.ChannelVariation;
+import org.sosly.rivertale.terrain.CourseCarver;
 
 public class Confluence implements FeatureHandler {
     private static final double MERGE = 0.5;
@@ -25,7 +28,7 @@ public class Confluence implements FeatureHandler {
     }
 
     @Override
-    public List<CarveProposal> carve(Cell cell, Watershed watershed, ChunkPos chunk, long meanderSeed) {
+    public List<CarveProposal> carve(Cell cell, Watershed watershed, ChunkPos chunk, long meanderSeed, int seaLevel) {
         OptionalDouble outflow = watershed.flow(cell.pos());
         if (cell.cellY().isEmpty() || outflow.isEmpty()) {
             return List.of();
@@ -35,7 +38,6 @@ public class Confluence implements FeatureHandler {
         List<Cell> ranked = rankEntries(cell, entries, exit);
         List<RiverSpline> paths = watershed.waterlineSplines(cell.pos());
         if (paths.isEmpty()) {
-            int seaLevel = RiverShaping.getSeaLevel();
             paths = buildRankedSplines(cell, ranked, exit, meanderSeed).stream().map(path -> path.asWaterline(seaLevel)).toList();
         }
         List<CarveProposal> proposals = new ArrayList<>();
@@ -93,7 +95,7 @@ public class Confluence implements FeatureHandler {
         return buildRankedSplines(cell, rankEntries(cell, entries, exit), exit, meanderSeed);
     }
 
-    static List<Cell> rankEntries(Cell cell, List<Cell> entries, Optional<Cell> exit) {
+    public static List<Cell> rankEntries(Cell cell, List<Cell> entries, Optional<Cell> exit) {
         Vec3 downstream = exit.map(next -> direction(cell, next)).orElse(Vec3.ZERO);
         return entries.stream().sorted(Comparator
             .comparingDouble((Cell entry) -> direction(entry, cell).dot(downstream)).reversed()

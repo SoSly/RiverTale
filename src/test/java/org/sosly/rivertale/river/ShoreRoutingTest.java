@@ -134,7 +134,7 @@ class ShoreRoutingTest {
         CellCache cache = mock(CellCache.class);
         when(cache.getOrCompute(any(CellPos.class))).thenAnswer(invocation -> cell(invocation.getArgument(0), type));
         RegionPos pos = new RegionPos(0, 0);
-        Region region = new Region(pos, RegionType.COASTAL, Coastal.boundaries(pos, cache));
+        Region region = new Region(pos, RegionType.COASTAL, Coastal.boundaries(pos, cache, 63));
         assertEquals(4, region.boundaries().size());
         assertTrue(region.boundaries().stream().noneMatch(boundary -> boundary.land().equals(source)));
         RiverWorld.configureRouting(fallback, 10);
@@ -147,7 +147,7 @@ class ShoreRoutingTest {
             when(cell.pos()).thenReturn(key);
             when(cell.feature()).thenReturn(Feature.NONE);
             when(cell.isOcean()).thenReturn(key.equals(water) && type == BoundaryType.OCEAN);
-            when(cell.isBasin()).thenReturn(key.equals(water) && type == BoundaryType.BASIN);
+            when(cell.isBasin(63)).thenReturn(key.equals(water) && type == BoundaryType.BASIN);
             when(cell.averageEstimatedTerrainHeight()).thenReturn(key.equals(water) ? 55 : 80);
             when(cell.flowDirections()).thenReturn(key.equals(source) ? List.of(FlowDirection.SOUTHEAST) : List.of());
             return cell;

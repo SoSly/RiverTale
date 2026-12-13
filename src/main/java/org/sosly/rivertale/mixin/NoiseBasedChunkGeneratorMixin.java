@@ -15,7 +15,7 @@ import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraftforge.fml.loading.FMLLoader;
 import org.sosly.rivertale.world.RiverCarverProtection;
-import org.sosly.rivertale.world.RiverCurrentStorage;
+import org.sosly.rivertale.world.RiverChunkStorage;
 import org.sosly.rivertale.world.RiverCurrents;
 import org.sosly.rivertale.world.RiverShaping;
 import org.spongepowered.asm.mixin.Mixin;
@@ -64,7 +64,7 @@ public abstract class NoiseBasedChunkGeneratorMixin {
 
     @Unique
     private static RiverCurrents rivertaleNeighborWater(WorldGenRegion level, ChunkPos pos) {
-        return RiverCurrentStorage.get(level.getChunk(pos.x, pos.z, ChunkStatus.NOISE, true));
+        return RiverChunkStorage.currents(level.getChunk(pos.x, pos.z, ChunkStatus.NOISE, true));
     }
 
     @Inject(

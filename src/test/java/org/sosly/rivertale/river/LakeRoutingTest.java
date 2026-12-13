@@ -359,7 +359,7 @@ class LakeRoutingTest {
         world.prepare(root, source);
         try (var samples = mockStatic(SampleCache.class)) {
             samples.when(SampleCache::get).thenReturn(cache);
-            return RiverNetwork.build(Set.of(root), () -> { }, 0).get(root);
+            return RiverNetwork.build(Set.of(root), new FinalizedPaths(), () -> { }, 0, world.seaLevel(), world::classify).get(root);
         }
     }
 

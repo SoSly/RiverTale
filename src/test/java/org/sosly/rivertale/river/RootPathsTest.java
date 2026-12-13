@@ -211,7 +211,7 @@ class RootPathsTest {
         assertFalse(NINE.contains(course.getRegion()));
         Watershed watershed = region.watershedAt(course);
         Cell cell = region.cells().get(course).cell();
-        return cell.feature().handler.carve(cell, watershed, new ChunkPos(column), 0).stream()
+        return cell.feature().handler.carve(cell, watershed, new ChunkPos(column), 0, 63).stream()
             .filter(cut -> cut.x() == column.getX() && cut.z() == column.getZ() && cut.water() != null)
             .findFirst().orElseThrow();
     }
@@ -223,7 +223,7 @@ class RootPathsTest {
         }, pos -> region(pos).type(), pos -> cells.containsKey(pos) ? cells.get(pos).flowDirections() : List.of(), pos -> {
             inspectedCells.add(pos);
             return cells.containsKey(pos) ? cells.get(pos) : RiverWorld.land(pos, 100, Feature.NONE, List.of());
-        }, 0, CommonConfig.get().awayStepAllowance()), paths, () -> { });
+        }, 0, CommonConfig.get().awayStepAllowance(), 63), paths, () -> { });
     }
 
     private static Map<RegionPos, RiverRegion> assemble(Set<RegionPos> roots, RiverPreparation.Selection selected,

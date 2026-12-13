@@ -96,7 +96,7 @@ class ConfluenceCarverTest {
     }
 
     private List<CarveProposal> carve(ChunkPos chunk) {
-        return Feature.CONFLUENCE.handler.carve(join, watershed, chunk, 42);
+        return Feature.CONFLUENCE.handler.carve(join, watershed, chunk, 42, 63);
     }
 
     private Cell cell(int x, int z) {

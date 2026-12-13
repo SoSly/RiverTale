@@ -23,7 +23,8 @@ import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.river.RiverRegionCache;
-import org.sosly.rivertale.world.RiverCurrentStorage;
+import org.sosly.rivertale.cell.CellClassifier;
+import org.sosly.rivertale.world.RiverChunkStorage;
 import org.sosly.rivertale.world.RiverCurrents;
 import org.sosly.rivertale.world.RiverShaping;
 
@@ -85,7 +86,7 @@ public class LithosphereGameTest {
         var original = pack.field("sloped_cheese");
         var channelMask = pack.field("river_mask");
         var samples = SampleCache.get().provider();
-        int sea = RiverShaping.getSeaLevel();
+        int sea = RiverShaping.seaLevel(level.getChunkSource().randomState()).orElseThrow();
         int controls = 0;
         int mountainControls = 0;
         int coastControls = 0;
@@ -120,7 +121,7 @@ public class LithosphereGameTest {
             test.assertTrue(actual >= before + bed.minimumRise(), "Native cut was not filled at " + bed);
             var chunk = level.getChunk(x >> 4, z >> 4);
             var ground = new BlockPos(x, actual - 2, z);
-            test.assertTrue(chunk.getBlockState(ground).isSolid() && RiverCurrentStorage.get(chunk).at(ground) == null, "Expected solid bank at " + ground);
+            test.assertTrue(chunk.getBlockState(ground).isSolid() && RiverChunkStorage.currents(chunk).at(ground) == null, "Expected solid bank at " + ground);
             var biome = chunk.getNoiseBiome(x >> 2, actual >> 2, z >> 2);
             test.assertTrue(!biome.is(Biomes.RIVER) && !biome.is(Biomes.FROZEN_RIVER), "Native biome strip survived at " + ground);
         }
@@ -134,7 +135,10 @@ public class LithosphereGameTest {
         ServerLevel level = test.getLevel();
         var source = level.getChunkSource();
         RegionPos region = new RegionPos(new BlockPos(95, 74, -224));
-        var regions = new RiverRegionCache(BiomeManager.obfuscateSeed(level.getSeed()));
+        var state = source.randomState();
+        var classifier = new CellClassifier(RiverShaping.seaLevel(state).orElseThrow(),
+            state.getOrCreateRandomFactory(new ResourceLocation("rivertale", "crater")));
+        var regions = new RiverRegionCache(BiomeManager.obfuscateSeed(level.getSeed()), classifier);
         try {
             var ready = regions.getOrBuild(region);
             for (var flowline : ready.flowlines()) {
@@ -167,7 +171,7 @@ public class LithosphereGameTest {
         for (int x = 5; x <= 14; x++) {
             for (int z = -14; z <= -10; z++) {
                 var chunk = level.getChunk(x, z);
-                RiverCurrents currents = RiverCurrentStorage.get(chunk);
+                RiverCurrents currents = RiverChunkStorage.currents(chunk);
                 if (currents == RiverCurrents.EMPTY) {
                     continue;
                 }

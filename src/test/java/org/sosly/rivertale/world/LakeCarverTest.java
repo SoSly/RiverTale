@@ -128,7 +128,7 @@ class LakeCarverTest {
     }
 
     private static List<CarveProposal> cuts(Map<CellPos, CellData> cells, List<Lake> lakes, ChunkPos chunk, long seed) {
-        List<CarveProposal> cuts = RiverShaping.carveNearby(chunk, CommonConfig.get().carvingSearchRadius(), seed,
+        List<CarveProposal> cuts = RiverShaping.carveNearby(chunk, CommonConfig.get().carvingSearchRadius(), seed, 63,
             pos -> new RiverRegion(new Region(pos, RegionType.INLAND), cells, List.of(), List.of(), lakes), f -> f.handler);
         assertTrue(cuts.stream().allMatch(cut -> cut.x() >> 4 == chunk.x && cut.z() >> 4 == chunk.z));
         return cuts;

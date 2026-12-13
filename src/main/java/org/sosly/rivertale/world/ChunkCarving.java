@@ -25,13 +25,13 @@ final class ChunkCarving {
         apply(chunk, pos, proposals, ground, null, null, null, null, null);
     }
 
-    static RiverCurrents applyWet(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
-                                  @Nullable RiverBiomes riverBiomes) {
+    static RiverChunkData applyWet(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
+                                   @Nullable RiverBiomes riverBiomes) {
         return applyWet(chunk, pos, proposals, ground, riverBiomes, List.of());
     }
 
-    static RiverCurrents applyWet(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
-                                  @Nullable RiverBiomes riverBiomes, List<BlockPos> impacts) {
+    static RiverChunkData applyWet(ChunkAccess chunk, ChunkPos pos, List<CarveProposal> proposals, BlockState ground,
+                                   @Nullable RiverBiomes riverBiomes, List<BlockPos> impacts) {
         ChunkWaterPlacement water = new ChunkWaterPlacement(chunk);
         impacts.forEach(water::addImpact);
         RiverCarverProtection.Builder protection = new RiverCarverProtection.Builder(chunk);
@@ -41,7 +41,7 @@ final class ChunkCarving {
         lush.save();
         protection.save();
         CaveBankTerrain.captureIfSupported(chunk, water.tunnelColumns(), reserved);
-        return water.currents();
+        return water.data();
     }
 
     static void previewSurfaceChannels(ChunkAccess chunk, List<CarveProposal> proposals, BlockState ground,

@@ -8,6 +8,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.levelgen.RandomState;
 import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellTag;
@@ -46,8 +47,9 @@ public class DebugCommand {
 
     private static void sendRiverDebugInfo(ServerPlayer player, BlockPos pos) {
         CellPos cellPos = new CellPos(pos);
-        Cell cell = RiverShaping.preclassify(cellPos);
-        RiverRegion region = RiverShaping.getReady(cellPos.getRegion(), player.serverLevel().getChunkSource().randomState());
+        RandomState state = player.serverLevel().getChunkSource().randomState();
+        Cell cell = RiverShaping.preclassify(cellPos, state);
+        RiverRegion region = RiverShaping.getReady(cellPos.getRegion(), state);
         Watershed watershed = region == null ? null : region.watershedAt(cellPos);
         CellData data = region == null ? null : region.cells().get(cellPos);
         Cell classified = data == null ? cell : data.cell();

@@ -9,6 +9,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.function.Function;
+import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.metric.Store;
 import org.sosly.rivertale.metric.Timer;
@@ -27,8 +30,8 @@ public final class FlowlinePreparation {
         this.search = new UpstreamSearch(tracer);
     }
 
-    public static Result prepare(Region region) {
-        return prepare(region, new FlowlineTracer(RiverPreparation.prepare(Set.of(region.pos()))));
+    public static Result prepare(Region region, int seaLevel, Function<CellPos, Cell> classify) {
+        return prepare(region, new FlowlineTracer(RiverPreparation.prepare(Set.of(region.pos()), seaLevel, classify)));
     }
 
     static Result prepare(Region region, FlowlineTracer tracer) {

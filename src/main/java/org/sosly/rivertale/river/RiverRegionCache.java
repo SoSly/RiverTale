@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.BiFunction;
 import org.sosly.rivertale.RiverTale;
+import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.core.RegionPos;
 
 public final class RiverRegionCache {
@@ -25,8 +26,9 @@ public final class RiverRegionCache {
     private final Builder builder;
     private volatile Generation generation = new Generation(CompletableFuture.completedFuture(null));
 
-    public RiverRegionCache(long meanderSeed) {
-        builder = (roots, paths, checkCancelled) -> RiverNetwork.build(roots, paths, checkCancelled, meanderSeed);
+    public RiverRegionCache(long meanderSeed, CellClassifier classifier) {
+        builder = (roots, paths, checkCancelled) -> RiverNetwork.build(roots, paths, checkCancelled, meanderSeed,
+            classifier.seaLevel(), classifier::preclassify);
     }
 
     RiverRegionCache(BiFunction<Set<RegionPos>, Runnable, Map<RegionPos, RiverRegion>> builder) {

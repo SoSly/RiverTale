@@ -15,12 +15,18 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellTag;
-import org.sosly.rivertale.cell.feature.CourseCarver.LandingProfile;
-import org.sosly.rivertale.cell.feature.CourseCarver.WetColumn;
+import org.sosly.rivertale.cell.CourseDrop;
+import org.sosly.rivertale.river.CellCrossings;
+import org.sosly.rivertale.river.CourseMeander;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.terrain.ChannelSection;
+import org.sosly.rivertale.terrain.CourseCarver;
+import org.sosly.rivertale.terrain.CourseCarver.LandingProfile;
+import org.sosly.rivertale.terrain.CourseCarver.WetColumn;
+import org.sosly.rivertale.terrain.SteepFace;
 
 public class Waterfall implements FeatureHandler {
     private static final double FALL_WIDTH = 2;
@@ -41,8 +47,8 @@ public class Waterfall implements FeatureHandler {
     }
 
     @Override
-    public List<CarveProposal> carve(Cell cell, Watershed watershed, ChunkPos chunk, long meanderSeed) {
-        List<CarveProposal> cuts = carveCourse(cell, watershed, chunk, meanderSeed);
+    public List<CarveProposal> carve(Cell cell, Watershed watershed, ChunkPos chunk, long meanderSeed, int seaLevel) {
+        List<CarveProposal> cuts = carveCourse(cell, watershed, chunk, meanderSeed, seaLevel);
         if (watershed.tags(cell.pos()).contains(CellTag.SWALLET)) {
             return cuts.stream().map(cut -> markUnderground(cell, cut)).toList();
         }
@@ -55,13 +61,13 @@ public class Waterfall implements FeatureHandler {
         return result;
     }
 
-    private List<CarveProposal> carveCourse(Cell cell, Watershed watershed, ChunkPos chunk, long meanderSeed) {
+    private List<CarveProposal> carveCourse(Cell cell, Watershed watershed, ChunkPos chunk, long meanderSeed, int seaLevel) {
         OptionalDouble poolEnd = watershed.plungePoolEnd(cell.pos());
         if (poolEnd.isEmpty()) {
-            return CourseCarver.carve(this, cell, watershed, chunk, meanderSeed);
+            return CourseCarver.carve(this, cell, watershed, chunk, meanderSeed, seaLevel);
         }
         LandingProfile landing = poolShape(poolEnd.getAsDouble(), meanderSeed ^ cell.pos().toLong());
-        return CourseCarver.carve(this, cell, watershed, chunk, meanderSeed, landing, POOL_SEARCH_REACH);
+        return CourseCarver.carve(this, cell, watershed, chunk, meanderSeed, seaLevel, landing, POOL_SEARCH_REACH);
     }
 
     private static CarveProposal markUnderground(Cell cell, CarveProposal cut) {

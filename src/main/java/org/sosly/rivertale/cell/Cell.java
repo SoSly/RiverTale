@@ -11,7 +11,6 @@ import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.density.DensityField;
 import org.sosly.rivertale.density.Sample;
 import org.sosly.rivertale.density.SampleCache;
-import org.sosly.rivertale.world.RiverShaping;
 
 public record Cell(
     CellPos pos,
@@ -135,8 +134,7 @@ public record Cell(
         return true;
     }
 
-    public boolean isBasin() {
-        int seaLevel = RiverShaping.getSeaLevel();
+    public boolean isBasin(int seaLevel) {
         SampleCache cache = SampleCache.get();
         for (ChunkPos pos : samplePositions) {
             if (!cache.provider().isInlandWater(cache.getOrCompute(pos), seaLevel)) {

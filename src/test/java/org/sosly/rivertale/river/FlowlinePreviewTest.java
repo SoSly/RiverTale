@@ -34,6 +34,7 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.network.NetworkRegistry;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellCache;
+import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.cell.CellType;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.client.ClientRegionCache;
@@ -43,6 +44,9 @@ import org.sosly.rivertale.config.SourceConfig;
 import org.sosly.rivertale.command.VisCommand;
 import org.sosly.rivertale.networking.Message;
 import org.sosly.rivertale.networking.Network;
+import org.sosly.rivertale.networking.RegionPacket;
+import org.sosly.rivertale.networking.RiverPreviewEncoding;
+import org.sosly.rivertale.networking.VisTogglePacket;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.density.DensityField;
@@ -55,13 +59,13 @@ import org.sosly.rivertale.region.Region;
 import org.sosly.rivertale.region.RegionCache;
 import org.sosly.rivertale.region.RegionTypeCache;
 import org.sosly.rivertale.world.RiverShaping;
+import org.sosly.rivertale.world.RiverWorldFixture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -74,12 +78,13 @@ class FlowlinePreviewTest {
     private CommonConfig originalConfig;
     private final CellPos source = new CellPos(1, 2);
     private RandomState randomState;
+    private RiverWorldFixture worlds;
+    private CellClassifier classifier;
 
     @BeforeEach
     void setUp() {
         originalConfig = CommonConfig.get();
         CommonConfig.set(new CommonConfig(8, 1, 1, false, false, 16, 5, 10, SourceConfig.DEFAULT, CacheConfig.DEFAULT));
-        RiverShaping.shutdown();
         RegionCache.shutdown();
         RegionTypeCache.shutdown();
         CellCache.shutdown();
@@ -87,20 +92,22 @@ class FlowlinePreviewTest {
         SampleCache.init(new SlopingTerrain());
         CellCache.init();
         RegionTypeCache.init();
-        RegionCache.init();
-        // Crater classification draws from RiverShaping's random state; never let it pass the chance roll.
+        RegionCache.init(63);
         randomState = mock(RandomState.class);
         PositionalRandomFactory factory = mock(PositionalRandomFactory.class);
         RandomSource neverCrater = mock(RandomSource.class);
         when(neverCrater.nextFloat()).thenReturn(1.0f);
         when(factory.at(anyInt(), anyInt(), anyInt())).thenReturn(neverCrater);
         when(randomState.getOrCreateRandomFactory(any())).thenReturn(factory);
-        RiverShaping.init(63, randomState, 0);
+        classifier = new CellClassifier(63, factory);
+        worlds = new RiverWorldFixture();
+        worlds.bind(randomState);
+        RiverShaping.init(63, randomState, 0, null);
     }
 
     @AfterEach
     void tearDown() {
-        RiverShaping.shutdown();
+        worlds.close();
         RegionCache.shutdown();
         RegionTypeCache.shutdown();
         CellCache.shutdown();
@@ -114,7 +121,7 @@ class FlowlinePreviewTest {
         try {
             assertFalse(CommonConfig.get().enableMetrics());
             RegionPos pos = source.getRegion();
-            assertTrue(RiverNetwork.build(Set.of(pos), () -> { }, 0).containsKey(pos));
+            assertTrue(RiverNetwork.build(Set.of(pos), new FinalizedPaths(), () -> { }, 0, 63, classifier::preclassify).containsKey(pos));
 
             String buildMetric = RiverNetwork.class.getName() + "_build";
             assertEquals(Set.of(buildMetric), Store.timers().keySet());
@@ -162,7 +169,7 @@ class FlowlinePreviewTest {
     @Test
     void upstreamPreparationFindsTheSameDistantSourcesWithColdAndPrewarmedCaches() {
         Region region = RegionCache.get().getOrCompute(source.getRegion());
-        FlowlinePreparation.Result cold = FlowlinePreparation.prepare(region);
+        FlowlinePreparation.Result cold = FlowlinePreparation.prepare(region, 63, classifier::preclassify);
         List<Watershed> coldWatersheds = WatershedBuilder.build(WatershedPreparation.gather(cold));
         CellPos distantSource = new CellPos(-9, 2);
         assertTrue(cold.upstream().containsKey(distantSource.getRegion()));
@@ -179,7 +186,7 @@ class FlowlinePreviewTest {
         for (RegionPos pos : regions) {
             RegionCache.get().getOrCompute(pos);
         }
-        FlowlinePreparation.Result warm = FlowlinePreparation.prepare(RegionCache.get().getOrCompute(source.getRegion()));
+        FlowlinePreparation.Result warm = FlowlinePreparation.prepare(RegionCache.get().getOrCompute(source.getRegion()), 63, classifier::preclassify);
 
         assertEquals(cold.upstream(), warm.upstream());
         List<Watershed> warmWatersheds = WatershedBuilder.build(WatershedPreparation.gather(warm));
@@ -190,7 +197,7 @@ class FlowlinePreviewTest {
     @Test
     void gatheringFromEitherEndProducesTheSameCompleteWatershed() {
         Region root = RegionCache.get().getOrCompute(source.getRegion());
-        List<Watershed> coastal = WatershedBuilder.build(WatershedPreparation.gather(FlowlinePreparation.prepare(root)));
+        List<Watershed> coastal = WatershedBuilder.build(WatershedPreparation.gather(FlowlinePreparation.prepare(root, 63, classifier::preclassify)));
         CellPos distant = new CellPos(-9, 2);
         Watershed fromCoast = coastal.stream().filter(watershed -> watershed.contains(distant)).findFirst().orElseThrow();
         RegionCache.get().clear();
@@ -198,7 +205,7 @@ class FlowlinePreviewTest {
         CellCache.get().clear();
         SampleCache.get().clear();
         Region upstream = RegionCache.get().getOrCompute(distant.getRegion());
-        List<Watershed> inland = WatershedBuilder.build(WatershedPreparation.gather(FlowlinePreparation.prepare(upstream)));
+        List<Watershed> inland = WatershedBuilder.build(WatershedPreparation.gather(FlowlinePreparation.prepare(upstream, 63, classifier::preclassify)));
         Watershed fromInland = inland.stream().filter(watershed -> watershed.contains(distant)).findFirst().orElseThrow();
 
         assertEquals(topology(List.of(fromCoast)), topology(List.of(fromInland)));
@@ -250,12 +257,12 @@ class FlowlinePreviewTest {
             Map<CellPos, Set<CellPos>> sentLinks = new HashMap<>();
             Set<CellPos> sentOutlets = new HashSet<>();
             for (Message message : messages) {
-                if (!(message instanceof Region.Packet packet)) {
+                if (!(message instanceof RegionPacket packet)) {
                     continue;
                 }
                 FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
                 try {
-                    Region.Packet.encode(packet, buffer);
+                    RegionPacket.encode(packet, buffer);
                     ClientRegionCache.Region region = ClientRegionCache.Region.decode(buffer.readNbt());
                     region.edges().forEach(edge -> sentLinks.computeIfAbsent(edge.from(), key -> new HashSet<>()).add(edge.to()));
                     region.outlets().forEach(outlet -> sentOutlets.add(outlet.pos()));
@@ -279,16 +286,16 @@ class FlowlinePreviewTest {
             messages.clear();
             tick(server, 26);
             assertEquals(readyRegionCount(next), messages.size());
-            assertTrue(messages.stream().allMatch(Region.Packet.class::isInstance));
+            assertTrue(messages.stream().allMatch(RegionPacket.class::isInstance));
 
             messages.clear();
             VisCommand.register().build().getCommand().run(context);
             assertFalse(VisCommand.isEnabled(player));
             assertEquals(1, messages.size());
-            VisCommand.TogglePacket toggle = (VisCommand.TogglePacket) messages.get(0);
+            VisTogglePacket toggle = (VisTogglePacket) messages.get(0);
             FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
             try {
-                VisCommand.TogglePacket.encode(toggle, buffer);
+                VisTogglePacket.encode(toggle, buffer);
                 assertEquals(0, buffer.readInt());
             } finally {
                 buffer.release();
@@ -313,7 +320,7 @@ class FlowlinePreviewTest {
         assertTrue(sourceWatershed.upstream(source).isEmpty());
         assertTrue(CellCache.get().getOrCompute(source).hasInflowingNeighbor());
         assertEquals(Feature.SNOWMELT, ready.cells().get(source).feature());
-        ClientRegionCache.Region preview = ClientRegionCache.Region.decode(ready.encode());
+        ClientRegionCache.Region preview = ClientRegionCache.Region.decode(RiverPreviewEncoding.encode(ready));
         assertTrue(preview.cells().stream().anyMatch(cell -> cell.feature().type == CellType.COURSE));
         assertTrue(preview.cells().stream().anyMatch(cell -> !cell.tags().isEmpty()));
         for (ClientRegionCache.Cell cell : preview.cells()) {
@@ -366,12 +373,12 @@ class FlowlinePreviewTest {
     }
 
     private void awaitNeighborhood(RegionPos center) {
-        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
-            while (center.neighborhood().stream().anyMatch(pos -> RiverShaping.getReady(pos, randomState) == null)
-                && !Thread.currentThread().isInterrupted()) {
-                LockSupport.parkNanos(1_000_000);
-            }
-        });
+        int expected = center.neighborhood().size();
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (readyRegionCount(center) < expected && System.nanoTime() < deadline) {
+            LockSupport.parkNanos(1_000_000);
+        }
+        assertEquals(expected, readyRegionCount(center), "River preview did not prepare its neighborhood");
     }
 
     private void shape(CellPos cell) {
@@ -386,7 +393,7 @@ class FlowlinePreviewTest {
     }
 
     private List<Flowline> preparedPreview(Region region) {
-        PreparedRiverData data = RiverPreparation.prepare(Set.of(region.pos()));
+        PreparedRiverData data = RiverPreparation.prepare(Set.of(region.pos()), 63, classifier::preclassify);
         return SourceTrace.trace(region, new FlowlineTracer(data));
     }
 

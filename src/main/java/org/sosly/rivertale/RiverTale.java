@@ -11,7 +11,7 @@ import net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import org.slf4j.Logger;
 import org.sosly.rivertale.config.CommonConfig;
-import org.sosly.rivertale.event.RiverCurrentEvents;
+import org.sosly.rivertale.event.RiverChunkDataEvents;
 import org.sosly.rivertale.event.ServerLifecycleHandler;
 import org.sosly.rivertale.networking.Network;
 
@@ -32,7 +32,7 @@ public class RiverTale {
         modEventBus.addListener(this::onLoadComplete);
 
         MinecraftForge.EVENT_BUS.register(new ServerLifecycleHandler());
-        MinecraftForge.EVENT_BUS.register(new RiverCurrentEvents());
+        MinecraftForge.EVENT_BUS.register(new RiverChunkDataEvents());
     }
 
     private void setup(final FMLCommonSetupEvent event) {

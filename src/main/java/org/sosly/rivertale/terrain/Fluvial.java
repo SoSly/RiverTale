@@ -17,7 +17,7 @@ public final class Fluvial {
     private Fluvial() {
     }
 
-    public static List<Boundary> boundaries(RegionPos region, CellCache cellCache) {
+    public static List<Boundary> boundaries(RegionPos region, CellCache cellCache, int seaLevel) {
         Timer.Record timer = Store.getTimer(Fluvial.class, "boundaries").start();
         List<Boundary> boundaries = new ArrayList<>();
 
@@ -29,7 +29,7 @@ public final class Fluvial {
                 CellPos cellPos = new CellPos(minCell.x() + x, minCell.z() + z);
                 Cell cell = cellCache.getOrCompute(cellPos);
 
-                if (cell.isBasin()) {
+                if (cell.isBasin(seaLevel)) {
                     continue;
                 }
 
@@ -37,7 +37,7 @@ public final class Fluvial {
                     CellPos neighborPos = cellPos.relative(dir);
                     Cell neighbor = cellCache.getOrCompute(neighborPos);
 
-                    if (neighbor.isBasin()) {
+                    if (neighbor.isBasin(seaLevel)) {
                         boundaries.add(new Boundary(cellPos, neighborPos, BoundaryType.BASIN));
                     }
                 }

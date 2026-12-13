@@ -3,26 +3,23 @@ package org.sosly.rivertale.cell.feature;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.config.SourceConfig;
 import org.sosly.rivertale.river.RiverSpline;
-import org.sosly.rivertale.river.Watershed;
+import org.sosly.rivertale.river.SourceChannel;
 import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
 import org.sosly.rivertale.world.RiverCurrents;
-import org.sosly.rivertale.world.RiverShaping;
 
 public class Crater implements SourceFeature {
-    private static final ResourceLocation CRATER_RANDOM = new ResourceLocation("rivertale", "crater");
-
     @Override
-    public boolean classify(Cell cell, Watershed watershed) {
+    public boolean classifyTerrain(Cell cell, CellClassifier classifier) {
         SourceConfig config = CommonConfig.get().sources();
         if (cell.averageEstimatedTerrainHeight() < config.craterMinHeight()) {
             return false;
@@ -33,9 +30,7 @@ public class Crater implements SourceFeature {
         if (cell.averageTemperature() < config.craterMinTemperature()) {
             return false;
         }
-        RandomSource random = RiverShaping.getRandomState()
-            .getOrCreateRandomFactory(CRATER_RANDOM)
-            .at(cell.pos().getMiddleBlockX(), 0, cell.pos().getMiddleBlockZ());
+        RandomSource random = classifier.craterRandom().at(cell.pos().getMiddleBlockX(), 0, cell.pos().getMiddleBlockZ());
         return random.nextFloat() < config.craterChance();
     }
 

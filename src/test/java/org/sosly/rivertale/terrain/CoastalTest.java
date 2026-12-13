@@ -59,7 +59,7 @@ class CoastalTest {
         RegionPos region = new RegionPos(0, 0);
         mockCellCache(pos -> createOceanCell(pos));
 
-        List<Boundary> boundaries = Coastal.boundaries(region, cellCache);
+        List<Boundary> boundaries = Coastal.boundaries(region, cellCache, 63);
 
         assertTrue(boundaries.isEmpty());
     }
@@ -69,7 +69,7 @@ class CoastalTest {
         RegionPos region = new RegionPos(0, 0);
         mockCellCache(pos -> createLandCell(pos));
 
-        List<Boundary> boundaries = Coastal.boundaries(region, cellCache);
+        List<Boundary> boundaries = Coastal.boundaries(region, cellCache, 63);
 
         assertTrue(boundaries.isEmpty());
     }
@@ -86,7 +86,7 @@ class CoastalTest {
             return createLandCell(pos);
         });
 
-        List<Boundary> boundaries = Coastal.boundaries(region, cellCache);
+        List<Boundary> boundaries = Coastal.boundaries(region, cellCache, 63);
 
         assertEquals(oceanEdgesAlongColumn(minCell, boundaryCellX), Set.copyOf(boundaries));
         assertEquals(CommonConfig.get().cellsPerRegion(), boundaries.size());
@@ -103,7 +103,7 @@ class CoastalTest {
             return createLandCell(pos);
         });
 
-        List<Boundary> boundaries = Coastal.boundaries(region, cellCache);
+        List<Boundary> boundaries = Coastal.boundaries(region, cellCache, 63);
 
         assertEquals(basinEdges(basinPos), Set.copyOf(boundaries));
         assertEquals(4, boundaries.size());
@@ -125,7 +125,7 @@ class CoastalTest {
             return createLandCell(pos);
         });
 
-        List<Boundary> boundaries = Coastal.boundaries(region, cellCache);
+        List<Boundary> boundaries = Coastal.boundaries(region, cellCache, 63);
 
         Set<Boundary> expected = new HashSet<>(oceanEdgesAlongColumn(minCell, boundaryCellX));
         expected.addAll(basinEdges(basinPos));
@@ -145,7 +145,7 @@ class CoastalTest {
             return createOceanCell(pos);
         });
 
-        List<Boundary> boundaries = Coastal.boundaries(region, cellCache);
+        List<Boundary> boundaries = Coastal.boundaries(region, cellCache, 63);
 
         long boundariesForPeninsula = boundaries.stream()
             .filter(b -> b.land().equals(peninsulaCell))

@@ -6,8 +6,6 @@ import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 import org.sosly.rivertale.RiverTale;
-import org.sosly.rivertale.command.VisCommand;
-import org.sosly.rivertale.region.Region;
 
 public class Network {
     private static final String PROTOCOL_VERSION = "8";
@@ -22,22 +20,22 @@ public class Network {
 
     public static void register() {
         CHANNEL.registerMessage(packetId++,
-            Region.Packet.class,
-            Region.Packet::encode,
-            Region.Packet::decode,
-            Region.Packet::handle);
+            RegionPacket.class,
+            RegionPacket::encode,
+            RegionPacket::decode,
+            RegionPacket::handle);
 
         CHANNEL.registerMessage(packetId++,
-            VisCommand.TogglePacket.class,
-            VisCommand.TogglePacket::encode,
-            VisCommand.TogglePacket::decode,
-            VisCommand.TogglePacket::handle);
+            VisTogglePacket.class,
+            VisTogglePacket::encode,
+            VisTogglePacket::decode,
+            VisTogglePacket::handle);
 
         CHANNEL.registerMessage(packetId++,
-            VisCommand.ClearPacket.class,
-            VisCommand.ClearPacket::encode,
-            VisCommand.ClearPacket::decode,
-            VisCommand.ClearPacket::handle);
+            VisClearPacket.class,
+            VisClearPacket::encode,
+            VisClearPacket::decode,
+            VisClearPacket::handle);
     }
 
     public static void sendToPlayer(Message message, ServerPlayer player) {

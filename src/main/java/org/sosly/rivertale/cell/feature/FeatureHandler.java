@@ -7,6 +7,8 @@ import javax.annotation.Nullable;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
+import org.sosly.rivertale.cell.CellClassifier;
+import org.sosly.rivertale.river.CellCrossings;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
@@ -14,8 +16,12 @@ import org.sosly.rivertale.terrain.CarveProposal;
 public interface FeatureHandler {
     boolean classify(Cell cell, @Nullable Watershed watershed);
 
+    default boolean classifyTerrain(Cell cell, CellClassifier classifier) {
+        return classify(cell, null);
+    }
+
     /** Returns proposed bed and bank cuts for columns in the target chunk without changing blocks. */
-    default List<CarveProposal> carve(Cell cell, Watershed watershed, ChunkPos chunk, long meanderSeed) {
+    default List<CarveProposal> carve(Cell cell, Watershed watershed, ChunkPos chunk, long meanderSeed, int seaLevel) {
         return List.of();
     }
 

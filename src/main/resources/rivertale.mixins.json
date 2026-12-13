@@ -8,29 +8,30 @@
     "BiomeMixin",
     "BoatMixin",
     "CarvingMaskAccessor",
-    "ChunkCurrentMixin",
+    "ChunkRiverDataMixin",
     "ChunkDecorationMixin",
     "ChunkGeneratorMixin",
     "ChunkMapMixin",
-    "ChunkPacketCurrentMixin",
+    "ChunkPacketRiverDataMixin",
     "ChunkStatusMixin",
     "ColumnDecoratorMixin",
     "EntityCurrentMixin",
     "FlowingFluidMixin",
-    "LevelChunkCurrentMixin",
+    "LevelChunkRiverDataMixin",
     "LithosphereDensityMixin",
     "LushCaveWriteMixin",
     "NativeRiverBiomeMixin",
     "NaturalSpawnerMixin",
     "NoiseBasedChunkGeneratorMixin",
     "ProtoChunkCarverProtectionMixin",
+    "RandomStateMixin",
     "RuinedPortalPieceMixin",
     "SeagrassFeatureMixin",
     "SinglePoolElementAccessor",
     "StructureStartMixin"
   ],
   "client": [
-    "RenderChunkCurrentMixin"
+    "RenderChunkRiverDataMixin"
   ],
   "injectors": {
     "defaultRequire": 1

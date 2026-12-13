@@ -7,8 +7,8 @@ import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.Vec3;
-import org.sosly.rivertale.world.RiverCurrentStorage;
-import org.sosly.rivertale.world.RiverCurrents;
+import org.sosly.rivertale.world.RiverChunkData;
+import org.sosly.rivertale.world.RiverChunkStorage;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -23,7 +23,7 @@ public abstract class FlowingFluidMixin {
 
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
     private void rivertalePreserveTaperLevel(Level level, BlockPos pos, FluidState state, CallbackInfo ci) {
-        if (state.getType() == Fluids.FLOWING_WATER && RiverCurrentStorage.waterAt(level, pos).holdsTaper(pos, state)) {
+        if (state.getType() == Fluids.FLOWING_WATER && RiverChunkStorage.waterAt(level, pos).tapers().matches(pos, state)) {
             spread(level, pos, state);
             ci.cancel();
         }
@@ -34,11 +34,11 @@ public abstract class FlowingFluidMixin {
         if (state.getType() != Fluids.WATER && state.getType() != Fluids.FLOWING_WATER) {
             return;
         }
-        RiverCurrents water = RiverCurrentStorage.waterAt(blocks, pos);
-        if (!state.isSource() && !water.holdsTaper(pos, state)) {
+        RiverChunkData water = RiverChunkStorage.waterAt(blocks, pos);
+        if (!state.isSource() && !water.tapers().matches(pos, state)) {
             return;
         }
-        Vec3 current = water.at(pos);
+        Vec3 current = water.currents().at(pos);
         if (current != null) {
             cir.setReturnValue(current);
         }

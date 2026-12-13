@@ -9,7 +9,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.client.RiverAudioMix.Layer;
 import org.sosly.rivertale.client.RiverAudioMix.Target;
-import org.sosly.rivertale.world.RiverSoundSources.Kind;
+import org.sosly.rivertale.world.RiverAudioData.Kind;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

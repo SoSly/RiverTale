@@ -103,7 +103,8 @@ class CellTest {
         Cell cell = new Cell(pos, samplePositions);
 
         assertFalse(cell.isOcean());
-        assertTrue(cell.isBasin());
+        assertTrue(cell.isBasin(63));
+        assertFalse(cell.isBasin(56));
     }
 
     @Test
@@ -116,7 +117,7 @@ class CellTest {
         Cell cell = new Cell(pos, samplePositions);
 
         assertTrue(cell.isOcean());
-        assertFalse(cell.isBasin());
+        assertFalse(cell.isBasin(63));
     }
 
     @Test
@@ -131,7 +132,7 @@ class CellTest {
         Cell cell = new Cell(pos, samplePositions);
 
         assertFalse(cell.isOcean());
-        assertFalse(cell.isBasin());
+        assertFalse(cell.isBasin(63));
     }
 
     @Test

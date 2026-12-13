@@ -14,8 +14,8 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.sosly.rivertale.world.RiverCurrentStorage;
-import org.sosly.rivertale.world.RiverCurrents;
+import org.sosly.rivertale.world.RiverChunkData;
+import org.sosly.rivertale.world.RiverChunkStorage;
 
 public final class RiverAdvection {
     private static final double FLOATING_CONTACT = 0.125;
@@ -37,8 +37,8 @@ public final class RiverAdvection {
         if (!isWater(fluid)) {
             return null;
         }
-        RiverCurrents water = RiverCurrentStorage.waterAt(world, pos);
-        return fluid.isSource() || water.holdsTaper(pos, fluid) ? water.velocityAt(pos) : null;
+        RiverChunkData water = RiverChunkStorage.waterAt(world, pos);
+        return fluid.isSource() || water.tapers().matches(pos, fluid) ? water.currents().velocityAt(pos) : null;
     }
 
     public static Vec3 drift(Entity entity) {

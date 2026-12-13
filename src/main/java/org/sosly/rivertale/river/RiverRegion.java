@@ -3,7 +3,6 @@ package org.sosly.rivertale.river;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.core.CellPos;
@@ -12,7 +11,7 @@ import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.region.Region;
 import org.sosly.rivertale.river.Flowline.Lake;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
-import org.sosly.rivertale.world.LakeFloodplain.Fill;
+import org.sosly.rivertale.terrain.LakeFloodplain.Fill;
 
 public record RiverRegion(Region region, Map<CellPos, CellData> cells, List<Flowline> flowlines,
                           List<Watershed> watersheds, List<Lake> lakes, Map<CellPos, Integer> lakeWaterlines,
@@ -74,9 +73,5 @@ public record RiverRegion(Region region, Map<CellPos, CellData> cells, List<Flow
             }
         }
         return null;
-    }
-
-    public CompoundTag encode() {
-        return RiverPreviewEncoding.encode(this);
     }
 }

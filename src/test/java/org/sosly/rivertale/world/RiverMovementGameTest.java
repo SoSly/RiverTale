@@ -51,7 +51,8 @@ public class RiverMovementGameTest {
                 test.setBlock(x, 3, z, Blocks.AIR);
             }
         }
-        entries.forEach((pos, builder) -> RiverCurrentStorage.set(level.getChunk(pos.x, pos.z), builder.build()));
+        entries.forEach((pos, builder) -> RiverChunkStorage.set(level.getChunk(pos.x, pos.z),
+            new RiverChunkData(builder.build(), SurfaceTapers.EMPTY, RiverAudioData.EMPTY)));
         Vec3 slow = Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(2, 1, 1))).add(0, 0.35, 0);
         Vec3 fast = Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(2, 1, 4))).add(0, 0.35, 0);
         ItemEntity item = new ItemEntity(level, slow.x, slow.y, slow.z, new ItemStack(Items.STICK));

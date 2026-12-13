@@ -15,9 +15,11 @@ public class RegionCache {
 
     private final Map<Long, Region> cache;
     private final int capacity;
+    private final int seaLevel;
 
-    private RegionCache(int capacity) {
+    private RegionCache(int capacity, int seaLevel) {
         this.capacity = capacity;
+        this.seaLevel = seaLevel;
         this.cache = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<Long, Region> eldest) {
@@ -26,11 +28,11 @@ public class RegionCache {
         });
     }
 
-    public static synchronized void init() {
+    public static synchronized void init(int seaLevel) {
         if (instance != null) {
             return;
         }
-        instance = new RegionCache(CommonConfig.get().caches().regions());
+        instance = new RegionCache(CommonConfig.get().caches().regions(), seaLevel);
     }
 
     public static RegionCache get() {
@@ -55,7 +57,7 @@ public class RegionCache {
 
         Store.getRatio(RegionCache.class, "hits").failure();
 
-        Region value = Region.create(pos, CellCache.get(), SampleCache.get());
+        Region value = Region.create(pos, CellCache.get(), SampleCache.get(), seaLevel);
         cache.put(key, value);
 
         return value;

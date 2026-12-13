@@ -44,7 +44,7 @@ class RiverSurfaceFreezeTest {
     @Test
     void worldgenSuppressesOnlyMarkedWaterInTheFrozenRiverQuart() {
         WorldGenRegion region = mock(WorldGenRegion.class);
-        ProtoChunk chunk = mock(ProtoChunk.class, withSettings().extraInterfaces(RiverCurrentStorage.class));
+        ProtoChunk chunk = mock(ProtoChunk.class, withSettings().extraInterfaces(RiverChunkStorage.class));
         setUpChunk(chunk, generatedWater());
         when(region.getChunk(-2, 3, ChunkStatus.NOISE, false)).thenReturn(chunk);
 
@@ -60,10 +60,10 @@ class RiverSurfaceFreezeTest {
     void weatherUsesPersistedMetadataInTheAlreadyLoadedChunk() {
         ServerLevel level = mock(ServerLevel.class);
         ServerChunkCache cache = mock(ServerChunkCache.class);
-        LevelChunk chunk = mock(LevelChunk.class, withSettings().extraInterfaces(RiverCurrentStorage.class));
+        LevelChunk chunk = mock(LevelChunk.class, withSettings().extraInterfaces(RiverChunkStorage.class));
         CompoundTag tag = new CompoundTag();
         generatedWater().write(tag);
-        setUpChunk(chunk, RiverCurrents.read(tag));
+        setUpChunk(chunk, RiverChunkData.read(tag));
         when(level.getChunkSource()).thenReturn(cache);
         when(cache.getChunkNow(-2, 3)).thenReturn(chunk);
 
@@ -89,19 +89,19 @@ class RiverSurfaceFreezeTest {
         verifyNoMoreInteractions(region, cache);
     }
 
-    private static RiverCurrents generatedWater() {
+    private static RiverChunkData generatedWater() {
         RiverCurrents.Builder builder = new RiverCurrents.Builder();
         builder.add(MOVING.getX(), MOVING.getY(), MOVING.getZ(), RiverCurrents.heading(new Vec3(1, 0, 0)));
         builder.add(STILL.getX(), STILL.getY(), STILL.getZ(), RiverCurrents.STILL);
         builder.add(WARM_BIOME.getX(), WARM_BIOME.getY(), WARM_BIOME.getZ(), RiverCurrents.STILL);
-        return builder.build();
+        return new RiverChunkData(builder.build(), SurfaceTapers.EMPTY, RiverAudioData.EMPTY);
     }
 
-    private static void setUpChunk(ChunkAccess chunk, RiverCurrents currents) {
+    private static void setUpChunk(ChunkAccess chunk, RiverChunkData data) {
         Registry<Biome> biomes = new MappedRegistry<>(Registries.BIOME, Lifecycle.stable());
         Registry.register(biomes, Biomes.FROZEN_RIVER, mock(Biome.class));
         Registry.register(biomes, Biomes.RIVER, mock(Biome.class));
-        when(((RiverCurrentStorage) chunk).rivertaleGetCurrents()).thenReturn(currents);
+        when(((RiverChunkStorage) chunk).rivertaleGetRiverData()).thenReturn(data);
         when(chunk.getNoiseBiome(-8, 20, 12)).thenReturn(biomes.getHolderOrThrow(Biomes.FROZEN_RIVER));
         when(chunk.getNoiseBiome(-7, 20, 12)).thenReturn(biomes.getHolderOrThrow(Biomes.RIVER));
     }

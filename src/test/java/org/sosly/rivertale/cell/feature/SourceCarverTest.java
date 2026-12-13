@@ -12,6 +12,7 @@ import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.terrain.CourseCarver;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -37,7 +38,7 @@ class SourceCarverTest {
                 int cuts = 0;
                 for (int offset = -1; offset <= 1; offset++) {
                     int row = z + offset;
-                    List<CarveProposal> proposals = handler.carve(cell, watershed, new ChunkPos(x >> 4, row >> 4), 42);
+                    List<CarveProposal> proposals = handler.carve(cell, watershed, new ChunkPos(x >> 4, row >> 4), 42, 63);
                     if (proposals.stream().anyMatch(p -> p.bank() == null && p.face() == null && p.x() == x && p.z() == row
                         && Math.round(p.bedY()) < 80)) {
                         cuts++;
@@ -49,7 +50,7 @@ class SourceCarverTest {
             int x = (int) end.x - 1;
             for (int z = (int) end.z - 1; z <= (int) end.z; z++) {
                 int row = z;
-                List<CarveProposal> proposals = handler.carve(cell, watershed, new ChunkPos(x >> 4, row >> 4), 42);
+                List<CarveProposal> proposals = handler.carve(cell, watershed, new ChunkPos(x >> 4, row >> 4), 42, 63);
                 assertTrue(proposals.stream().anyMatch(p -> p.bank() == null && p.face() == null && p.x() == x && p.z() == row
                     && Math.round(p.bedY()) == 72), feature.name());
             }

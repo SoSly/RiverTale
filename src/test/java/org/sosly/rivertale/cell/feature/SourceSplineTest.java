@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.FlowDirection;
+import org.sosly.rivertale.river.CellCrossings;
 import org.sosly.rivertale.river.RiverSpline;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

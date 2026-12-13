@@ -211,7 +211,7 @@ class PlungePoolTest {
         when(watershed.waterlineSplines(FALLS.pos())).thenReturn(reaches);
         when(watershed.plungePoolEnd(FALLS.pos())).thenReturn(pool);
         when(watershed.channelGrade(FALLS.pos())).thenReturn(grade);
-        return Feature.WATERFALL.handler.carve(FALLS, watershed, chunk, SEED);
+        return Feature.WATERFALL.handler.carve(FALLS, watershed, chunk, SEED, 63);
     }
 
     private static List<Integer> wetRow(OptionalDouble pool, int x) {

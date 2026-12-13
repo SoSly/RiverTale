@@ -9,7 +9,7 @@ import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.Flowline.Lake;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
-import org.sosly.rivertale.world.LakeFloodplain.Fill;
+import org.sosly.rivertale.terrain.LakeFloodplain.Fill;
 
 final class FinalizedPaths {
     private final ConcurrentMap<CellPos, Flowline> evidence = new ConcurrentHashMap<>();

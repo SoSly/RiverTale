@@ -23,6 +23,8 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.config.SourceConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.RegionPos;
+import org.sosly.rivertale.networking.RegionPacket;
+import org.sosly.rivertale.networking.RiverPreviewEncoding;
 import org.sosly.rivertale.region.Region;
 import org.sosly.rivertale.region.RegionType;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
@@ -156,7 +158,7 @@ class WatershedPreviewEncodingTest {
         Cell waterfall = sample(falls, Feature.WATERFALL).cell().withAddedTags(tags);
         cells.put(falls, new CellData(waterfall, height(falls)));
         cells.put(openFalls, sample(openFalls, Feature.WATERFALL));
-        CompoundTag encoded = new RiverRegion(region, cells, List.of(), List.of()).encode();
+        CompoundTag encoded = RiverPreviewEncoding.encode(new RiverRegion(region, cells, List.of(), List.of()));
         ClientRegionCache.Region preview = ClientRegionCache.Region.decode(encoded);
 
         assertEquals(Feature.WATERFALL, cell(preview, falls).feature());
@@ -196,7 +198,7 @@ class WatershedPreviewEncodingTest {
         RiverRegion snapshot = new RiverRegion(region, cells, List.of(), List.of(watershed));
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
-            Region.Packet.encode(new Region.Packet(snapshot.encode()), buffer);
+            RegionPacket.encode(new RegionPacket(snapshot), buffer);
             assertTrue(buffer.readableBytes() < 64 * 1024, "Payload size: " + buffer.readableBytes());
             CommonConfig.set(originalConfig);
             ClientRegionCache.Region decoded = ClientRegionCache.Region.decode(buffer.readNbt());
@@ -240,7 +242,7 @@ class WatershedPreviewEncodingTest {
         RiverSpline first = watershed.waterlineSplines(corner).get(0);
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
-            Region.Packet.encode(new Region.Packet(snapshot.encode()), buffer);
+            RegionPacket.encode(new RegionPacket(snapshot), buffer);
             assertTrue(buffer.readableBytes() < 2 * 1024 * 1024, "Payload size: " + buffer.readableBytes());
             CommonConfig.set(originalConfig);
             ClientRegionCache.Region decoded = ClientRegionCache.Region.decode(buffer.readNbt());
@@ -267,7 +269,7 @@ class WatershedPreviewEncodingTest {
             cells.put(pos, sample(pos, features.getOrDefault(pos, Feature.NONE)));
         }
         RiverRegion result = new RiverRegion(region, cells, flowlines, watersheds);
-        return ClientRegionCache.Region.decode(result.encode());
+        return ClientRegionCache.Region.decode(RiverPreviewEncoding.encode(result));
     }
 
     private static CellData sample(CellPos pos, Feature feature) {

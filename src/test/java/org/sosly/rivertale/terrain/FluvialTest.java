@@ -59,7 +59,7 @@ class FluvialTest {
         RegionPos region = new RegionPos(0, 0);
         mockCellCache(pos -> createLandCell(pos));
 
-        List<Boundary> boundaries = Fluvial.boundaries(region, cellCache);
+        List<Boundary> boundaries = Fluvial.boundaries(region, cellCache, 63);
 
         assertTrue(boundaries.isEmpty());
     }
@@ -70,7 +70,7 @@ class FluvialTest {
         CellPos basinPos = new CellPos(region.getMinCell().x() + 10, region.getMinCell().z() + 10);
         mockCellCache(pos -> pos.equals(basinPos) ? createBasinCell(pos) : createLandCell(pos));
 
-        List<Boundary> boundaries = Fluvial.boundaries(region, cellCache);
+        List<Boundary> boundaries = Fluvial.boundaries(region, cellCache, 63);
 
         assertEquals(expectedBasinEdges(basinPos), Set.copyOf(boundaries));
         assertEquals(4, boundaries.size());
@@ -91,7 +91,7 @@ class FluvialTest {
             return createLandCell(pos);
         });
 
-        List<Boundary> boundaries = Fluvial.boundaries(region, cellCache);
+        List<Boundary> boundaries = Fluvial.boundaries(region, cellCache, 63);
 
         // Land cells touching the ocean (x = 15 -> 16) must not add anything; only the basin's edges remain.
         assertEquals(expectedBasinEdges(basinPos), Set.copyOf(boundaries));

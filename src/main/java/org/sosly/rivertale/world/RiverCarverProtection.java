@@ -64,7 +64,7 @@ public final class RiverCarverProtection {
             RiverTale.LOGGER.debug("Tunnel bank in chunk {} has {} unsupported wet faces and {} unsupported bed columns",
                 chunk.getPos(), cave.unsupportedFaces(), cave.unsupportedBeds());
         }
-        existing.sealBanks(chunk, pos -> RiverCurrentStorage.get(neighbors.apply(pos)), ground, water -> {
+        existing.sealBanks(chunk, pos -> RiverChunkStorage.currents(neighbors.apply(pos)), ground, water -> {
             ChunkPos source = new ChunkPos(water);
             CaveBankTerrain terrain = CaveBankTerrain.get(source.equals(chunk.getPos()) ? chunk : neighbors.apply(source));
             return terrain != null && terrain.tunnel(water.getX(), water.getZ());
@@ -128,7 +128,7 @@ public final class RiverCarverProtection {
 
     private static void forEachWater(ChunkAccess chunk, Function<ChunkPos, RiverCurrents> neighbors, Consumer<BlockPos> consumer) {
         ChunkPos center = chunk.getPos();
-        RiverCurrentStorage.get(chunk).forEachWaterBlock(center, consumer);
+        RiverChunkStorage.currents(chunk).forEachWaterBlock(center, consumer);
         for (Direction direction : Direction.Plane.HORIZONTAL) {
             ChunkPos neighbor = new ChunkPos(center.x + direction.getStepX(), center.z + direction.getStepZ());
             neighbors.apply(neighbor).forEachWaterBlock(neighbor, consumer);

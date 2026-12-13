@@ -8,30 +8,33 @@ import javax.annotation.Nullable;
 import net.minecraft.world.level.ChunkPos;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellCache;
-import org.sosly.rivertale.cell.feature.ChannelSection.Profile;
+import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.config.SourceConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.river.RiverSpline;
-import org.sosly.rivertale.river.Watershed;
+import org.sosly.rivertale.river.SourceChannel;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.terrain.ChannelSection.Profile;
+import org.sosly.rivertale.terrain.CourseCarver;
 
 public class Snowmelt implements SourceFeature {
 
     @Override
-    public boolean classify(Cell cell, Watershed watershed) {
+    public boolean classifyTerrain(Cell cell, CellClassifier classifier) {
         SourceConfig config = CommonConfig.get().sources();
         int height = cell.averageEstimatedTerrainHeight();
-        if (height < config.snowmeltMinHeight() || !isLand(cell) || !isSnowBearing(cell, config)) {
+        int seaLevel = classifier.seaLevel();
+        if (height < config.snowmeltMinHeight() || !isLand(cell, seaLevel) || !isSnowBearing(cell, config)) {
             return false;
         }
 
         int contributors = 0;
         List<Cell> directInflows = new ArrayList<>();
         for (FlowDirection direction : FlowDirection.D8) {
-            Cell inflow = primaryInflow(cell.pos(), height, direction);
+            Cell inflow = primaryInflow(cell.pos(), height, direction, seaLevel);
             if (inflow == null) {
                 continue;
             }
@@ -43,7 +46,7 @@ public class Snowmelt implements SourceFeature {
         for (Cell connector : directInflows) {
             int connectorHeight = connector.averageEstimatedTerrainHeight();
             for (FlowDirection direction : FlowDirection.D8) {
-                Cell inflow = primaryInflow(connector.pos(), connectorHeight, direction);
+                Cell inflow = primaryInflow(connector.pos(), connectorHeight, direction, seaLevel);
                 if (inflow != null && isSnowBearing(inflow, config) && ++contributors == 2) {
                     return true;
                 }
@@ -53,19 +56,19 @@ public class Snowmelt implements SourceFeature {
     }
 
     @Nullable
-    private Cell primaryInflow(CellPos target, int height, FlowDirection direction) {
+    private Cell primaryInflow(CellPos target, int height, FlowDirection direction, int seaLevel) {
         CellCache cache = CellCache.get();
         CellPos pos = target.relative(direction);
         Cell neighbor = cache.getOrCompute(pos);
-        if (neighbor.averageEstimatedTerrainHeight() <= height || !isLand(neighbor)) {
+        if (neighbor.averageEstimatedTerrainHeight() <= height || !isLand(neighbor, seaLevel)) {
             return null;
         }
         List<FlowDirection> arrows = cache.getOrComputeWithFlow(pos).flowDirections();
         return !arrows.isEmpty() && arrows.get(0) == direction.opposite() ? neighbor : null;
     }
 
-    private boolean isLand(Cell cell) {
-        return !cell.isOcean() && !cell.isBasin();
+    private boolean isLand(Cell cell, int seaLevel) {
+        return !cell.isOcean() && !cell.isBasin(seaLevel);
     }
 
     private boolean isSnowBearing(Cell cell, SourceConfig config) {

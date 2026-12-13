@@ -5,13 +5,13 @@ import com.electronwill.nightconfig.toml.TomlParser;
 import java.util.List;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.PositionalRandomFactory;
-import net.minecraft.world.level.levelgen.RandomState;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellCache;
+import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.cell.feature.Crater;
 import org.sosly.rivertale.cell.feature.Seep;
 import org.sosly.rivertale.cell.feature.Snowmelt;
@@ -20,7 +20,6 @@ import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.density.SampleProvider;
-import org.sosly.rivertale.world.RiverShaping;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -32,6 +31,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 class SourceConfigTest {
+    private final CellClassifier classifier = new CellClassifier(63, RandomSource.create(0).forkPositional());
     private CommonConfig original;
     private CommentedConfig data;
     private Cell cell;
@@ -86,12 +86,12 @@ class SourceConfigTest {
         when(cell.averageTemperature()).thenReturn(-0.11);
         try (MockedStatic<CellCache> cache = mockStatic(CellCache.class)) {
             cache.when(CellCache::get).thenReturn(cellCache);
-            assertTrue(handler.classify(cell, null));
+            assertTrue(handler.classifyTerrain(cell, classifier));
             when(cell.averageEstimatedTerrainHeight()).thenReturn(209);
-            assertFalse(handler.classify(cell, null));
+            assertFalse(handler.classifyTerrain(cell, classifier));
             when(cell.averageEstimatedTerrainHeight()).thenReturn(210);
             when(cell.averageTemperature()).thenReturn(-0.1);
-            assertFalse(handler.classify(cell, null));
+            assertFalse(handler.classifyTerrain(cell, classifier));
         }
     }
 
@@ -110,11 +110,11 @@ class SourceConfigTest {
             cache.when(CellCache::get).thenReturn(cellCache);
             int minimumDrop = CommonConfig.get().cellBlocks() / 4;
             when(neighbor.averageEstimatedTerrainHeight()).thenReturn(100 - minimumDrop + 1);
-            assertFalse(handler.classify(cell, null));
+            assertFalse(handler.classifyTerrain(cell, classifier));
             when(neighbor.averageEstimatedTerrainHeight()).thenReturn(100 - minimumDrop);
-            assertTrue(handler.classify(cell, null));
+            assertTrue(handler.classifyTerrain(cell, classifier));
             when(cell.averageRidges()).thenReturn(0.7);
-            assertFalse(handler.classify(cell, null));
+            assertFalse(handler.classifyTerrain(cell, classifier));
         }
     }
 
@@ -123,47 +123,43 @@ class SourceConfigTest {
         Seep handler = new Seep();
         when(cell.averageVegetation()).thenReturn(0.61);
         when(cell.averageErosion()).thenReturn(0.14);
-        assertTrue(handler.classify(cell, null));
+        assertTrue(handler.classifyTerrain(cell, classifier));
         when(cell.averageVegetation()).thenReturn(0.6);
-        assertFalse(handler.classify(cell, null));
+        assertFalse(handler.classifyTerrain(cell, classifier));
         when(cell.averageVegetation()).thenReturn(0.61);
         when(cell.averageErosion()).thenReturn(0.15);
-        assertFalse(handler.classify(cell, null));
+        assertFalse(handler.classifyTerrain(cell, classifier));
     }
 
     @Test
     void cratersUseConfiguredEligibilityAndProbabilityAgainstTheSameRandomDraw() {
         Crater handler = new Crater();
-        RandomState state = mock(RandomState.class);
         PositionalRandomFactory factory = mock(PositionalRandomFactory.class);
         RandomSource random = mock(RandomSource.class);
-        when(state.getOrCreateRandomFactory(any())).thenReturn(factory);
         when(factory.at(anyInt(), anyInt(), anyInt())).thenReturn(random);
         when(random.nextFloat()).thenReturn(0.24f);
         when(cell.pos()).thenReturn(new CellPos(3, 3));
         when(cell.averageEstimatedTerrainHeight()).thenReturn(140);
         when(cell.averageTemperature()).thenReturn(0.35);
-        try (MockedStatic<RiverShaping> shaping = mockStatic(RiverShaping.class)) {
-            shaping.when(RiverShaping::getRandomState).thenReturn(state);
-            assertTrue(handler.classify(cell, null));
-            when(cell.averageEstimatedTerrainHeight()).thenReturn(139);
-            assertFalse(handler.classify(cell, null));
-            when(cell.averageEstimatedTerrainHeight()).thenReturn(140);
-            when(cell.averageTemperature()).thenReturn(0.34);
-            assertFalse(handler.classify(cell, null));
-            when(cell.averageTemperature()).thenReturn(0.35);
-            when(random.nextFloat()).thenReturn(0.25f);
-            assertFalse(handler.classify(cell, null));
-            data.set("sources.craterChance", 0.26);
-            load();
-            assertTrue(handler.classify(cell, null));
-            data.set("sources.craterChance", 0.0);
-            load();
-            assertFalse(handler.classify(cell, null));
-            data.set("sources.craterChance", 1.0);
-            load();
-            assertTrue(handler.classify(cell, null));
-        }
+        CellClassifier craterClassifier = new CellClassifier(63, factory);
+        assertTrue(handler.classifyTerrain(cell, craterClassifier));
+        when(cell.averageEstimatedTerrainHeight()).thenReturn(139);
+        assertFalse(handler.classifyTerrain(cell, craterClassifier));
+        when(cell.averageEstimatedTerrainHeight()).thenReturn(140);
+        when(cell.averageTemperature()).thenReturn(0.34);
+        assertFalse(handler.classifyTerrain(cell, craterClassifier));
+        when(cell.averageTemperature()).thenReturn(0.35);
+        when(random.nextFloat()).thenReturn(0.25f);
+        assertFalse(handler.classifyTerrain(cell, craterClassifier));
+        data.set("sources.craterChance", 0.26);
+        load();
+        assertTrue(handler.classifyTerrain(cell, craterClassifier));
+        data.set("sources.craterChance", 0.0);
+        load();
+        assertFalse(handler.classifyTerrain(cell, craterClassifier));
+        data.set("sources.craterChance", 1.0);
+        load();
+        assertTrue(handler.classifyTerrain(cell, craterClassifier));
     }
 
     private void load() {

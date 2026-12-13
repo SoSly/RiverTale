@@ -17,7 +17,7 @@ public final class Coastal {
     private Coastal() {
     }
 
-    public static List<Boundary> boundaries(RegionPos region, CellCache cellCache) {
+    public static List<Boundary> boundaries(RegionPos region, CellCache cellCache, int seaLevel) {
         Timer.Record timer = Store.getTimer(Coastal.class, "boundaries").start();
         List<Boundary> boundaries = new ArrayList<>();
 
@@ -29,7 +29,7 @@ public final class Coastal {
                 CellPos cellPos = new CellPos(minCell.x() + x, minCell.z() + z);
                 Cell cell = cellCache.getOrCompute(cellPos);
 
-                if (cell.isOcean() || cell.isBasin()) {
+                if (cell.isOcean() || cell.isBasin(seaLevel)) {
                     continue;
                 }
 
@@ -40,7 +40,7 @@ public final class Coastal {
                     if (neighbor.isOcean()) {
                         boundaries.add(new Boundary(cellPos, neighborPos, BoundaryType.OCEAN));
                     }
-                    if (neighbor.isBasin()) {
+                    if (neighbor.isBasin(seaLevel)) {
                         boundaries.add(new Boundary(cellPos, neighborPos, BoundaryType.BASIN));
                     }
                 }

@@ -8,12 +8,15 @@ import java.util.Set;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.RandomState;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellCache;
+import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.cell.feature.FeatureHandler;
 import org.sosly.rivertale.config.CommonConfig;
@@ -53,12 +56,13 @@ class RiverShapingTest {
     private CommonConfig originalConfig;
     private TestSampleProvider provider;
     private RandomState overworldState;
+    private RiverWorldFixture worlds;
+    private CellClassifier classifier;
 
     @BeforeEach
     void setUp() {
         originalConfig = CommonConfig.get();
         CommonConfig.set(new CommonConfig(8, 1, 1, false, false, 16, 5, 10, SourceConfig.DEFAULT, CacheConfig.DEFAULT));
-        RiverShaping.shutdown();
         SampleCache.shutdown();
         CellCache.shutdown();
         RegionCache.shutdown();
@@ -67,13 +71,18 @@ class RiverShapingTest {
         SampleCache.init(provider);
         CellCache.init();
         RegionTypeCache.init();
-        RegionCache.init();
+        RegionCache.init(78);
         overworldState = mock(RandomState.class);
+        var craterRandom = RandomSource.create(0).forkPositional();
+        when(overworldState.getOrCreateRandomFactory(new ResourceLocation("rivertale", "crater"))).thenReturn(craterRandom);
+        classifier = new CellClassifier(78, craterRandom);
+        worlds = new RiverWorldFixture();
+        worlds.bind(overworldState);
     }
 
     @AfterEach
     void tearDown() {
-        RiverShaping.shutdown();
+        worlds.close();
         RegionCache.shutdown();
         RegionTypeCache.shutdown();
         CellCache.shutdown();
@@ -83,11 +92,29 @@ class RiverShapingTest {
 
     @Test
     void initializationMakesRtfSeaLevelAvailableBeforeAnyChunk() {
-        RiverShaping.init(78, overworldState, 0);
+        RiverShaping.init(78, overworldState, 0, null);
 
-        assertEquals(78, RiverShaping.getSeaLevel());
-        assertSame(overworldState, RiverShaping.getRandomState());
+        assertEquals(78, RiverShaping.seaLevel(overworldState).orElseThrow());
+        verify(overworldState).getOrCreateRandomFactory(new ResourceLocation("rivertale", "crater"));
         assertTrue(RiverShaping.isActive(overworldState));
+    }
+
+    @Test
+    void shuttingDownOneRandomStateDoesNotDetachAnother() {
+        RandomState otherState = mock(RandomState.class);
+        worlds.bind(otherState);
+        when(otherState.getOrCreateRandomFactory(new ResourceLocation("rivertale", "crater")))
+            .thenReturn(RandomSource.create(1).forkPositional());
+        RiverShaping.init(78, overworldState, 0, null);
+        RiverShaping.init(64, otherState, 1, null);
+
+        assertEquals(78, RiverShaping.seaLevel(overworldState).orElseThrow());
+        assertEquals(64, RiverShaping.seaLevel(otherState).orElseThrow());
+        RiverShaping.shutdown(overworldState);
+
+        assertFalse(RiverShaping.isActive(overworldState));
+        assertTrue(RiverShaping.isActive(otherState));
+        assertEquals(64, RiverShaping.seaLevel(otherState).orElseThrow());
     }
 
     @Test
@@ -100,18 +127,18 @@ class RiverShapingTest {
 
     @Test
     void foreignDimensionStateDoesNotSampleOrClassify() {
-        RiverShaping.init(78, overworldState, 0);
+        RiverShaping.init(78, overworldState, 0, null);
 
         shape(chunkAt(CENTER), mock(RandomState.class));
 
         assertNull(CellCache.get().getIfPresent(CENTER));
         assertTrue(provider.requested.isEmpty());
-        assertEquals(78, RiverShaping.getSeaLevel());
+        assertEquals(78, RiverShaping.seaLevel(overworldState).orElseThrow());
     }
 
     @Test
     void activeInlandChunkBuildsRiverDataThatSurvivesTerrainCacheEviction() {
-        RiverShaping.init(78, overworldState, 0);
+        RiverShaping.init(78, overworldState, 0, null);
         assertNull(RiverShaping.getReady(CENTER.getRegion(), overworldState));
 
         ChunkAccess chunk = chunkAt(CENTER);
@@ -123,7 +150,7 @@ class RiverShapingTest {
         assertNotNull(ready);
         assertEquals(Feature.SNOWMELT, ready.cells().get(CENTER).feature());
         assertEquals(180, ready.cells().get(CENTER).height());
-        assertEquals(78, RiverShaping.getSeaLevel());
+        assertEquals(78, RiverShaping.seaLevel(overworldState).orElseThrow());
         RegionCache terrain = RegionCache.get();
         RegionPos pos = CENTER.getRegion();
         Region beforeEviction = terrain.getOrCompute(pos);
@@ -161,9 +188,9 @@ class RiverShapingTest {
         Map<RegionPos, RiverRegion> snapshots = Map.of(west, neighbor, local, empty);
         List<RegionPos> requested = new ArrayList<>();
         FeatureHandler handler = mock(FeatureHandler.class);
-        when(handler.carve(nearRun, watershed, chunk, 42)).thenCallRealMethod();
+        when(handler.carve(nearRun, watershed, chunk, 42, 63)).thenCallRealMethod();
 
-        assertTrue(RiverShaping.carveNearby(chunk, 1, 42, pos -> {
+        assertTrue(RiverShaping.carveNearby(chunk, 1, 42, 63, pos -> {
             requested.add(pos);
             return snapshots.get(pos);
         }, feature -> {
@@ -172,13 +199,13 @@ class RiverShapingTest {
         }).isEmpty());
 
         assertEquals(List.of(west, local), requested);
-        verify(handler).carve(nearRun, watershed, chunk, 42);
+        verify(handler).carve(nearRun, watershed, chunk, 42, 63);
         verifyNoMoreInteractions(handler);
     }
 
     @Test
     void rebuildUsesNewTuningForCellClassification() {
-        RiverShaping.init(78, overworldState, 0);
+        RiverShaping.init(78, overworldState, 0, null);
         RegionPos region = CENTER.getRegion();
         ChunkAccess chunk = chunkAt(CENTER);
         shape(chunk, overworldState);
@@ -199,7 +226,7 @@ class RiverShapingTest {
     @Test
     void oceanChunkRemainsUnclassified() {
         provider.ocean = true;
-        RiverShaping.init(78, overworldState, 0);
+        RiverShaping.init(78, overworldState, 0, null);
 
         shape(chunkAt(CENTER), overworldState);
 
@@ -212,7 +239,7 @@ class RiverShapingTest {
 
     @Test
     void outOfBoundsChunkDoesNotSampleTerrain() {
-        RiverShaping.init(78, overworldState, 0);
+        RiverShaping.init(78, overworldState, 0, null);
 
         shape(chunkAt(new CellPos(2_000_000, 0)), overworldState);
 
@@ -221,14 +248,13 @@ class RiverShapingTest {
 
     @Test
     void shutdownClearsWorldStateAndStopsClassification() {
-        RiverShaping.init(78, overworldState, 0);
-        RiverShaping.shutdown();
+        RiverShaping.init(78, overworldState, 0, null);
+        RiverShaping.shutdown(overworldState);
 
         shape(chunkAt(CENTER), overworldState);
 
         assertFalse(RiverShaping.isActive(overworldState));
-        assertNull(RiverShaping.getRandomState());
-        assertEquals(63, RiverShaping.getSeaLevel());
+        assertTrue(RiverShaping.seaLevel(overworldState).isEmpty());
         assertTrue(provider.requested.isEmpty());
     }
 
@@ -239,9 +265,9 @@ class RiverShapingTest {
         Watershed watershed = Watershed.fromLinks(outlet, Map.of(
             CENTER, cell, cell.relative(FlowDirection.NORTH), cell, cell, outlet));
 
-        assertEquals(Feature.NONE, RiverShaping.preclassify(cell).feature());
-        assertEquals(Feature.CONFLUENCE, RiverShaping.qualify(cell, watershed).feature());
-        assertEquals(Feature.CONFLUENCE, RiverShaping.preclassify(cell).feature());
+        assertEquals(Feature.NONE, classifier.preclassify(cell).feature());
+        assertEquals(Feature.CONFLUENCE, CellClassifier.qualifyWatershed(cell, watershed).feature());
+        assertEquals(Feature.CONFLUENCE, classifier.preclassify(cell).feature());
         assertEquals(Feature.CONFLUENCE, CellCache.get().getIfPresent(cell).feature());
     }
 
@@ -253,13 +279,13 @@ class RiverShapingTest {
         Watershed junction = Watershed.fromLinks(outlet, Map.of(
             UPHILL, CENTER, CENTER.relative(FlowDirection.NORTH), CENTER, CENTER, outlet));
 
-        Cell candidate = RiverShaping.preclassify(CENTER);
+        Cell candidate = classifier.preclassify(CENTER);
         assertEquals(Feature.SNOWMELT, candidate.feature());
         assertTrue(candidate.hasInflowingNeighbor());
-        assertEquals(Feature.SNOWMELT, RiverShaping.qualify(CENTER, headwater).feature());
-        assertEquals(Feature.RUN, RiverShaping.qualify(CENTER, course).feature());
-        assertEquals(Feature.CONFLUENCE, RiverShaping.qualify(CENTER, junction).feature());
-        assertSame(candidate, RiverShaping.preclassify(CENTER));
+        assertEquals(Feature.SNOWMELT, CellClassifier.qualifyWatershed(CENTER, headwater).feature());
+        assertEquals(Feature.RUN, CellClassifier.qualifyWatershed(CENTER, course).feature());
+        assertEquals(Feature.CONFLUENCE, CellClassifier.qualifyWatershed(CENTER, junction).feature());
+        assertSame(candidate, classifier.preclassify(CENTER));
     }
 
     @Test
@@ -270,7 +296,7 @@ class RiverShapingTest {
         Cell candidate = CellCache.get().getOrComputeWithFlow(cell);
         CellCache.get().setFeatureIfNone(candidate.withFeature(Feature.WATERFALL));
 
-        assertEquals(Feature.WATERFALL, RiverShaping.qualify(cell, watershed).feature());
+        assertEquals(Feature.WATERFALL, CellClassifier.qualifyWatershed(cell, watershed).feature());
         assertEquals(Feature.WATERFALL, CellCache.get().setFeatureIfNone(candidate.withFeature(Feature.RUN)).feature());
         assertEquals(Feature.WATERFALL, CellCache.get().getIfPresent(cell).feature());
     }

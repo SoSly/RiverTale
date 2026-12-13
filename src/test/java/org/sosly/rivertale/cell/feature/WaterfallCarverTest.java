@@ -9,11 +9,12 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import org.sosly.rivertale.cell.Cell;
-import org.sosly.rivertale.cell.feature.ChannelSection.Profile;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
+import org.sosly.rivertale.terrain.ChannelSection.Profile;
+import org.sosly.rivertale.terrain.CourseCarver;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -77,9 +78,9 @@ class WaterfallCarverTest {
         when(watershed.waterlineSplines(falls.pos())).thenReturn(List.of(descent));
         when(watershed.flow(falls.pos())).thenReturn(OptionalDouble.of(24));
         ChunkPos chunk = new ChunkPos(0, 0);
-        List<CarveProposal> original = wetAtY(handler.carve(falls, watershed, chunk, 42), 90);
+        List<CarveProposal> original = wetAtY(handler.carve(falls, watershed, chunk, 42, 63), 90);
         when(watershed.channelGrade(falls.pos())).thenReturn(OptionalDouble.of(20));
-        List<CarveProposal> varied = wetAtY(handler.carve(falls, watershed, chunk, 42), 90);
+        List<CarveProposal> varied = wetAtY(handler.carve(falls, watershed, chunk, 42, 63), 90);
         assertTrue(varied.stream().map(CarveProposal::z).distinct().count() < original.stream().map(CarveProposal::z).distinct().count());
         assertTrue(varied.stream().map(BlockColumn::at).distinct().count()
             >= Math.ceil(0.75 * original.stream().map(BlockColumn::at).distinct().count()));
@@ -117,7 +118,7 @@ class WaterfallCarverTest {
     }
 
     private List<CarveProposal> columnAt(BlockPos pos) {
-        return handler.carve(falls, watershed, new ChunkPos(pos), 42).stream()
+        return handler.carve(falls, watershed, new ChunkPos(pos), 42, 63).stream()
             .filter(cut -> cut.x() == pos.getX() && cut.z() == pos.getZ()).toList();
     }
 

@@ -23,8 +23,8 @@ import org.sosly.rivertale.core.Boundary;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.RegionPos;
+import org.sosly.rivertale.networking.WaterlinePreviewData;
 import org.sosly.rivertale.region.RegionType;
-import org.sosly.rivertale.river.WaterlinePreviewData;
 
 @OnlyIn(Dist.CLIENT)
 public class ClientRegionCache {

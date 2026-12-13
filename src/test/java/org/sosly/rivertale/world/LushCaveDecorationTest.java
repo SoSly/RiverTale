@@ -79,8 +79,8 @@ class LushCaveDecorationTest {
         for (BlockPos column : BlockPos.betweenClosed(POS.getBlockAt(2, 0, 3), POS.getBlockAt(11, 0, 12))) {
             cuts.add(CarveProposal.face(column.getX(), column.getZ(), 40, 45).withLushCave());
         }
-        RiverCurrents water = ChunkCarving.applyWet(chunk, POS, cuts, Blocks.STONE.defaultBlockState(), null);
-        chunk.rivertaleSetCurrents(water);
+        RiverChunkData water = ChunkCarving.applyWet(chunk, POS, cuts, Blocks.STONE.defaultBlockState(), null);
+        chunk.rivertaleSetRiverData(water);
         LushCaveFootprint shape = LushCaveFootprint.get(chunk);
         assertNotNull(shape);
         CompoundTag tag = new CompoundTag();
@@ -99,7 +99,7 @@ class LushCaveDecorationTest {
         assertTrue(anyInRoom(chunk, CaveVines::hasGlowBerries));
         assertEquals(Blocks.WATER, chunk.getBlockState(curtain).getBlock());
         assertEquals(Blocks.WATER, chunk.getBlockState(plunge).getBlock());
-        assertEquals(water, chunk.rivertaleGetCurrents());
+        assertEquals(water, chunk.rivertaleGetRiverData());
         assertTrue(chunk.getNoiseBiome(POS.x * 4 + 3, 10, POS.z * 4 + 2).is(Biomes.LUSH_CAVES));
         assertTrue(chunk.getNoiseBiome(POS.x * 4 + 1, 11, POS.z * 4 + 1).is(Biomes.LUSH_CAVES));
         assertTrue(chunk.getNoiseBiome(POS.x * 4 + 1, 13, POS.z * 4 + 1).is(Biomes.PLAINS));
@@ -121,7 +121,7 @@ class LushCaveDecorationTest {
         }
         var stone = Blocks.STONE.defaultBlockState();
         ChunkCarving.applyWet(original, POS, cuts, stone, null);
-        decorated.rivertaleSetCurrents(ChunkCarving.applyWet(decorated, POS, cuts.stream().map(CarveProposal::withLushCave).toList(), stone, null));
+        decorated.rivertaleSetRiverData(ChunkCarving.applyWet(decorated, POS, cuts.stream().map(CarveProposal::withLushCave).toList(), stone, null));
         decorateWithStoneTags(decorated, biomes);
 
         for (BlockPos pos : BlockPos.betweenClosed(POS.getBlockAt(0, 35, 0), POS.getBlockAt(15, 52, 15))) {
@@ -211,10 +211,10 @@ class LushCaveDecorationTest {
         return level;
     }
 
-    private static final class CaveChunk extends ProtoChunk implements LushCaveFootprint.Storage, RiverCurrentStorage {
+    private static final class CaveChunk extends ProtoChunk implements LushCaveFootprint.Storage, RiverChunkStorage {
         @Nullable
         private LushCaveFootprint cave;
-        private RiverCurrents currents = RiverCurrents.EMPTY;
+        private RiverChunkData riverData = RiverChunkData.EMPTY;
 
         CaveChunk(Registry<Biome> biomes) {
             super(POS, UpgradeData.EMPTY, LevelHeightAccessor.create(0, 64), biomes, null);
@@ -233,13 +233,13 @@ class LushCaveDecorationTest {
         }
 
         @Override
-        public RiverCurrents rivertaleGetCurrents() {
-            return currents;
+        public RiverChunkData rivertaleGetRiverData() {
+            return riverData;
         }
 
         @Override
-        public void rivertaleSetCurrents(RiverCurrents currents) {
-            this.currents = currents;
+        public void rivertaleSetRiverData(RiverChunkData data) {
+            riverData = data;
         }
     }
 }

@@ -78,7 +78,7 @@ class CellReportCommandsTest {
         when(context.getSource()).thenReturn(source);
 
         try (MockedStatic<RiverShaping> shaping = mockStatic(RiverShaping.class)) {
-            shaping.when(() -> RiverShaping.preclassify(pos)).thenReturn(sampled);
+            shaping.when(() -> RiverShaping.preclassify(pos, state)).thenReturn(sampled);
             shaping.when(() -> RiverShaping.getReady(pos.getRegion(), state)).thenReturn(region);
             assertEquals(1, command.run(context));
         }

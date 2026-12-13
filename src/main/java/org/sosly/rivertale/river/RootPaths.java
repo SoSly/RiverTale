@@ -14,7 +14,7 @@ import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.terrain.BankProfile;
-import org.sosly.rivertale.world.LakeFloodplain;
+import org.sosly.rivertale.terrain.LakeFloodplain;
 
 final class RootPaths {
     private static final Comparator<CellPos> CELL_ORDER = Comparator.comparingInt(CellPos::x).thenComparingInt(CellPos::z);

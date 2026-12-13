@@ -1,21 +1,13 @@
 package org.sosly.rivertale.region;
 
-import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkEvent;
 import org.sosly.rivertale.cell.CellCache;
-import org.sosly.rivertale.client.ClientRegionCache;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.Boundary;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.density.SampleCache;
-import org.sosly.rivertale.networking.Message;
 import org.sosly.rivertale.terrain.Coastal;
 import org.sosly.rivertale.terrain.Fluvial;
 
@@ -25,11 +17,11 @@ public record Region(RegionPos pos, RegionType type, List<Boundary> boundaries) 
         this(pos, type, List.of());
     }
 
-    static Region create(RegionPos pos, CellCache cellCache, SampleCache sampleCache) {
+    static Region create(RegionPos pos, CellCache cellCache, SampleCache sampleCache, int seaLevel) {
         RegionType type = RegionTypeCache.get().getOrCompute(pos, sampleCache);
         List<Boundary> boundaries = switch (type) {
-            case COASTAL -> Coastal.boundaries(pos, cellCache);
-            case FLUVIAL, INLAND -> Fluvial.boundaries(pos, cellCache);
+            case COASTAL -> Coastal.boundaries(pos, cellCache, seaLevel);
+            case FLUVIAL, INLAND -> Fluvial.boundaries(pos, cellCache, seaLevel);
             default -> List.of();
         };
         return new Region(pos, type, boundaries);
@@ -49,42 +41,5 @@ public record Region(RegionPos pos, RegionType type, List<Boundary> boundaries) 
             }
         }
         return result;
-    }
-
-    public static class Packet extends Message {
-        private CompoundTag data;
-
-        public Packet(CompoundTag data) {
-            this.data = data;
-        }
-
-        public static Packet decode(FriendlyByteBuf buf) {
-            CompoundTag tag = buf.readNbt();
-            if (tag == null) {
-                LogUtils.getLogger().warn("Received null NBT in Region packet");
-                return new Packet(new CompoundTag());
-            }
-            return new Packet(tag);
-        }
-
-        public static void encode(Packet msg, FriendlyByteBuf buf) {
-            buf.writeNbt(msg.data);
-        }
-
-        public static void handle(Packet msg, Supplier<NetworkEvent.Context> ctx) {
-            NetworkEvent.Context context = ctx.get();
-            if (context.getDirection() == NetworkDirection.PLAY_TO_CLIENT) {
-                context.enqueueWork(() -> handleClient(msg.data));
-            }
-            context.setPacketHandled(true);
-        }
-
-        private static void handleClient(CompoundTag data) {
-            if (data.isEmpty()) {
-                return;
-            }
-            ClientRegionCache.Region region = ClientRegionCache.Region.decode(data);
-            ClientRegionCache.get().put(region);
-        }
     }
 }

@@ -10,7 +10,6 @@ import java.util.Set;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import org.mockito.MockedStatic;
-import org.mockito.invocation.InvocationOnMock;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.config.CommonConfig;
@@ -23,9 +22,9 @@ import org.sosly.rivertale.region.RegionCache;
 import org.sosly.rivertale.region.RegionExplorer;
 import org.sosly.rivertale.region.RegionType;
 import org.sosly.rivertale.region.RegionTypeCache;
-import org.sosly.rivertale.world.RiverShaping;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -34,11 +33,9 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 /**
- * Fakes the providers beneath {@link RiverPreparation#prepare(Set)} so tests build prepared
- * river data through the production entry point. Regions come from {@link RegionCache}, working sets from
- * {@link RegionExplorer#discover(BlockPos)} and cells from {@link RiverShaping#preclassify(CellPos)}. Other
- * {@link RiverShaping} calls run for real unless a sea level is set. Source cells keep their flow and height but
- * are classified as {@link Feature#SNOWMELT}. Unless a test supplies its own loader, every cell is plain land from
+ * Fakes regions and working sets beneath river preparation and supplies a test cell classifier.
+ * Source cells keep their flow and height but are classified as {@link Feature#SNOWMELT}.
+ * Unless a test supplies its own loader, every cell is plain land from
  * {@link #land(CellPos, int, Feature, List)} at {@link #LAND_HEIGHT} with no flow.
  */
 final class RiverWorld implements AutoCloseable {
@@ -53,10 +50,9 @@ final class RiverWorld implements AutoCloseable {
     private final MockedStatic<RegionCache> cache;
     private final MockedStatic<RegionTypeCache> typeCache;
     private final MockedStatic<RegionExplorer> explorer;
-    private final MockedStatic<RiverShaping> shaping;
     private Function<RegionPos, Collection<Region>> discovered = pos -> regions.values();
     private Function<CellPos, Cell> cells = pos -> land(pos, LAND_HEIGHT, Feature.NONE, List.of());
-    private Integer seaLevel;
+    private int seaLevel = 63;
 
     RiverWorld() {
         RegionCache regionCache = mock(RegionCache.class);
@@ -73,7 +69,6 @@ final class RiverWorld implements AutoCloseable {
         explorer.when(() -> RegionExplorer.discover(any(BlockPos.class)))
             .thenAnswer(call -> new LinkedHashSet<>(discovered.apply(new RegionPos((BlockPos) call.getArgument(0)))));
         explorer.when(() -> RegionExplorer.downstream(any(), any(), any(), any())).thenCallRealMethod();
-        shaping = mockStatic(RiverShaping.class, this::shape);
     }
 
     /**
@@ -82,7 +77,7 @@ final class RiverWorld implements AutoCloseable {
     static Cell land(CellPos pos, int height, Feature feature, List<FlowDirection> directions) {
         Cell cell = spy(new Cell(pos, Set.of(), List.copyOf(directions), feature));
         doReturn(false).when(cell).isOcean();
-        doReturn(false).when(cell).isBasin();
+        doReturn(false).when(cell).isBasin(anyInt());
         doReturn(height).when(cell).averageEstimatedTerrainHeight();
         return cell;
     }
@@ -114,35 +109,27 @@ final class RiverWorld implements AutoCloseable {
         seaLevel = level;
     }
 
+    int seaLevel() {
+        return seaLevel;
+    }
+
     FlowlineTracer prepare(RegionPos center, CellPos... traced) {
         sources.clear();
         sources.addAll(List.of(traced));
         Set<RegionPos> visible = new LinkedHashSet<>(regions.keySet());
         visible.add(center);
         sources.forEach(pos -> visible.add(pos.getRegion()));
-        return new FlowlineTracer(RiverPreparation.prepare(visible));
+        return new FlowlineTracer(RiverPreparation.prepare(visible, seaLevel, this::classify));
     }
 
     @Override
     public void close() {
-        shaping.close();
         explorer.close();
         typeCache.close();
         cache.close();
     }
 
-    private Object shape(InvocationOnMock call) throws Throwable {
-        String method = call.getMethod().getName();
-        if (method.equals("preclassify")) {
-            return classify(call.getArgument(0));
-        }
-        if (method.equals("getSeaLevel") && seaLevel != null) {
-            return seaLevel;
-        }
-        return call.callRealMethod();
-    }
-
-    private Cell classify(CellPos pos) {
+    Cell classify(CellPos pos) {
         Cell cell = cells.apply(pos);
         if (!sources.contains(pos)) {
             return cell;
