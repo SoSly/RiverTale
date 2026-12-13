@@ -117,7 +117,9 @@ public class LithosphereGameTest {
             test.assertTrue(before < sea - 1 && channelMask.compute(point) < 0.5, "Expected a submerged native channel at " + bed);
             var source = level.getChunkSource();
             int actual = source.getGenerator().getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, source.randomState()) - 1;
-            test.assertTrue(actual >= sea && Math.abs(samples.estimatedHeight(x, z) - actual) <= 2, "Expected dry terrain at " + bed);
+            int predicted = samples.estimatedHeight(x, z);
+            test.assertTrue(actual >= sea && Math.abs(predicted - actual) <= 2,
+                "Expected dry terrain at " + bed + " (native=" + before + ", actual=" + actual + ", predicted=" + predicted + ")");
             test.assertTrue(actual >= before + bed.minimumRise(), "Native cut was not filled at " + bed);
             var chunk = level.getChunk(x >> 4, z >> 4);
             var ground = new BlockPos(x, actual - 2, z);

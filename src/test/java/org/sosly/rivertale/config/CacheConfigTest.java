@@ -3,6 +3,7 @@ package org.sosly.rivertale.config;
 import com.electronwill.nightconfig.core.CommentedConfig;
 import com.electronwill.nightconfig.toml.TomlParser;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -140,7 +141,7 @@ class CacheConfigTest {
 
     private ClientRegionCache.Region clientRegion(int x) {
         return new ClientRegionCache.Region(new RegionPos(x, 0), RegionType.OCEANIC,
-            List.of(), List.of(), List.of(), List.of(), List.of());
+            List.of(), List.of(), List.of(), List.of(), List.of(), Map.of(), CommonConfig.get().grid());
     }
 
     private void shutdown() {

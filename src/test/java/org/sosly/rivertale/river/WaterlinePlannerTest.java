@@ -120,7 +120,7 @@ class WaterlinePlannerTest {
         Region region = new Region(falls.getRegion(), RegionType.FLUVIAL);
         RiverRegion view = new RiverRegion(region, classified, List.of(), List.of(watershed));
         CompoundTag encoded = WaterlinePreviewData.encode(view);
-        List<List<Vec3>> preview = WaterlinePreviewData.decode(encoded, region.pos(), CommonConfig.get().cellsPerRegion()).get(falls);
+        List<List<Vec3>> preview = WaterlinePreviewData.decode(encoded, region.pos(), CommonConfig.get().grid()).get(falls);
         List<Vec3> last = preview.get(preview.size() - 1);
         assertEquals(exit, last.get(last.size() - 1));
     }

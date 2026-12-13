@@ -18,9 +18,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 class SurfaceChannelsTest {
     @Test
-    void neverAddsMissingResourcesOrTouchesSameNamedFieldsFromOtherPacks() {
+    void doesNotAddFilledChannelsWithoutLithosphereResources() {
         Map<ResourceLocation, Resource> vanilla = Map.of(file("minecraft", "river_mask"), resource("0"));
-        assertSame(vanilla, SurfaceChannels.suppress(vanilla));
+        assertSame(vanilla, SurfaceChannels.addFilledChannels(vanilla));
     }
 
     @Test
@@ -41,14 +41,14 @@ class SurfaceChannelsTest {
         inputs.put(file("lithosphere", "river_valley_c"), resource("""
             {"type":"noise","noise":"lithosphere:rivers","xz_scale":0.7,"y_scale":0}
             """));
-        Map<ResourceLocation, Resource> result = SurfaceChannels.suppress(inputs);
+        Map<ResourceLocation, Resource> result = SurfaceChannels.addFilledChannels(inputs);
         assertNotSame(inputs, result);
-        assertEquals(inputs.keySet(), result.keySet());
-        assertSame(original, inputs.get(terrain));
+        assertEquals(inputs.size() + 1, result.size());
+        assertSame(original, result.get(terrain));
         assertSame(inputs.get(cave), result.get(cave));
         assertSame(inputs.get(lake), result.get(lake));
         assertSame(inputs.get(mask), result.get(mask));
-        var wrapper = read(result.get(terrain)).getAsJsonObject();
+        var wrapper = read(result.get(file("rivertale", "lithosphere/topography_rivers"))).getAsJsonObject();
         assertEquals("minecraft:flat_cache", wrapper.get("type").getAsString());
         var cache = wrapper.getAsJsonObject("argument");
         assertEquals("cache_2d", cache.get("type").getAsString());

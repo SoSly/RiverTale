@@ -15,13 +15,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.annotation.Nullable;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.world.level.levelgen.DensityFunction;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import org.sosly.rivertale.RiverTale;
 
 /** Fills the channel within the pack's valley, without replacing the surrounding relief or its river mask. */
 public final class SurfaceChannels {
-    private static final ResourceLocation TERRAIN = file("topography_rivers");
+    private static final ResourceLocation NATIVE = new ResourceLocation("lithosphere", "topography_rivers");
+    private static final ResourceLocation FILLED = new ResourceLocation(RiverTale.MOD_ID, "lithosphere/topography_rivers");
     private static final String VALLEYS = "lithosphere:river_valleys";
     private static final List<String> BANK_INPUTS = List.of("river_mask", "river_roughness", "river_valley_c", "river_valley_u",
         "river_valley_g", "river_valleys");
@@ -33,8 +39,8 @@ public final class SurfaceChannels {
         return new ResourceLocation("lithosphere", "worldgen/density_function/" + name + ".json");
     }
 
-    public static Map<ResourceLocation, Resource> suppress(Map<ResourceLocation, Resource> resources) {
-        Resource terrain = resources.get(TERRAIN);
+    public static Map<ResourceLocation, Resource> addFilledChannels(Map<ResourceLocation, Resource> resources) {
+        Resource terrain = resources.get(NATIVE.withPath(path -> "worldgen/density_function/" + path + ".json"));
         if (terrain == null || !resources.containsKey(file("swamp_placement")) || !resources.containsKey(file("roughness"))) {
             return resources;
         }
@@ -58,11 +64,46 @@ public final class SurfaceChannels {
             cap.add(operand, filledValley(bank.get(VALLEYS)));
             byte[] bytes = root.toString().getBytes(StandardCharsets.UTF_8);
             Map<ResourceLocation, Resource> edited = new LinkedHashMap<>(resources);
-            edited.put(TERRAIN, new Resource(terrain.source(), () -> new ByteArrayInputStream(bytes), terrain::metadata));
+            ResourceLocation location = FILLED.withPath(path -> "worldgen/density_function/" + path + ".json");
+            edited.put(location, new Resource(terrain.source(), () -> new ByteArrayInputStream(bytes), terrain::metadata));
             return edited;
         } catch (IOException | JsonParseException failure) {
             RiverTale.LOGGER.warn("Could not read Lithosphere valley profiles; deferring to the registry loader", failure);
             return resources;
+        }
+    }
+
+    public static NoiseGeneratorSettings fillNativeChannels(ServerLevel level, NoiseGeneratorSettings settings) {
+        ChannelFill fill = channelFill(level);
+        if (fill == null) {
+            return settings;
+        }
+
+        var router = settings.noiseRouter().mapAll(fill);
+        return new NoiseGeneratorSettings(settings.noiseSettings(), settings.defaultBlock(), settings.defaultFluid(), router,
+            settings.surfaceRule(), settings.spawnTarget(), settings.seaLevel(), settings.disableMobGeneration(),
+            settings.aquifersEnabled(), settings.oreVeinsEnabled(), settings.useLegacyRandomSource());
+    }
+
+    static DensityFunction fillNativeChannels(ServerLevel level, DensityFunction function) {
+        ChannelFill fill = channelFill(level);
+        return fill == null ? function : function.mapAll(fill);
+    }
+
+    @Nullable
+    private static ChannelFill channelFill(ServerLevel level) {
+        var functions = level.registryAccess().registryOrThrow(Registries.DENSITY_FUNCTION);
+        return functions.getOptional(FILLED).map(ChannelFill::new).orElse(null);
+    }
+
+    public record ChannelFill(DensityFunction filled) implements DensityFunction.Visitor {
+        public boolean replaces(Holder<DensityFunction> reference) {
+            return reference.is(NATIVE);
+        }
+
+        @Override
+        public DensityFunction apply(DensityFunction function) {
+            return function;
         }
     }
 

@@ -20,6 +20,7 @@ import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.client.ClientRegionCache;
 import org.sosly.rivertale.config.CacheConfig;
 import org.sosly.rivertale.config.CommonConfig;
+import org.sosly.rivertale.config.GridSettings;
 import org.sosly.rivertale.config.SourceConfig;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.RegionPos;
@@ -246,6 +247,7 @@ class WatershedPreviewEncodingTest {
             assertTrue(buffer.readableBytes() < 2 * 1024 * 1024, "Payload size: " + buffer.readableBytes());
             CommonConfig.set(originalConfig);
             ClientRegionCache.Region decoded = ClientRegionCache.Region.decode(buffer.readNbt());
+            assertEquals(new GridSettings(8, side), decoded.grid());
             assertEquals(side * side, decoded.waterlines().size());
             assertEquals(first.pointAt(0), decoded.waterlines().get(corner).get(0).get(0));
         } finally {

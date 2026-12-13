@@ -68,10 +68,10 @@ public class RegionRenderer {
         }
 
         ClientRegionCache cache = ClientRegionCache.get();
-        if (cache.getRegions().isEmpty()) {
-            return;
-        }
+        cache.renderOnGrid(() -> render(event, cache));
+    }
 
+    private static void render(RenderLevelStageEvent event, ClientRegionCache cache) {
         Camera camera = event.getCamera();
         Vec3 camPos = camera.getPosition();
         PoseStack poseStack = event.getPoseStack();

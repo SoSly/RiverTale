@@ -1,10 +1,13 @@
 package org.sosly.rivertale.density;
 
+import com.mojang.serialization.Dynamic;
+import com.mojang.serialization.Lifecycle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
@@ -15,15 +18,21 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.storage.LevelVersion;
+import net.minecraft.world.level.storage.PrimaryLevelData;
+import net.minecraft.world.level.storage.WorldData;
 import net.minecraftforge.event.RegisterGameTestsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.sosly.rivertale.RiverTale;
+import org.sosly.rivertale.config.CommonConfig;
+import org.sosly.rivertale.config.GridSettings;
 import org.sosly.rivertale.world.RiverChunkStorage;
 import org.sosly.rivertale.world.RiverCurrents;
 import org.sosly.rivertale.world.RiverShaping;
+import org.sosly.rivertale.world.RiverWorldGrid;
 
 @Mod.EventBusSubscriber(modid = RiverTale.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
 @PrefixGameTestTemplate(false)
@@ -42,6 +51,31 @@ public class VanillaGameTest {
         test.assertTrue(RiverShaping.isActive(level.getChunkSource().randomState()) && SampleCache.isInitialized(), "Vanilla terrain did not activate");
         test.assertTrue(!level.registryAccess().registryOrThrow(Registries.DENSITY_FUNCTION)
             .containsKey(new ResourceLocation("lithosphere", "river_mask")), "Lithosphere functions leaked into vanilla");
+        test.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "igloo/top")
+    public static void worldGridRoundTripsThroughLevelData(GameTestHelper test) {
+        var level = test.getLevel();
+        var server = level.getServer();
+        WorldData world = server.getWorldData();
+        GridSettings initial = CommonConfig.get().grid();
+        test.assertTrue(initial.equals(RiverWorldGrid.get(world)), "New world did not capture the configured grid");
+
+        var tag = world.createTag(level.registryAccess(), null);
+        GridSettings different = new GridSettings(initial.cellSize() == 1 ? 2 : 1, initial.regionSize() == 8 ? 9 : 8);
+        for (boolean marked : new boolean[] {true, false}) {
+            if (!marked) {
+                tag.remove(RiverWorldGrid.TAG);
+            }
+            var data = new Dynamic<>(NbtOps.INSTANCE, tag);
+            var reopened = PrimaryLevelData.parse(data, server.getFixerUpper(), LevelVersion.parse(data).levelDataVersion(),
+                null, world.getLevelSettings(), LevelVersion.parse(data), PrimaryLevelData.SpecialWorldProperty.NONE,
+                world.worldGenOptions(), Lifecycle.stable());
+            ((RiverWorldGrid) (Object) reopened).rivertaleOpen(different);
+            test.assertTrue(marked ? initial.equals(RiverWorldGrid.get(reopened)) : RiverWorldGrid.get(reopened) == null,
+                marked ? "Reopened world lost its grid" : "Existing unmarked world was marked on load");
+        }
         test.succeed();
     }
 

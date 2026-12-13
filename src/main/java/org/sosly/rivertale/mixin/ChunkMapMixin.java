@@ -2,11 +2,15 @@ package org.sosly.rivertale.mixin;
 
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.density.VanillaTerrain;
+import org.sosly.rivertale.lithosphere.LithosphereTerrain;
+import org.sosly.rivertale.lithosphere.SurfaceChannels;
+import org.sosly.rivertale.world.RiverWorldGrid;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -23,7 +27,13 @@ public abstract class ChunkMapMixin {
     @ModifyArg(method = "<init>", at = @At(value = "INVOKE", ordinal = 0, target = "Lnet/minecraft/world/level/levelgen/RandomState;"
         + "create(Lnet/minecraft/world/level/levelgen/NoiseGeneratorSettings;Lnet/minecraft/core/HolderGetter;J)"
         + "Lnet/minecraft/world/level/levelgen/RandomState;"), index = 0)
-    private NoiseGeneratorSettings rivertaleFillVanillaChannels(NoiseGeneratorSettings settings) {
+    private NoiseGeneratorSettings rivertaleFillNativeChannels(NoiseGeneratorSettings settings) {
+        if (!level.dimension().equals(Level.OVERWORLD) || RiverWorldGrid.get(level.getServer().getWorldData()) == null) {
+            return settings;
+        }
+        if (LithosphereTerrain.matches(settings.noiseRouter())) {
+            return SurfaceChannels.fillNativeChannels(level, settings);
+        }
         return VanillaTerrain.fillNativeChannels(level, generator, settings);
     }
 

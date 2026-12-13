@@ -46,7 +46,8 @@ public final class LithosphereTerrain {
         RandomState random = level.getChunkSource().randomState();
         DensityFunction.Visitor seed = seed(random);
         int sea = generator.getSeaLevel();
-        var samples = NoiseTerrainSamples.fromSlope(random.router(), slope.get().mapAll(seed),
+        var filledSlope = SurfaceChannels.fillNativeChannels(level, slope.get());
+        var samples = NoiseTerrainSamples.fromSlope(random.router(), filledSlope.mapAll(seed),
             orogeny.get().mapAll(seed), sea, level.getMinBuildHeight(), level.getMaxBuildHeight(), BLOCKS_PER_DENSITY);
         if (generator.getBiomeSource() instanceof NativeRiverBiomes biomes) {
             biomes.rivertaleRemoveNativeRivers();

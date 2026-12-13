@@ -9,6 +9,7 @@ import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.config.CommonConfig;
+import org.sosly.rivertale.config.GridSettings;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.river.RiverRegion;
@@ -49,16 +50,25 @@ public final class WaterlinePreviewData {
         return result;
     }
 
-    public static Map<CellPos, List<List<Vec3>>> decode(CompoundTag tag, RegionPos region, int side) {
+    public static GridSettings grid(CompoundTag tag, int side) {
+        int cellBlocks = tag.getInt("cellBlocks");
+        if (cellBlocks % 16 != 0) {
+            throw new IllegalArgumentException("Invalid waterline cell size");
+        }
+        return new GridSettings(cellBlocks / 16, side);
+    }
+
+    public static Map<CellPos, List<List<Vec3>>> decode(CompoundTag tag, RegionPos region, GridSettings grid) {
         int[] paths = tag.getIntArray("paths");
         long[] points = tag.getLongArray("points");
         if (paths.length == 0 && points.length == 0) {
             return Map.of();
         }
-        int cellBlocks = tag.getInt("cellBlocks");
-        if (paths.length % 2 != 0 || side < 8 || side > 64 || cellBlocks < 16 || cellBlocks > 128 || cellBlocks % 16 != 0) {
+        if (paths.length % 2 != 0) {
             throw new IllegalArgumentException("Invalid waterline preview");
         }
+        int side = grid.regionSize();
+        int cellBlocks = grid.cellSize() * 16;
         Map<CellPos, List<List<Vec3>>> result = new LinkedHashMap<>();
         int offset = 0;
         for (int i = 0; i < paths.length; i += 2) {

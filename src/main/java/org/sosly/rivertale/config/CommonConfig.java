@@ -50,6 +50,7 @@ public record CommonConfig(
     private static final int DEFAULT_CARVING_SEARCH_RADIUS = 64;
     private static final int MAX_CARVING_SEARCH_RADIUS = 512;
 
+    private static final ThreadLocal<CommonConfig> SCOPED_CONFIG = new ThreadLocal<>();
     private static volatile CommonConfig instance = new CommonConfig(
         DEFAULT_REGION_SIZE, DEFAULT_CELL_SIZE, DEFAULT_SAMPLES_PER_CELL,
         DEFAULT_ENABLE_METRICS, DEFAULT_ENABLE_NUDGING, DEFAULT_NUDGING_LIMIT, DEFAULT_FALLBACK_APPROACH_CELLS,
@@ -126,12 +127,7 @@ public record CommonConfig(
         if (!Double.isFinite(flowPerCell) || flowPerCell < 0) {
             throw new IllegalArgumentException("flowPerCell must be finite and nonnegative");
         }
-        if (cellSize < 1 || cellSize > 8) {
-            throw new IllegalArgumentException("cellSize must be 1-8 chunks");
-        }
-        if (regionSize < 8 || regionSize > 64) {
-            throw new IllegalArgumentException("regionSize must be 8-64 cells");
-        }
+        GridSettings.validate(cellSize, regionSize);
         if (samplesPerCell < 1 || samplesPerCell > MAX_SAMPLES_PER_CELL) {
             throw new IllegalArgumentException("samplesPerCell must be 1-" + MAX_SAMPLES_PER_CELL);
         }
@@ -142,11 +138,42 @@ public record CommonConfig(
     }
 
     public static CommonConfig get() {
-        return instance;
+        CommonConfig scoped = SCOPED_CONFIG.get();
+        return scoped == null ? instance : scoped;
     }
 
     public static void set(CommonConfig config) {
         instance = config;
+    }
+
+    public static void runWithGrid(GridSettings grid, Runnable action) {
+        CommonConfig previous = SCOPED_CONFIG.get();
+        CommonConfig current = previous == null ? instance : previous;
+        if (grid.equals(current.grid())) {
+            action.run();
+            return;
+        }
+        SCOPED_CONFIG.set(current.withGrid(grid, current.samplesPerCell()));
+        try {
+            action.run();
+        } finally {
+            if (previous == null) {
+                SCOPED_CONFIG.remove();
+            } else {
+                SCOPED_CONFIG.set(previous);
+            }
+        }
+    }
+
+    public GridSettings grid() {
+        return new GridSettings(cellSize, regionSize);
+    }
+
+    public CommonConfig withGrid(GridSettings grid, int samples) {
+        return new CommonConfig(grid.regionSize(), grid.cellSize(), samples,
+            enableMetrics, enableNudging, nudgingLimit, fallbackApproachCells, awayStepAllowance, riseRunRatio,
+            sourceFlow, flowPerCell, sources, caches, disableChunkSaving, carvingSearchRadius, maxLakeCells,
+            maxBacktrackCells, maxBacktrackRise, maxChannelAreaLoss);
     }
 
     public int cellBlocks() {
@@ -188,12 +215,12 @@ public record CommonConfig(
             ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
 
             REGION_SIZE = builder
-                .comment("Cells per side of each region. Restart after editing.")
-                .defineInRange("regionSize", DEFAULT_REGION_SIZE, 8, 64);
+                .comment("Cells per side of each region in new worlds. Existing worlds keep their saved value. Restart after editing.")
+                .defineInRange("regionSize", DEFAULT_REGION_SIZE, GridSettings.MIN_REGION_SIZE, GridSettings.MAX_REGION_SIZE);
 
             CELL_SIZE = builder
-                .comment("Chunks per side of each cell. Restart after editing.")
-                .defineInRange("cellSize", DEFAULT_CELL_SIZE, 1, 8);
+                .comment("Chunks per side of each cell in new worlds. Existing worlds keep their saved value. Restart after editing.")
+                .defineInRange("cellSize", DEFAULT_CELL_SIZE, GridSettings.MIN_CELL_SIZE, GridSettings.MAX_CELL_SIZE);
 
             SAMPLES_PER_CELL = builder
                 .comment("Chunks sampled per cell (1 = center only). The effective count is capped at cellSize squared.")

@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 public abstract class LithosphereDensityMixin {
     @Redirect(method = "loadRegistryContents", at = @At(value = "INVOKE", target = "Lnet/minecraft/resources/FileToIdConverter;"
         + "listMatchingResources(Lnet/minecraft/server/packs/resources/ResourceManager;)Ljava/util/Map;"))
-    private static Map<ResourceLocation, Resource> rivertaleReplaceNativeChannels(FileToIdConverter files, ResourceManager resources) {
-        return SurfaceChannels.suppress(files.listMatchingResources(resources));
+    private static Map<ResourceLocation, Resource> rivertaleAddFilledChannels(FileToIdConverter files, ResourceManager resources) {
+        return SurfaceChannels.addFilledChannels(files.listMatchingResources(resources));
     }
 }

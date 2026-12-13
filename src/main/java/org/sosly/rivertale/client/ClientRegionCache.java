@@ -19,8 +19,9 @@ import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.cell.CellType;
 import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.command.VisMode;
-import org.sosly.rivertale.core.Boundary;
 import org.sosly.rivertale.config.CommonConfig;
+import org.sosly.rivertale.config.GridSettings;
+import org.sosly.rivertale.core.Boundary;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.networking.WaterlinePreviewData;
@@ -78,11 +79,8 @@ public class ClientRegionCache {
     }
 
     public record Region(RegionPos pos, RegionType type, List<Boundary> boundaries, List<Cell> cells,
-                         List<Edge> edges, List<Flowline> paths, List<Point> outlets, Map<CellPos, List<List<Vec3>>> waterlines) {
-        public Region(RegionPos pos, RegionType type, List<Boundary> boundaries, List<Cell> cells, List<Edge> edges,
-                      List<Flowline> paths, List<Point> outlets) {
-            this(pos, type, boundaries, cells, edges, paths, outlets, Map.of());
-        }
+                         List<Edge> edges, List<Flowline> paths, List<Point> outlets, Map<CellPos, List<List<Vec3>>> waterlines,
+                         GridSettings grid) {
 
         public static Region decode(CompoundTag tag) {
             RegionPos pos = new RegionPos(tag.getLong("pos"));
@@ -95,10 +93,11 @@ public class ClientRegionCache {
             }
 
             CompoundTag cellTag = tag.getCompound("cells");
-            List<Cell> cells = decodeCells(pos, cellTag);
+            CompoundTag waterlineTag = tag.getCompound("waterlines");
+            GridSettings grid = WaterlinePreviewData.grid(waterlineTag, cellTag.getInt("side"));
+            List<Cell> cells = decodeCells(pos, cellTag, grid.regionSize());
             List<Edge> edges = decodeEdges(tag.getCompound("watershed"));
-            Map<CellPos, List<List<Vec3>>> waterlines = WaterlinePreviewData.decode(tag.getCompound("waterlines"), pos,
-                cellTag.getInt("side"));
+            Map<CellPos, List<List<Vec3>>> waterlines = WaterlinePreviewData.decode(waterlineTag, pos, grid);
 
             List<Flowline> paths = new ArrayList<>();
             ListTag pathList = tag.getList("paths", Tag.TAG_COMPOUND);
@@ -112,18 +111,17 @@ public class ClientRegionCache {
                 CompoundTag outlet = outletList.getCompound(i);
                 outlets.add(new Point(new CellPos(outlet.getLong("pos")), outlet.getInt("y")));
             }
-            return new Region(pos, type, boundaries, cells, edges, paths, outlets, waterlines);
+            return new Region(pos, type, boundaries, cells, edges, paths, outlets, waterlines, grid);
         }
 
-        private static List<Cell> decodeCells(RegionPos region, CompoundTag tag) {
-            int side = tag.getInt("side");
+        private static List<Cell> decodeCells(RegionPos region, CompoundTag tag, int side) {
             byte[] ids = tag.getByteArray("features");
             int[] heights = tag.getIntArray("heights");
             int[] averages = tag.getIntArray("averageYByIndex");
             long[] flows = tag.getLongArray("flowByIndex");
             int[] fills = tag.getIntArray("overFillByIndex");
             int[] tags = tag.getIntArray("tagsByIndex");
-            if (side < 8 || side > 64 || ids.length != side * side || ids.length != heights.length
+            if (ids.length != side * side || ids.length != heights.length
                 || averages.length % 2 != 0 || flows.length % 2 != 0 || fills.length % 2 != 0 || tags.length % 2 != 0) {
                 throw new IllegalArgumentException("Invalid preview cell arrays");
             }
@@ -257,6 +255,13 @@ public class ClientRegionCache {
 
     public Collection<Region> getRegions() {
         return cache.values();
+    }
+
+    void renderOnGrid(Runnable render) {
+        if (cache.isEmpty()) {
+            return;
+        }
+        CommonConfig.runWithGrid(cache.values().iterator().next().grid(), render);
     }
 
     public void setMeanderSeed(long seed) {

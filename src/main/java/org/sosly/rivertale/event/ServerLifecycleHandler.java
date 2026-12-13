@@ -17,22 +17,47 @@ import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.LevelEvent;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.cell.CellCache;
+import org.sosly.rivertale.config.CommonConfig;
+import org.sosly.rivertale.config.GridSettings;
 import org.sosly.rivertale.core.RegionPos;
-import org.sosly.rivertale.density.TerrainAccess;
 import org.sosly.rivertale.density.SampleCache;
+import org.sosly.rivertale.density.TerrainAccess;
 import org.sosly.rivertale.region.RegionCache;
 import org.sosly.rivertale.region.RegionTypeCache;
 import org.sosly.rivertale.world.RiverBiomes;
 import org.sosly.rivertale.world.RiverShaping;
+import org.sosly.rivertale.world.RiverWorldGrid;
 
 public class ServerLifecycleHandler {
     private final Map<UUID, RegionPos> playerRegions = new HashMap<>();
     @Nullable
     private RandomState activeState;
+    @Nullable
+    private CommonConfig instanceConfig;
+
+    @SubscribeEvent
+    public void onServerAboutToStart(ServerAboutToStartEvent event) {
+        if (!(event.getServer().getWorldData() instanceof RiverWorldGrid world)) {
+            return;
+        }
+
+        CommonConfig configured = CommonConfig.get();
+        GridSettings configuredGrid = configured.grid();
+        world.rivertaleOpen(configuredGrid);
+        GridSettings savedGrid = world.rivertaleGrid();
+        if (savedGrid == null) {
+            return;
+        }
+
+        savedGrid.mismatchWarning(configuredGrid).ifPresent(RiverTale.LOGGER::warn);
+        instanceConfig = configured;
+        CommonConfig.set(configured.withGrid(savedGrid, CommonConfig.Spec.SAMPLES_PER_CELL.get()));
+    }
 
     @SubscribeEvent
     public void onLevelLoad(LevelEvent.Load event) {
@@ -45,7 +70,7 @@ public class ServerLifecycleHandler {
             return;
         }
 
-        if (!serverLevel.dimension().equals(Level.OVERWORLD)) {
+        if (!serverLevel.dimension().equals(Level.OVERWORLD) || RiverWorldGrid.get(serverLevel.getServer().getWorldData()) == null) {
             return;
         }
 
@@ -119,6 +144,10 @@ public class ServerLifecycleHandler {
         RegionTypeCache.shutdown();
         CellCache.shutdown();
         SampleCache.shutdown();
+        if (instanceConfig != null) {
+            CommonConfig.set(instanceConfig);
+            instanceConfig = null;
+        }
         RiverTale.LOGGER.info("Caches cleared");
     }
 }
