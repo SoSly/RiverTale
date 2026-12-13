@@ -14,6 +14,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.LevelEvent;
@@ -29,6 +30,7 @@ import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.density.TerrainAccess;
 import org.sosly.rivertale.region.RegionCache;
 import org.sosly.rivertale.region.RegionTypeCache;
+import org.sosly.rivertale.river.RiverRegionFiles;
 import org.sosly.rivertale.world.RiverBiomes;
 import org.sosly.rivertale.world.RiverShaping;
 import org.sosly.rivertale.world.RiverWorldGrid;
@@ -70,7 +72,7 @@ public class ServerLifecycleHandler {
             return;
         }
 
-        if (!serverLevel.dimension().equals(Level.OVERWORLD) || RiverWorldGrid.get(serverLevel.getServer().getWorldData()) == null) {
+        if (!RiverWorldGrid.activates(serverLevel)) {
             return;
         }
 
@@ -88,7 +90,9 @@ public class ServerLifecycleHandler {
         Registry<Biome> biomes = serverLevel.registryAccess().registryOrThrow(Registries.BIOME);
         RiverBiomes riverBiomes = new RiverBiomes(biomes.getHolderOrThrow(Biomes.RIVER), biomes.getHolderOrThrow(Biomes.FROZEN_RIVER),
             terrain.frozenRiver());
-        RiverShaping.init(terrain.seaLevel(), randomState, BiomeManager.obfuscateSeed(serverLevel.getSeed()), riverBiomes);
+        var worldRoot = serverLevel.getServer().getWorldPath(LevelResource.ROOT);
+        var files = new RiverRegionFiles(worldRoot.resolve("data").resolve(RiverTale.MOD_ID), !CommonConfig.get().disableChunkSaving());
+        RiverShaping.init(terrain.seaLevel(), randomState, BiomeManager.obfuscateSeed(serverLevel.getSeed()), riverBiomes, files);
         activeState = randomState;
         RiverTale.LOGGER.info("RiverTale initialized with {} terrain and sea level {}", terrain.name(), terrain.seaLevel());
     }

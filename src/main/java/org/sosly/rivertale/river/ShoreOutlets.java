@@ -18,7 +18,7 @@ record ShoreOutlets(Map<CellPos, CellPos> crossings, Map<CellPos, BlockPos> wate
             cell.pos().getMiddleBlockZ()) : paths.get(paths.size() - 1).pointAt(1);
         Vec3 end = new Vec3(outlet.getX() + 0.5, outlet.getY(), outlet.getZ() + 0.5);
         List<RiverSpline> connected = new ArrayList<>(paths);
-        connected.add(t -> start.lerp(end, t));
+        connected.add(SplineShape.line(start, end));
         return connected;
     }
 }

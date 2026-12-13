@@ -13,6 +13,7 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.river.CellCrossings;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.RunSpline;
+import org.sosly.rivertale.river.SplineShape;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
 import org.sosly.rivertale.terrain.ChannelSection.Profile;
@@ -110,11 +111,11 @@ public class Confluence implements FeatureHandler {
         Vec3 merge = main.pointAt(MERGE);
         Vec3 tangent = main.pointAt(MERGE + 0.001).subtract(main.pointAt(MERGE - 0.001)).normalize();
         List<RiverSpline> paths = new ArrayList<>();
-        paths.add(t -> main.pointAt(t * MERGE));
+        paths.add(SplineShape.section(main, 0, MERGE));
         for (Cell entry : ranked.subList(1, ranked.size())) {
             paths.add(tributary(entry, cell, merge, tangent));
         }
-        paths.add(t -> main.pointAt(MERGE + t * (1 - MERGE)));
+        paths.add(SplineShape.section(main, MERGE, 1));
         return List.copyOf(paths);
     }
 
@@ -128,19 +129,7 @@ public class Confluence implements FeatureHandler {
         double exitHandle = tangent.y < 0 ? Math.min(handle, (first.y - merge.y) / -tangent.y) : handle;
         Vec3 control2 = merge.subtract(tangent.scale(exitHandle));
         double levelFraction = 1 / (1 + length);
-        return t -> {
-            if (t <= levelFraction) {
-                return start.lerp(first, t / levelFraction);
-            }
-            if (t == 1) {
-                return merge;
-            }
-            double u = (t - levelFraction) / (1 - levelFraction);
-            Vec3 middle = control1.lerp(control2, u);
-            Vec3 upstream = first.lerp(control1, u).lerp(middle, u);
-            Vec3 downstream = middle.lerp(control2.lerp(merge, u), u);
-            return upstream.lerp(downstream, u);
-        };
+        return SplineShape.join(SplineShape.line(start, first), SplineShape.cubic(first, control1, control2, merge), levelFraction);
     }
 
     private static Vec3 direction(Cell from, Cell to) {

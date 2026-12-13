@@ -12,10 +12,6 @@ public final class CourseMeander {
         double size = cell.getMaxBlockX() - cell.getMinBlockX();
         double distance = new SplittableRandom(seed ^ cell.toLong()).nextDouble(-0.125, 0.125) * size;
         Vec3 offset = across.scale(distance);
-        return t -> {
-            // Both the offset and its derivative vanish at the joins.
-            double envelope = 4 * t * (1 - t);
-            return bend.pointAt(t).add(offset.scale(envelope * envelope));
-        };
+        return SplineShape.meander(bend, offset);
     }
 }

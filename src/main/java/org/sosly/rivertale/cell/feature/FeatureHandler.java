@@ -10,6 +10,7 @@ import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.river.CellCrossings;
 import org.sosly.rivertale.river.RiverSpline;
+import org.sosly.rivertale.river.SplineShape;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.CarveProposal;
 
@@ -39,19 +40,9 @@ public interface FeatureHandler {
         List<RiverSpline> paths = new ArrayList<>();
         for (Cell entry : entries) {
             Vec3 start = CellCrossings.between(entry, cell);
-            paths.add(t -> start.lerp(center, t));
+            paths.add(SplineShape.line(start, center));
         }
-        exit.ifPresent(next -> paths.add(exitLeg(center, CellCrossings.between(cell, next))));
+        exit.ifPresent(next -> paths.add(SplineShape.exitLeg(center, CellCrossings.between(cell, next))));
         return List.copyOf(paths);
-    }
-
-    private static RiverSpline exitLeg(Vec3 center, Vec3 crossing) {
-        double length = Math.hypot(crossing.x - center.x, crossing.z - center.z);
-        double levelFrom = 1 - 1 / length;
-        return t -> {
-            Vec3 position = center.lerp(crossing, t);
-            double y = t >= levelFrom ? crossing.y : center.y + (crossing.y - center.y) * t / levelFrom;
-            return new Vec3(position.x, y, position.z);
-        };
     }
 }

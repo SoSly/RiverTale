@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.CellTag;
@@ -312,8 +313,30 @@ final class SubterraneanPlanner {
         }
     }
 
+    static RiverSpline decodeTunnel(CompoundTag tag) {
+        double[] grades = SplineEncoding.doubles(tag, "grades");
+        double[] mouth = SplineEncoding.doubles(tag, "mouthProgress");
+        if (grades.length < 2 || mouth.length != grades.length) {
+            throw new IllegalArgumentException("Invalid subterranean river grades");
+        }
+        int spans = grades.length - 1;
+        return new TunnelSpline(SplineEncoding.path(tag), grades, SplineEncoding.flags(tag, "roof", spans),
+            SplineEncoding.flags(tag, "graded", spans), mouth, tag.getLong("seed"));
+    }
+
     private record TunnelSpline(RiverSpline path, double[] grades, boolean[] roof, boolean[] graded,
-                                double[] mouthProgress, long seed) implements RiverSpline {
+                                double[] mouthProgress, long seed) implements SplineEncoding.Stored {
+        @Override
+        public CompoundTag encode() {
+            CompoundTag tag = SplineEncoding.tag("tunnel", path);
+            SplineEncoding.putDoubles(tag, "grades", grades);
+            SplineEncoding.putFlags(tag, "roof", roof);
+            SplineEncoding.putFlags(tag, "graded", graded);
+            SplineEncoding.putDoubles(tag, "mouthProgress", mouthProgress);
+            tag.putLong("seed", seed);
+            return tag;
+        }
+
         @Override
         public double mouthProgressAt(double t) {
             double u = Mth.clamp(t, 0, 1) * roof.length;

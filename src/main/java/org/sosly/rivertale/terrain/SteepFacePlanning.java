@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.function.Function;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellType;
@@ -17,11 +18,20 @@ import org.sosly.rivertale.cell.feature.Feature;
 import org.sosly.rivertale.cell.feature.LakeInlet;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.RiverSpline;
+import org.sosly.rivertale.river.SplineEncoding;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.ChannelSection.Profile;
 
 public final class SteepFacePlanning {
     private SteepFacePlanning() {}
+
+    public static RiverSpline decodeFitted(CompoundTag tag) {
+        Vec3[] shifts = SplineEncoding.vectors(tag, "shifts");
+        if (shifts.length < 2) {
+            throw new IllegalArgumentException("Invalid river face shifts");
+        }
+        return new FaceInset.Fitted(SplineEncoding.path(tag), shifts, tag.getBoolean("endsAtFall"));
+    }
 
     public static Map<CellPos, List<RiverSpline>> fit(Map<CellPos, List<RiverSpline>> courses, Watershed watershed,
                                                       Function<CellPos, Cell> cells, Runnable checkCancelled) {

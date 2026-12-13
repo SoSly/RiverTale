@@ -1,6 +1,7 @@
 package org.sosly.rivertale.river;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
@@ -15,6 +16,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.BiFunction;
+import javax.annotation.Nullable;
 import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.cell.CellClassifier;
 import org.sosly.rivertale.core.RegionPos;
@@ -24,15 +26,30 @@ public final class RiverRegionCache {
         new LinkedBlockingQueue<>(), task -> new Thread(task, "RiverTale preparation"));
     private final ReentrantReadWriteLock buildLock = new ReentrantReadWriteLock();
     private final Builder builder;
+    @Nullable
+    private final RiverRegionFiles files;
     private volatile Generation generation = new Generation(CompletableFuture.completedFuture(null));
 
     public RiverRegionCache(long meanderSeed, CellClassifier classifier) {
-        builder = (roots, paths, checkCancelled) -> RiverNetwork.build(roots, paths, checkCancelled, meanderSeed,
-            classifier.seaLevel(), classifier::preclassify);
+        this(meanderSeed, classifier, null);
+    }
+
+    public RiverRegionCache(long meanderSeed, CellClassifier classifier, @Nullable RiverRegionFiles files) {
+        this((roots, paths, checkCancelled) -> RiverNetwork.build(roots, paths, checkCancelled, meanderSeed,
+            classifier.seaLevel(), classifier::preclassify), files);
     }
 
     RiverRegionCache(BiFunction<Set<RegionPos>, Runnable, Map<RegionPos, RiverRegion>> builder) {
-        this.builder = (roots, paths, checkCancelled) -> builder.apply(roots, checkCancelled);
+        this(builder, null);
+    }
+
+    RiverRegionCache(BiFunction<Set<RegionPos>, Runnable, Map<RegionPos, RiverRegion>> builder, @Nullable RiverRegionFiles files) {
+        this((roots, paths, checkCancelled) -> builder.apply(roots, checkCancelled), files);
+    }
+
+    private RiverRegionCache(Builder builder, @Nullable RiverRegionFiles files) {
+        this.builder = builder;
+        this.files = files;
     }
 
     public RiverRegion getReady(RegionPos pos) {
@@ -151,12 +168,9 @@ public final class RiverRegionCache {
         buildLock.readLock().lock();
         try {
             checkCurrent(current);
-            Map<RegionPos, RiverRegion> built = builder.build(claim.roots(), current.paths, () -> checkCurrent(current));
+            Map<RegionPos, RiverRegion> snapshots = loadOrBuild(current, claim.roots());
             checkCurrent(current);
-            for (RegionPos pos : claim.roots()) {
-                Objects.requireNonNull(built.get(pos), "Missing built river region " + pos);
-            }
-            claim.publication().complete(Map.copyOf(built));
+            claim.publication().complete(Map.copyOf(snapshots));
         } catch (CancellationException failure) {
             claim.roots().forEach(pos -> current.regions.remove(pos, claim.publication()));
             claim.publication().cancel(false);
@@ -167,6 +181,36 @@ public final class RiverRegionCache {
         } finally {
             buildLock.readLock().unlock();
         }
+    }
+
+    private Map<RegionPos, RiverRegion> loadOrBuild(Generation current, Set<RegionPos> roots) {
+        Map<RegionPos, RiverRegion> snapshots = new HashMap<>();
+        Set<RegionPos> missing = new HashSet<>();
+        for (RegionPos pos : roots) {
+            checkCurrent(current);
+            RiverRegion saved = files == null ? null : files.load(pos);
+            if (saved == null) {
+                missing.add(pos);
+            } else {
+                snapshots.put(pos, saved);
+            }
+        }
+        if (missing.isEmpty()) {
+            return snapshots;
+        }
+
+        Map<RegionPos, RiverRegion> built = builder.build(Set.copyOf(missing), current.paths, () -> checkCurrent(current));
+        checkCurrent(current);
+        for (RegionPos pos : missing) {
+            snapshots.put(pos, Objects.requireNonNull(built.get(pos), "Missing built river region " + pos));
+        }
+        if (files != null) {
+            for (RegionPos pos : missing) {
+                checkCurrent(current);
+                files.save(pos, snapshots.get(pos));
+            }
+        }
+        return snapshots;
     }
 
     private void checkCurrent(Generation current) {

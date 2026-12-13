@@ -19,6 +19,7 @@ import org.sosly.rivertale.cell.CourseDrop;
 import org.sosly.rivertale.river.CellCrossings;
 import org.sosly.rivertale.river.CourseMeander;
 import org.sosly.rivertale.river.RiverSpline;
+import org.sosly.rivertale.river.SplineShape;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
@@ -93,8 +94,8 @@ public class Waterfall implements FeatureHandler {
         double foot = 0.5 + halfSpan;
         double lipY = Math.max(end.y, start.y - APPROACH_DROP);
         RiverSpline bend = CourseMeander.apply(cell.pos(), meanderSeed, start, end,
-            t -> approach.lerp(center, t).lerp(center.lerp(end, t), t));
-        return List.of(t -> start.lerp(approach, t),
+            SplineShape.quadratic(approach, center, end));
+        return List.of(SplineShape.line(start, approach),
             reach(bend, 0, lip, start.y, lipY),
             reach(bend, lip, foot, lipY, end.y),
             reach(bend, foot, 1, end.y, end.y));
@@ -245,9 +246,6 @@ public class Waterfall implements FeatureHandler {
     private record Bounds(int minX, int maxX, int minZ, int maxZ) {}
 
     private static RiverSpline reach(RiverSpline bend, double from, double to, double fromY, double toY) {
-        return t -> {
-            Vec3 point = bend.pointAt(t == 1 ? to : from + (to - from) * t);
-            return new Vec3(point.x, fromY + (toY - fromY) * t, point.z);
-        };
+        return SplineShape.graded(SplineShape.section(bend, from, to), fromY, toY);
     }
 }

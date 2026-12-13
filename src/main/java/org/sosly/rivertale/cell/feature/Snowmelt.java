@@ -16,6 +16,7 @@ import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.density.SampleCache;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.SourceChannel;
+import org.sosly.rivertale.river.SplineShape;
 import org.sosly.rivertale.terrain.CarveProposal;
 import org.sosly.rivertale.terrain.ChannelSection.Profile;
 import org.sosly.rivertale.terrain.CourseCarver;
@@ -102,6 +103,6 @@ public class Snowmelt implements SourceFeature {
         double right = layout.nextDouble(0.095, 0.19);
         return List.of(channel.rill(main, left, leftStartsFirst ? 0 : stagger, mergeAt),
             channel.rill(main, right, leftStartsFirst ? stagger : 0, mergeAt),
-            t -> main.pointAt(mergeAt + t * (1 - mergeAt)));
+            SplineShape.section(main, mergeAt, 1));
     }
 }

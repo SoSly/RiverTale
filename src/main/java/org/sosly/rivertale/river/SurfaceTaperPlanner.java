@@ -5,6 +5,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.core.CellPos;
@@ -227,7 +230,40 @@ final class SurfaceTaperPlanner {
         }
     }
 
-    private record TaperedSpline(RiverSpline path, double[] distances, List<Approach> approaches) implements RiverSpline {
+    static RiverSpline decodeTaper(CompoundTag tag) {
+        ListTag saved = tag.getList("approaches", Tag.TAG_COMPOUND);
+        List<Approach> approaches = new ArrayList<>();
+        for (int i = 0; i < saved.size(); i++) {
+            CompoundTag approach = saved.getCompound(i);
+            approaches.add(new Approach(approach.getInt("waterY"), approach.getDouble("start"), approach.getDouble("end"),
+                approach.getDouble("toLip"), approach.getDouble("length")));
+        }
+        double[] distances = SplineEncoding.doubles(tag, "distances");
+        if (distances.length < 2) {
+            throw new IllegalArgumentException("Invalid river surface taper distances");
+        }
+        return new TaperedSpline(SplineEncoding.path(tag), distances, List.copyOf(approaches));
+    }
+
+    private record TaperedSpline(RiverSpline path, double[] distances, List<Approach> approaches) implements SplineEncoding.Stored {
+        @Override
+        public CompoundTag encode() {
+            CompoundTag tag = SplineEncoding.tag("taper", path);
+            SplineEncoding.putDoubles(tag, "distances", distances);
+            ListTag saved = new ListTag();
+            for (Approach approach : approaches) {
+                CompoundTag entry = new CompoundTag();
+                entry.putInt("waterY", approach.waterY());
+                entry.putDouble("start", approach.start());
+                entry.putDouble("end", approach.end());
+                entry.putDouble("toLip", approach.toLip());
+                entry.putDouble("length", approach.length());
+                saved.add(entry);
+            }
+            tag.put("approaches", saved);
+            return tag;
+        }
+
         @Override
         public Vec3 pointAt(double t) {
             return path.pointAt(t);

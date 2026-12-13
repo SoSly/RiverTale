@@ -33,30 +33,13 @@ public final class SourceChannel {
         double run = last.subtract(start).dot(downstream);
         Vec3 control = last.subtract(downstream.scale(run / 2));
         double approachFraction = run / (run + 1);
-        RiverSpline bend = CourseMeander.apply(cell.pos(), seed, start, crossing, u -> {
-            Vec3 point = start.lerp(control, u).lerp(control.lerp(last, u), u);
-            return new Vec3(point.x, start.y + (last.y - start.y) * u, point.z);
-        });
-        return t -> {
-            if (t == 1) {
-                return crossing;
-            }
-            if (t >= approachFraction) {
-                return last.lerp(crossing, (t - approachFraction) / (1 - approachFraction));
-            }
-            return bend.pointAt(t / approachFraction);
-        };
+        RiverSpline curve = SplineShape.graded(SplineShape.quadratic(start, control, last), start.y, last.y);
+        RiverSpline bend = CourseMeander.apply(cell.pos(), seed, start, crossing, curve);
+        return SplineShape.join(bend, SplineShape.line(last, crossing), approachFraction);
     }
 
     public RiverSpline rill(RiverSpline channel, double lateral, double startAt, double mergeAt) {
         Vec3 offset = across.scale(lateral * size);
-        return t -> {
-            if (t == 1) {
-                return channel.pointAt(mergeAt);
-            }
-            Vec3 point = channel.pointAt(startAt + t * (mergeAt - startAt));
-            double remaining = 1 - t;
-            return point.add(offset.scale(remaining * remaining * (1 + 2 * t)));
-        };
+        return SplineShape.rill(channel, offset, startAt, mergeAt);
     }
 }

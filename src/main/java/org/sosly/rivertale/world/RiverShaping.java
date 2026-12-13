@@ -30,6 +30,7 @@ import org.sosly.rivertale.region.RegionTypeCache;
 import org.sosly.rivertale.river.PreparedRiverData.CellData;
 import org.sosly.rivertale.river.RiverRegion;
 import org.sosly.rivertale.river.RiverRegionCache;
+import org.sosly.rivertale.river.RiverRegionFiles;
 import org.sosly.rivertale.river.Watershed;
 import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
@@ -44,17 +45,22 @@ public final class RiverShaping {
     @Nullable
     private final RiverBiomes riverBiomes;
 
-    private RiverShaping(CellClassifier classifier, long meanderSeed, @Nullable RiverBiomes riverBiomes) {
+    private RiverShaping(CellClassifier classifier, long meanderSeed, @Nullable RiverBiomes riverBiomes, @Nullable RiverRegionFiles files) {
         this.classifier = classifier;
         this.meanderSeed = meanderSeed;
-        this.rivers = new RiverRegionCache(meanderSeed, classifier);
+        this.rivers = new RiverRegionCache(meanderSeed, classifier, files);
         this.riverBiomes = riverBiomes;
     }
 
     public static void init(int seaLevel, RandomState state, long meanderSeed, @Nullable RiverBiomes riverBiomes) {
+        init(seaLevel, state, meanderSeed, riverBiomes, null);
+    }
+
+    public static void init(int seaLevel, RandomState state, long meanderSeed, @Nullable RiverBiomes riverBiomes,
+                            @Nullable RiverRegionFiles files) {
         RiverWorldStorage storage = Objects.requireNonNull(RiverWorldStorage.from(state), "Missing river storage on RandomState");
         CellClassifier classifier = new CellClassifier(seaLevel, state.getOrCreateRandomFactory(CRATER_RANDOM));
-        storage.rivertaleSetRiverShaping(new RiverShaping(classifier, meanderSeed, riverBiomes));
+        storage.rivertaleSetRiverShaping(new RiverShaping(classifier, meanderSeed, riverBiomes, files));
     }
 
     public static void shutdown(@Nullable RandomState state) {

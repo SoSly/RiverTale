@@ -26,10 +26,7 @@ public interface RiverSpline {
     }
 
     default RiverSpline asWaterline(int seaLevel) {
-        return t -> {
-            Vec3 point = pointAt(t);
-            return new Vec3(point.x, waterlineY(point.y, seaLevel), point.z);
-        };
+        return SplineShape.waterline(this, seaLevel);
     }
 
     default List<Vec3> previewPoints() {

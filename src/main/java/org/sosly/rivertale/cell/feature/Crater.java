@@ -13,6 +13,7 @@ import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.config.SourceConfig;
 import org.sosly.rivertale.river.RiverSpline;
 import org.sosly.rivertale.river.SourceChannel;
+import org.sosly.rivertale.river.SplineShape;
 import org.sosly.rivertale.terrain.BankProfile;
 import org.sosly.rivertale.terrain.CarveProposal;
 import org.sosly.rivertale.world.RiverCurrents;
@@ -75,6 +76,6 @@ public class Crater implements SourceFeature {
         SourceChannel channel = new SourceChannel(cell, exit.get(), meanderSeed);
         Vec3 rim = channel.origin(0.25, 0);
         Vec3 lip = channel.origin(0.375, 0);
-        return List.of(t -> rim.lerp(lip, t), channel.toExit(lip));
+        return List.of(SplineShape.line(rim, lip), channel.toExit(lip));
     }
 }

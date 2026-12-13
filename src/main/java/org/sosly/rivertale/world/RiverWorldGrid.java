@@ -3,6 +3,8 @@ package org.sosly.rivertale.world;
 import com.mojang.serialization.Dynamic;
 import javax.annotation.Nullable;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.WorldData;
 import org.sosly.rivertale.config.GridSettings;
 
@@ -17,6 +19,10 @@ public interface RiverWorldGrid {
     @Nullable
     static GridSettings get(WorldData data) {
         return data instanceof RiverWorldGrid world ? world.rivertaleGrid() : null;
+    }
+
+    static boolean activates(ServerLevel level) {
+        return level.dimension().equals(Level.OVERWORLD) && get(level.getServer().getWorldData()) != null;
     }
 
     @Nullable

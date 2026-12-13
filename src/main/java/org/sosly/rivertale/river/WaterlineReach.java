@@ -5,10 +5,11 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-final class WaterlineReach implements RiverSpline {
+final class WaterlineReach implements SplineEncoding.Stored {
     private static final double SPACING = 4;
 
     private final RiverSpline path;
@@ -36,6 +37,37 @@ final class WaterlineReach implements RiverSpline {
         int last = stations.length - 1;
         tailStartY = Math.min(path.pointAt(stations[last - 1]).y, upstreamCeiling[last - 1]);
         naturalEndY = Math.min(path.pointAt(1).y, upstreamCeiling[last]);
+    }
+
+    private WaterlineReach(CompoundTag tag) {
+        path = SplineEncoding.path(tag);
+        stations = SplineEncoding.doubles(tag, "stations");
+        ceiling = SplineEncoding.doubles(tag, "ceiling");
+        upstreamCeiling = SplineEncoding.doubles(tag, "upstreamCeiling");
+        if (stations.length < 2 || ceiling.length != stations.length || upstreamCeiling.length != stations.length) {
+            throw new IllegalArgumentException("Invalid river waterline stations");
+        }
+        tailStartY = tag.getDouble("tailStartY");
+        naturalEndY = tag.getDouble("naturalEndY");
+        endLimit = tag.getDouble("endLimit");
+        minimum = tag.getDouble("minimum");
+    }
+
+    static WaterlineReach decode(CompoundTag tag) {
+        return new WaterlineReach(tag);
+    }
+
+    @Override
+    public CompoundTag encode() {
+        CompoundTag tag = SplineEncoding.tag("reach", path);
+        SplineEncoding.putDoubles(tag, "stations", stations);
+        SplineEncoding.putDoubles(tag, "ceiling", ceiling);
+        SplineEncoding.putDoubles(tag, "upstreamCeiling", upstreamCeiling);
+        tag.putDouble("tailStartY", tailStartY);
+        tag.putDouble("naturalEndY", naturalEndY);
+        tag.putDouble("endLimit", endLimit);
+        tag.putDouble("minimum", minimum);
+        return tag;
     }
 
     private static double[] stations(RiverSpline path) {

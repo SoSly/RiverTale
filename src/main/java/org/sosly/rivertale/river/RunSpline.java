@@ -1,20 +1,20 @@
 package org.sosly.rivertale.river;
 
 import java.util.Optional;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.cell.Cell;
 
-public final class RunSpline implements RiverSpline {
+public final class RunSpline implements SplineEncoding.Stored {
     private final Vec3 start;
     private final Vec3 end;
-    private final Vec3 center;
     private final Vec3 first;
     private final Vec3 last;
     private final RiverSpline bend;
     private final double joinFraction;
 
     public RunSpline(Cell cell, Optional<Cell> entry, Optional<Cell> exit, long seed) {
-        center = CellCrossings.center(cell);
+        Vec3 center = CellCrossings.center(cell);
         start = entry.map(upstream -> CellCrossings.between(upstream, cell)).orElse(center);
         end = exit.map(downstream -> CellCrossings.between(cell, downstream)).orElse(center);
         Vec3 intoCell = horizontal(center.subtract(start)).normalize();
@@ -23,8 +23,28 @@ public final class RunSpline implements RiverSpline {
         last = end.subtract(outOfCell);
         double length = first.distanceTo(center) + last.distanceTo(center) + 2;
         joinFraction = 1 / length;
-        bend = CourseMeander.apply(cell.pos(), seed, start, end,
-            t -> first.lerp(center, t).lerp(center.lerp(last, t), t));
+        bend = CourseMeander.apply(cell.pos(), seed, start, end, SplineShape.quadratic(first, center, last));
+    }
+
+    private RunSpline(Vec3[] points, RiverSpline bend, double joinFraction) {
+        start = points[0];
+        end = points[1];
+        first = points[2];
+        last = points[3];
+        this.bend = bend;
+        this.joinFraction = joinFraction;
+    }
+
+    @Override
+    public CompoundTag encode() {
+        CompoundTag tag = SplineEncoding.tag("run", bend);
+        SplineEncoding.putVectors(tag, "points", start, end, first, last);
+        tag.putDouble("joinFraction", joinFraction);
+        return tag;
+    }
+
+    static RunSpline decode(CompoundTag tag) {
+        return new RunSpline(SplineEncoding.vectors(tag, "points"), SplineEncoding.path(tag), tag.getDouble("joinFraction"));
     }
 
     @Override

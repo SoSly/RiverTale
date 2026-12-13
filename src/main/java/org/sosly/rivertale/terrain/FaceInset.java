@@ -2,9 +2,11 @@ package org.sosly.rivertale.terrain;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.sosly.rivertale.river.RiverSpline;
+import org.sosly.rivertale.river.SplineEncoding;
 
 /** A reach sampled with the same flow and width profile as its carver. */
 record FaceInset(RiverSpline path, int steps, double startFlow, double endFlow, ChannelSection.Profile profile) implements RiverSpline {
@@ -21,7 +23,15 @@ record FaceInset(RiverSpline path, int steps, double startFlow, double endFlow, 
         return path.pointAt(t);
     }
 
-    record Fitted(RiverSpline path, Vec3[] shifts, boolean endsAtFall) implements RiverSpline {
+    record Fitted(RiverSpline path, Vec3[] shifts, boolean endsAtFall) implements SplineEncoding.Stored {
+        @Override
+        public CompoundTag encode() {
+            CompoundTag tag = SplineEncoding.tag("fitted", path);
+            SplineEncoding.putVectors(tag, "shifts", shifts);
+            tag.putBoolean("endsAtFall", endsAtFall);
+            return tag;
+        }
+
         @Override
         public Vec3 pointAt(double t) {
             double u = Mth.clamp(t, 0, 1) * (shifts.length - 1);
