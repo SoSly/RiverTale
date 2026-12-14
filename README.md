@@ -7,28 +7,25 @@
 
 ![RiverTale](https://raw.githubusercontent.com/SoSly/RiverTale/refs/heads/1.20.1/src/main/resources/rivertale.png)
 
-RiverTale generates rivers that run from high ground into lakes and the ocean. It works with **vanilla Minecraft**, **Lithosphere**, and **ReTerraForged**. It doesn't bundle any terrain mods.
+RiverTale generates rivers that run from high ground into lakes and the ocean. It works with **vanilla Minecraft** and **Lithosphere**. It doesn't bundle any terrain mods.
 
-## Setup
+## Install RiverTale
 
-Use Minecraft **1.20.1**, Java **17**, and Forge **47.1 or newer, below 48**. Install the RiverTale JAR on the client and server, then choose one terrain setup:
+Use Minecraft **1.20.1**, Java **17**, and Forge **47.1 or newer, below 48**. Download the Forge JAR for Minecraft 1.20.1 from [Modrinth](https://modrinth.com/mod/jZBl73kB/versions) or [CurseForge](https://www.curseforge.com/minecraft/mc-mods/rivertale/files). Put the RiverTale JAR in your Forge instance's `mods` folder. For multiplayer, put the same JAR in the server's `mods` folder and in each player's Forge instance.
 
-- **Vanilla Minecraft:** Create a normal Overworld with RiverTale installed. RiverTale replaces the native rivers; no other mod or special preset is required.
-- **[Lithosphere 1.8.2](https://modrinth.com/datapack/lithosphere/version/aatZx6pq):** Install `lithosphere-1.8.2.jar` and create a normal Overworld. If using the datapack edition instead, enable the pack when creating the world. RiverTale removes Lithosphere's native surface channels and paints its own rivers. No preset edits or ReTerraForged installation required.
-- **[ReTerraForged `0.0.6-sosly-1.0.0`](libs/README.md):** Install the pinned Forge JAR on client and server. Create a ReTerraForged world with the default **MULTI_IMPROVED** continent generator and **River Count = 0**. The Fancy generator in this build ignores that setting.
+## Create a new world
+
+With RiverTale installed, create a new world using one of these terrain setups:
+
+- **Vanilla Minecraft:** Use the default world type. No terrain mod or special settings are required.
+- **[Lithosphere 1.8.2](https://modrinth.com/datapack/lithosphere/version/aatZx6pq):** Use the default world type with Lithosphere active when you create the world. No preset changes are required.
 
 In a supported world, `/rivertale sample all` shows the terrain samples and feature classification at your position.
 
-## Running from this checkout
+## Existing worlds
 
-| | Client | Dedicated server |
-| --- | --- | --- |
-| Vanilla Minecraft | `./gradlew runClient` | — |
-| Lithosphere | `./gradlew runLithoClient` | `./gradlew runLithosphereServer` |
-| ReTerraForged | `./gradlew runRtfClient` | `./gradlew runRtfServer` |
-
-The clients use separate game directories. The vanilla client doesn't install a terrain mod. The first Lithosphere launch downloads the pinned JAR from Modrinth. Build the distributable RiverTale JAR with `./gradlew build` (`gradlew.bat build` on Windows).
+Installing RiverTale does not change terrain generation in worlds created without it. Existing terrain stays as it is, and newly explored areas still generate without RiverTale's rivers. To get RiverTale's rivers, create a new world with the mod installed.
 
 ## License
 
-RiverTale is licensed under the MIT License. See [LICENSE](LICENSE) for details. The ReTerraForged JAR is covered by its own [MIT license](libs/reterraforged-LICENSE.txt).
+RiverTale is licensed under the MIT License. See [LICENSE](LICENSE) for details.
