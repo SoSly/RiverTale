@@ -3,7 +3,7 @@
 ![Minecraft 1.20.1](https://img.shields.io/badge/Minecraft-1.20.1-green.svg)
 ![Forge](https://img.shields.io/badge/Forge-47.1.100-blue.svg)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-![Version](https://img.shields.io/badge/Version-0.1.0--alpha-red.svg)
+![Version](https://img.shields.io/badge/Version-0.5.0--alpha-red.svg)
 
 ![RiverTale](https://raw.githubusercontent.com/SoSly/RiverTale/refs/heads/1.20.1/src/main/resources/rivertale.png)
 
