@@ -120,13 +120,16 @@ jobs:
             {
               displayName: ("RiverTale " + $version),
               releaseType: $channel,
-              gameVersionNames: ["1.20.1", "Forge"],
+              gameVersionNames: ["1.20.1", "Forge", "Client", "Server"],
               changelogType: "markdown",
               changelog: (.release.body // "")
             }
           ' "$GITHUB_EVENT_PATH")
-          curl --fail --silent --show-error --max-time 300 \
+          if ! response=$(curl --fail-with-body --silent --show-error --max-time 300 \
             -H "X-Api-Token: $TOKEN" --form-string "metadata=$metadata" \
             -F "file=@$JAR;type=application/java-archive" \
-            "https://minecraft.curseforge.com/api/projects/$PROJECT_ID/upload-file" \
-            | jq -er '"CurseForge file ID: " + (.id | numbers | tostring)'
+            "https://minecraft.curseforge.com/api/projects/$PROJECT_ID/upload-file"); then
+            printf 'CurseForge response: %s\n' "$(jq -Rs '.[0:2000]' <<< "$response")" >&2
+            exit 1
+          fi
+          jq -er '"CurseForge file ID: " + (.id | numbers | tostring)' <<< "$response"
