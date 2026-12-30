@@ -1,19 +1,13 @@
-# ReTerraForged dependency
+# Terrain compatibility checks
 
-The ReTerraForged terrain setup uses this separate Forge mod. Lithosphere worlds do not require it:
+Gradle resolves the matching [ReTerraForged 0.0.47 release](https://github.com/Vladeezyy/reterraforged/releases/tag/v0.0.47-1.21.1) for each loader. No local JAR is needed. Fabric Loom remaps the Fabric build for development. Neither RiverTale JAR bundles a terrain generator.
 
-| Property | Value |
-| --- | --- |
-| Artifact | `reterraforged-0.0.6-sosly-1.0.0-forge-1.20.1.jar` |
-| Mod ID | `reterraforged` |
-| Mod version | `0.0.6-sosly-1.0.0` |
-| Minecraft | `1.20.1` |
-| Size | `1,211,409` bytes |
-| SHA-256 | `7f80a8a5ac741c29a402609226aa3646da37028851593f9eba7f1448ffa97191` |
-| License | [MIT](reterraforged-LICENSE.txt) |
+Run the same seed-116 GameTests for both loaders, or prefix a task with `:neoforge:` or `:fabric:` to select one:
 
-The artifact was copied unchanged from the existing local build at `C:\Users\Kevin\IdeaProjects\reterraforged\forge\build\libs\reterraforged-0.0.6-sosly-1.0.0-forge-1.20.1.jar`. The source checkout is [nivthefox/reterraforged](https://github.com/nivthefox/reterraforged), a fork of [racoonman2/ReTerraForged](https://github.com/racoonman2/ReTerraForged), and was clean at commit [`d7038bd11c6ae2067f5ea6a304d66526f5804b8a`](https://github.com/nivthefox/reterraforged/commit/d7038bd11c6ae2067f5ea6a304d66526f5804b8a) when this dependency was copied. The existing build was not rebuilt as part of this integration; the checksum above identifies the exact supplied binary.
+```sh
+./gradlew runGameTestServer
+./gradlew runGameTestServer -Pterrain=lithosphere
+./gradlew runGameTestServer -Pterrain=rtf
+```
 
-Gradle resolves the JAR through the local `libs` repository and applies `fg.deobf` so the production artifact can be used in the mapped development environment. The ReTerraForged development launches install the mapped JAR in their own `mods` folders. For a release installation, use the unmodified production JAR listed above.
-
-Create a fresh RTF world using the default **MULTI_IMPROVED** continent generator with **Rivers / River Count = 0**. The experimental Fancy generator in this RTF version ignores the river count setting. RiverTale does not modify this JAR or suppress RTF's rivers programmatically.
+The world for each run is recreated under the loader's `build/gametest-<terrain>/` directory. Lithosphere uses the pinned [1.8.2 mod](https://modrinth.com/datapack/lithosphere/version/aatZx6pq). The RTF test uses the release's server preset with `rivers.riverCount` set to zero. For manual checks, use the same `-Pterrain` selection with `runClient` or `runServer` and follow the [world setup instructions](../README.md#create-a-new-world).

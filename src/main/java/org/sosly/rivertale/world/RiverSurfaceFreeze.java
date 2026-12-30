@@ -9,7 +9,7 @@ import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 
 public final class RiverSurfaceFreeze {
     private RiverSurfaceFreeze() {}

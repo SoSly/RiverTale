@@ -3,7 +3,7 @@ package org.sosly.rivertale.mixin;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.NaturalSpawner;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraftforge.fml.loading.FMLLoader;
+import org.sosly.rivertale.RiverTale;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,7 +26,7 @@ public abstract class NaturalSpawnerMixin {
         boolean forcedSpawn,
         CallbackInfo ci
     ) {
-        if (!FMLLoader.isProduction()) {
+        if (RiverTale.isDevelopment()) {
             ci.cancel();
         }
     }

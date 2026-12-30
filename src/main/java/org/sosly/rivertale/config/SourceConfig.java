@@ -1,6 +1,6 @@
 package org.sosly.rivertale.config;
 
-import net.minecraftforge.common.ForgeConfigSpec;
+import com.electronwill.nightconfig.core.UnmodifiableConfig;
 
 public record SourceConfig(
     int snowmeltMinHeight,
@@ -43,17 +43,17 @@ public record SourceConfig(
     }
 
     static final class Spec {
-        private final ForgeConfigSpec.IntValue snowmeltMinHeight;
-        private final ForgeConfigSpec.DoubleValue snowmeltMaxTemperature;
-        private final ForgeConfigSpec.DoubleValue springMinGrade;
-        private final ForgeConfigSpec.DoubleValue springMaxRidges;
-        private final ForgeConfigSpec.DoubleValue seepMinVegetation;
-        private final ForgeConfigSpec.DoubleValue seepMaxErosion;
-        private final ForgeConfigSpec.IntValue craterMinHeight;
-        private final ForgeConfigSpec.DoubleValue craterMinTemperature;
-        private final ForgeConfigSpec.DoubleValue craterChance;
+        private final ConfigSchema.Value<Integer> snowmeltMinHeight;
+        private final ConfigSchema.Value<Double> snowmeltMaxTemperature;
+        private final ConfigSchema.Value<Double> springMinGrade;
+        private final ConfigSchema.Value<Double> springMaxRidges;
+        private final ConfigSchema.Value<Double> seepMinVegetation;
+        private final ConfigSchema.Value<Double> seepMaxErosion;
+        private final ConfigSchema.Value<Integer> craterMinHeight;
+        private final ConfigSchema.Value<Double> craterMinTemperature;
+        private final ConfigSchema.Value<Double> craterChance;
 
-        Spec(ForgeConfigSpec.Builder builder) {
+        Spec(ConfigSchema builder) {
             snowmeltMinHeight = builder.comment("Minimum absolute Y for snowmelt sources (inclusive).")
                 .defineInRange("snowmeltMinHeight", DEFAULT.snowmeltMinHeight(), Integer.MIN_VALUE, Integer.MAX_VALUE);
             snowmeltMaxTemperature = builder.comment("RTF snowmelt requires sampled temperature below this value (exclusive). Lithosphere uses a fixed -0.5 cutoff after elevation correction.")
@@ -88,17 +88,17 @@ public record SourceConfig(
             );
         }
 
-        SourceConfig load(TuningConfigValues values) {
+        SourceConfig load(UnmodifiableConfig data) {
             return new SourceConfig(
-                values.get(snowmeltMinHeight),
-                values.get(snowmeltMaxTemperature),
-                values.get(springMinGrade),
-                values.get(springMaxRidges),
-                values.get(seepMinVegetation),
-                values.get(seepMaxErosion),
-                values.get(craterMinHeight),
-                values.get(craterMinTemperature),
-                values.get(craterChance)
+                snowmeltMinHeight.read(data),
+                snowmeltMaxTemperature.read(data),
+                springMinGrade.read(data),
+                springMaxRidges.read(data),
+                seepMinVegetation.read(data),
+                seepMaxErosion.read(data),
+                craterMinHeight.read(data),
+                craterMinTemperature.read(data),
+                craterChance.read(data)
             );
         }
     }

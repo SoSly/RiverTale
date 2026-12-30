@@ -38,7 +38,7 @@ import org.sosly.rivertale.terrain.LakeCarver;
 import org.sosly.rivertale.terrain.LakeFloodplain;
 
 public final class RiverShaping {
-    private static final ResourceLocation CRATER_RANDOM = new ResourceLocation(RiverTale.MOD_ID, "crater");
+    private static final ResourceLocation CRATER_RANDOM = ResourceLocation.fromNamespaceAndPath(RiverTale.MOD_ID, "crater");
     private final CellClassifier classifier;
     private final long meanderSeed;
     private final RiverRegionCache rivers;

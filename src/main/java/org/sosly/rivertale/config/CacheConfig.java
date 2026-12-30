@@ -1,7 +1,5 @@
 package org.sosly.rivertale.config;
 
-import net.minecraftforge.common.ForgeConfigSpec;
-
 public record CacheConfig(
     int samples,
     int cells,
@@ -18,13 +16,13 @@ public record CacheConfig(
     }
 
     static final class Spec {
-        private final ForgeConfigSpec.IntValue samples;
-        private final ForgeConfigSpec.IntValue cells;
-        private final ForgeConfigSpec.IntValue regions;
-        private final ForgeConfigSpec.IntValue regionTypes;
-        private final ForgeConfigSpec.IntValue clientRegions;
+        private final ConfigSchema.Value<Integer> samples;
+        private final ConfigSchema.Value<Integer> cells;
+        private final ConfigSchema.Value<Integer> regions;
+        private final ConfigSchema.Value<Integer> regionTypes;
+        private final ConfigSchema.Value<Integer> clientRegions;
 
-        Spec(ForgeConfigSpec.Builder builder) {
+        Spec(ConfigSchema builder) {
             samples = builder.comment("Maximum cached terrain samples; each entry represents one sampled chunk.")
                 .defineInRange("samples", DEFAULT.samples(), 1, Integer.MAX_VALUE);
             cells = builder.comment("Maximum cached cells.")

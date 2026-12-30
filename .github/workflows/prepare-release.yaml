@@ -12,8 +12,6 @@ concurrency:
 jobs:
   build:
     uses: ./.github/workflows/build-and-test.yaml
-    with:
-      release-jar: true
 
   draft:
     name: Create GitHub draft
@@ -24,10 +22,11 @@ jobs:
       contents: write
       id-token: write
     steps:
-      - name: Download the tested JAR
+      - name: Download both tested JARs
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: release-jar
+          pattern: release-*
+          merge-multiple: true
           path: dist
 
       - name: Read release version
@@ -35,13 +34,14 @@ jobs:
         run: |
           shopt -s nullglob
           jars=(dist/*.jar)
-          pattern='^rivertale-1\.20\.1-forge-([0-9]+(\.[0-9]+){1,2}(-(alpha|beta)([.-][A-Za-z0-9]+)*)?)\.jar$'
-          if [[ ${#jars[@]} != 1 || ! ${jars[0]##*/} =~ $pattern ]]; then
-            echo 'Expected one RiverTale 1.20.1 Forge JAR with a stable, alpha, or beta version.' >&2
+          fabric=(dist/rivertale-1.21.1-fabric-*.jar)
+          pattern='^rivertale-1\.21\.1-fabric-([0-9]+(\.[0-9]+){1,2}(-(alpha|beta)([.-][A-Za-z0-9]+)*)?)\.jar$'
+          if [[ ${#jars[@]} != 2 || ${#fabric[@]} != 1 || ! ${fabric[0]##*/} =~ $pattern ||
+                ! -f dist/rivertale-1.21.1-neoforge-${BASH_REMATCH[1]}.jar ]]; then
+            echo 'Expected matching RiverTale 1.21.1 Fabric and NeoForge JARs.' >&2
             exit 1
           fi
           {
-            echo "jar=${jars[0]}"
             echo "tag=v${BASH_REMATCH[1]}"
             echo "channel=${BASH_REMATCH[4]:-release}"
           } >> "$GITHUB_OUTPUT"
@@ -69,15 +69,14 @@ jobs:
           printf '%s\n\n[Full changelog](%s/%s/blob/%s/CHANGELOG.md)\n' \
             "$notes" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > "$RUNNER_TEMP/release-notes.md"
 
-      - name: Attest the tested JAR
+      - name: Attest both tested JARs
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: ${{ steps.release.outputs.jar }}
+          subject-path: dist/*.jar
 
-      - name: Create draft release and attach JAR
+      - name: Create draft release and attach both JARs
         env:
           GH_TOKEN: ${{ github.token }}
-          JAR: ${{ steps.release.outputs.jar }}
           TAG: ${{ steps.release.outputs.tag }}
           CHANNEL: ${{ steps.release.outputs.channel }}
         run: |
@@ -93,6 +92,6 @@ jobs:
           if [[ "$CHANNEL" != release ]]; then
             flags+=(--prerelease)
           fi
-          gh release create "$TAG" "$JAR" --repo "$GITHUB_REPOSITORY" \
+          gh release create "$TAG" dist/*.jar --repo "$GITHUB_REPOSITORY" \
             --draft --target "$GITHUB_SHA" --title "RiverTale ${TAG#v}" \
             --notes-file "$RUNNER_TEMP/release-notes.md" "${flags[@]}"

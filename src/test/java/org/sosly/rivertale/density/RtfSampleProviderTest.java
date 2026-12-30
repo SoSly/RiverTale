@@ -9,16 +9,17 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.sosly.rivertale.metric.Store;
 import org.sosly.rivertale.metric.Timer;
-import raccoonman.reterraforged.world.worldgen.GeneratorContext;
+import raccoonman.reterraforged.data.worldgen.preset.settings.WorldSettings.ControlPoints;
 import raccoonman.reterraforged.world.worldgen.cell.Cell;
-import raccoonman.reterraforged.world.worldgen.cell.heightmap.ControlPoints;
+import raccoonman.reterraforged.world.worldgen.cell.CellPopulator;
+import raccoonman.reterraforged.world.worldgen.cell.climate.Climate;
+import raccoonman.reterraforged.world.worldgen.cell.continent.Continent;
 import raccoonman.reterraforged.world.worldgen.cell.heightmap.Heightmap;
 import raccoonman.reterraforged.world.worldgen.cell.heightmap.Levels;
-import raccoonman.reterraforged.world.worldgen.cell.heightmap.WorldLookup;
 import raccoonman.reterraforged.world.worldgen.cell.terrain.Terrain;
 import raccoonman.reterraforged.world.worldgen.cell.terrain.TerrainType;
-import raccoonman.reterraforged.world.worldgen.densityfunction.tile.TileCache;
-import raccoonman.reterraforged.world.worldgen.densityfunction.tile.generation.TileGenerator;
+import raccoonman.reterraforged.world.worldgen.cell.terrain.fakewater.FakeWaterBiomeResolver;
+import raccoonman.reterraforged.world.worldgen.noise.module.Noise;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -32,10 +33,10 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 class RtfSampleProviderTest {
-    private Heightmap heightmap;
+    private CellPopulator terrainPopulator;
+    private Climate climate;
     private RtfSampleProvider provider;
     private final List<Cell> terrainCells = new ArrayList<>();
     private final List<Float> terrainX = new ArrayList<>();
@@ -44,9 +45,15 @@ class RtfSampleProviderTest {
     @BeforeEach
     void setUp() {
         Levels levels = new Levels(256, 63);
-        heightmap = mock(Heightmap.class);
-        when(heightmap.levels()).thenReturn(levels);
-        when(heightmap.controlPoints()).thenReturn(new ControlPoints(0.0F, 0.0F, 0.1F, 0.25F, 0.327F, 0.448F, 0.475F, 0.502F));
+        terrainPopulator = mock(CellPopulator.class);
+        climate = mock(Climate.class);
+        Continent continent = mock(Continent.class);
+        doThrow(new AssertionError("River planning must not run during terrain sampling"))
+            .when(continent).getRivermap(any(Cell.class));
+        var controls = new ControlPoints(0.0F, 0.0F, 0.1F, 0.25F, 0.327F, 0.448F, 0.502F);
+        var heightmap = new Heightmap(terrainPopulator, mock(CellPopulator.class), continent, climate, levels, controls,
+            1, mock(Noise.class), mock(FakeWaterBiomeResolver.class), 1, null, 0, null, false, false, 0, false, 0,
+            null, null, null, false);
         doAnswer(invocation -> {
             Cell cell = invocation.getArgument(0);
             terrainCells.add(cell);
@@ -58,27 +65,14 @@ class RtfSampleProviderTest {
             cell.erosion = 0.125F;
             cell.weirdness = 0.625F;
             return null;
-        }).when(heightmap).applyTerrain(any(Cell.class), anyFloat(), anyFloat());
+        }).when(terrainPopulator).apply(any(Cell.class), anyFloat(), anyFloat());
         doAnswer(invocation -> {
             Cell cell = invocation.getArgument(0);
             cell.temperature = -0.75F;
             cell.moisture = 0.375F;
             return null;
-        }).when(heightmap).applyClimate(any(Cell.class), anyFloat(), anyFloat(), eq(true));
-        doThrow(new AssertionError("River planning must not run during terrain sampling"))
-            .when(heightmap).applyRivers(any(Cell.class), anyFloat(), anyFloat(), any());
-
-        GeneratorContext context = mock(GeneratorContext.class);
-        context.levels = levels;
-        context.generator = mock(TileGenerator.class);
-        when(context.generator.getHeightmap()).thenReturn(heightmap);
-        context.cache = mock(TileCache.class, invocation -> {
-            throw new AssertionError("Terrain sampling must not request cached tiles");
-        });
-        context.lookup = mock(WorldLookup.class, invocation -> {
-            throw new AssertionError("Terrain sampling must not invoke WorldLookup");
-        });
-        provider = new RtfSampleProvider(context);
+        }).when(climate).apply(any(Cell.class), anyFloat(), anyFloat(), eq(true));
+        provider = new RtfSampleProvider(heightmap, levels);
     }
 
     @Test
@@ -106,7 +100,7 @@ class RtfSampleProviderTest {
                 cell.continentEdge = 0.15F;
                 cell.terrain = terrain;
                 return null;
-            }).when(heightmap).applyTerrain(any(Cell.class), anyFloat(), anyFloat());
+            }).when(terrainPopulator).apply(any(Cell.class), anyFloat(), anyFloat());
 
             Sample sample = provider.sampleCore(new ChunkPos(1, 2));
 
@@ -159,7 +153,7 @@ class RtfSampleProviderTest {
         assertEquals(-0.75, provider.temperatureAt(new BlockPos(-30, 0, 18)));
         assertEquals(List.of(-30F), terrainX);
         assertEquals(List.of(18F), terrainZ);
-        verify(heightmap).applyClimate(terrainCells.get(0), -30F, 18F, true);
+        verify(climate).apply(terrainCells.get(0), -30F, 18F, true);
     }
 
     @Test
@@ -170,7 +164,7 @@ class RtfSampleProviderTest {
                 Cell cell = call.getArgument(0);
                 cell.temperature = temperature;
                 return null;
-            }).when(heightmap).applyClimate(any(Cell.class), anyFloat(), anyFloat(), eq(true));
+            }).when(climate).apply(any(Cell.class), anyFloat(), anyFloat(), eq(true));
             assertEquals(temperature == -0.5F, provider.isFrozen(pos));
         }
     }

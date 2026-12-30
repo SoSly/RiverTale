@@ -1,6 +1,5 @@
 package org.sosly.rivertale.client;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import java.util.Collection;
@@ -9,13 +8,10 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.cell.CellType;
 import org.sosly.rivertale.cell.feature.Feature;
 
-@OnlyIn(Dist.CLIENT)
 final class RiverCellLabels {
     private static final int GRAY = 0xFFD0D0D0;
     private static final int ORANGE = 0xFFFFA044;
@@ -28,9 +24,9 @@ final class RiverCellLabels {
 
     private RiverCellLabels() {}
 
-    static void render(Collection<ClientRegionCache.Region> regions, PoseStack pose, BufferBuilder builder, Vec3 camera) {
+    static void render(Collection<ClientRegionCache.Region> regions, PoseStack pose, Vec3 camera) {
         Font font = Minecraft.getInstance().font;
-        MultiBufferSource.BufferSource buffer = MultiBufferSource.immediate(builder);
+        MultiBufferSource.BufferSource buffer = Minecraft.getInstance().renderBuffers().bufferSource();
         for (ClientRegionCache.Region region : regions) {
             for (ClientRegionCache.Cell cell : region.cells()) {
                 renderLabel(cell, pose, camera, font, buffer);

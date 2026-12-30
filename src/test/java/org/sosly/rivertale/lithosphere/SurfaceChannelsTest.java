@@ -68,7 +68,7 @@ class SurfaceChannelsTest {
     }
 
     private static ResourceLocation file(String ns, String name) {
-        return new ResourceLocation(ns, "worldgen/density_function/" + name + ".json");
+        return ResourceLocation.fromNamespaceAndPath(ns, "worldgen/density_function/" + name + ".json");
     }
 
     private static Resource resource(String input) {

@@ -5,6 +5,7 @@ import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -12,29 +13,16 @@ import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.RegisterGameTestsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
-import org.sosly.rivertale.RiverTale;
 
-@Mod.EventBusSubscriber(modid = RiverTale.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
-@PrefixGameTestTemplate(false)
 public class RiverMovementGameTest {
     private static final double SLOW = 0.04;
     private static final double FAST = 0.08;
     private static final double EPSILON = 1e-6;
 
-    @SubscribeEvent
-    public static void register(RegisterGameTestsEvent event) {
-        if (Boolean.getBoolean("rivertale.testVanilla")) {
-            event.register(RiverMovementGameTest.class);
-        }
-    }
-
-    @GameTest(templateNamespace = "minecraft", template = "igloo/top")
+    @GameTest(template = "minecraft:igloo/top")
     public static void itemsPlayersAndBoatsAreCarriedAtLocalWaterSpeed(GameTestHelper test) {
         Map<ChunkPos, RiverCurrents.Builder> entries = new HashMap<>();
         var level = test.getLevel();
@@ -56,7 +44,7 @@ public class RiverMovementGameTest {
         Vec3 slow = Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(2, 1, 1))).add(0, 0.35, 0);
         Vec3 fast = Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(2, 1, 4))).add(0, 0.35, 0);
         ItemEntity item = new ItemEntity(level, slow.x, slow.y, slow.z, new ItemStack(Items.STICK));
-        var player = test.makeMockSurvivalPlayer();
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
         player.setPos(fast.x, fast.y, fast.z);
         Boat boat = new Boat(level, fast.x, fast.y, fast.z);
         assertDrift(test, item, SLOW, Vec3.ZERO);
@@ -67,7 +55,7 @@ public class RiverMovementGameTest {
 
     private static void assertDrift(GameTestHelper test, Entity entity, double speed, Vec3 input) {
         entity.setDeltaMovement(Vec3.ZERO);
-        entity.updateFluidHeightAndDoFluidPushing();
+        entity.updateFluidHeightAndDoFluidPushing(FluidTags.WATER, 0.014);
         test.assertTrue(entity.getDeltaMovement().lengthSqr() == 0, "Vanilla push added a second current: " + entity);
         double x = entity.getX();
         entity.move(MoverType.SELF, input);

@@ -10,7 +10,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.fml.loading.FMLPaths;
+import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.world.RiverShaping;
@@ -20,7 +20,7 @@ public final class RebuildCommand {
     }
 
     public static LiteralArgumentBuilder<CommandSourceStack> register() {
-        return register(FMLPaths.CONFIGDIR.get().resolve(CommonConfig.Spec.FILE_NAME));
+        return register(RiverTale.configFile());
     }
 
     static LiteralArgumentBuilder<CommandSourceStack> register(Path configFile) {

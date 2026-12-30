@@ -1,21 +1,23 @@
 package org.sosly.rivertale.mixin;
 
-import net.minecraft.world.level.chunk.ChunkStatus;
-import org.objectweb.asm.Opcodes;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.chunk.status.ChunkStep;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.Slice;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(ChunkStatus.class)
+@Mixin(ChunkStep.Builder.class)
 public abstract class ChunkStatusMixin {
-    @Redirect(method = "<clinit>", at = @At(value = "FIELD",
-        target = "Lnet/minecraft/world/level/chunk/ChunkStatus;BIOMES:Lnet/minecraft/world/level/chunk/ChunkStatus;",
-        opcode = Opcodes.GETSTATIC), slice = @Slice(from = @At(value = "FIELD",
-        target = "Lnet/minecraft/world/level/chunk/ChunkStatus;FULL:Lnet/minecraft/world/level/chunk/ChunkStatus;",
-        opcode = Opcodes.PUTSTATIC)))
-    private static ChunkStatus rivertaleRequireAdjacentRiverShape() {
-        // Vanilla derives both the SURFACE/CARVERS dependencies and the neighbor's ticket allowance from this table.
-        return ChunkStatus.NOISE;
+    @Shadow @Final private ChunkStatus status;
+
+    @Inject(method = "setTask", at = @At("HEAD"))
+    private void rivertaleRequireAdjacentRiverShape(CallbackInfoReturnable<ChunkStep.Builder> callback) {
+        // WorldGenRegion checks direct dependencies separately at each stage that reads neighboring water.
+        if (status == ChunkStatus.SURFACE || status == ChunkStatus.CARVERS) {
+            ((ChunkStep.Builder) (Object) this).addRequirement(ChunkStatus.NOISE, 1);
+        }
     }
 }

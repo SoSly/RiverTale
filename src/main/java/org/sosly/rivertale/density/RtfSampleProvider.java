@@ -23,13 +23,13 @@ public class RtfSampleProvider implements SampleProvider {
             return null;
         }
         GeneratorContext context = state.generatorContext();
-        RtfSampleProvider samples = new RtfSampleProvider(context);
+        RtfSampleProvider samples = new RtfSampleProvider(context.generator.getHeightmap(), context.levels);
         return new TerrainAccess("ReTerraForged", context.levels.waterLevel, samples, (biome, surface) -> samples.isFrozen(surface));
     }
 
-    public RtfSampleProvider(GeneratorContext context) {
-        this.heightmap = context.generator.getHeightmap();
-        this.levels = context.levels;
+    RtfSampleProvider(Heightmap heightmap, Levels levels) {
+        this.heightmap = heightmap;
+        this.levels = levels;
     }
 
     @Override

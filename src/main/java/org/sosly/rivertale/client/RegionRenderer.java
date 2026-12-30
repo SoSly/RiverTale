@@ -2,11 +2,11 @@ package org.sosly.rivertale.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -14,14 +14,6 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.event.level.LevelEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.command.VisMode;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.core.Boundary;
@@ -30,8 +22,6 @@ import org.sosly.rivertale.core.FlowDirection;
 import org.sosly.rivertale.core.CellPos;
 import org.sosly.rivertale.river.RiverSpline;
 
-@OnlyIn(Dist.CLIENT)
-@Mod.EventBusSubscriber(modid = RiverTale.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public class RegionRenderer {
     private static Integer seaLevel;
     private static final double ARROWHEAD_SIZE = 1.5;
@@ -44,39 +34,18 @@ public class RegionRenderer {
         seaLevel = value;
     }
 
-    @SubscribeEvent
-    public static void onLevelUnload(LevelEvent.Unload event) {
-        if (!event.getLevel().isClientSide()) {
-            return;
-        }
-        seaLevel = null;
-        ClientRegionCache.setEnabledModes(EnumSet.noneOf(VisMode.class));
-    }
-
-    @SubscribeEvent
-    public static void onPlayerLogout(ClientPlayerNetworkEvent.LoggingOut event) {
-        seaLevel = null;
-    }
-
-    @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
-            return;
-        }
+    public static void onRenderLevel(Camera camera, PoseStack poseStack) {
         if (!ClientRegionCache.isEnabled() || seaLevel == null) {
             return;
         }
 
         ClientRegionCache cache = ClientRegionCache.get();
-        cache.renderOnGrid(() -> render(event, cache));
+        cache.renderOnGrid(() -> render(camera, poseStack, cache));
     }
 
-    private static void render(RenderLevelStageEvent event, ClientRegionCache cache) {
-        Camera camera = event.getCamera();
+    private static void render(Camera camera, PoseStack poseStack, ClientRegionCache cache) {
         Vec3 camPos = camera.getPosition();
-        PoseStack poseStack = event.getPoseStack();
         Tesselator tesselator = Tesselator.getInstance();
-        BufferBuilder buffer = tesselator.getBuilder();
 
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         RenderSystem.enableBlend();
@@ -84,7 +53,7 @@ public class RegionRenderer {
         RenderSystem.disableDepthTest();
         RenderSystem.lineWidth(3.0f);
 
-        buffer.begin(VertexFormat.Mode.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
+        BufferBuilder buffer = tesselator.begin(VertexFormat.Mode.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
 
         int cellBlocks = CommonConfig.get().cellBlocks();
 
@@ -118,12 +87,15 @@ public class RegionRenderer {
             renderFlowlines(region, poseStack, buffer, camPos, renderedSources);
         }
 
-        tesselator.end();
+        var mesh = buffer.build();
+        if (mesh != null) {
+            BufferUploader.drawWithShader(mesh);
+        }
         RenderSystem.enableDepthTest();
         RenderSystem.disableBlend();
 
         if (ClientRegionCache.isModeEnabled(VisMode.CELLS)) {
-            RiverCellLabels.render(cache.getRegions(), poseStack, buffer, camPos);
+            RiverCellLabels.render(cache.getRegions(), poseStack, camPos);
         }
     }
 
@@ -309,11 +281,9 @@ public class RegionRenderer {
         float y2 = (float) (end.y - camPos.y);
         float z2 = (float) (end.z - camPos.z);
 
-        buffer.vertex(poseStack.last().pose(), x1, y1, z1)
-            .color(color[0], color[1], color[2], color[3])
-            .endVertex();
-        buffer.vertex(poseStack.last().pose(), x2, y2, z2)
-            .color(color[0], color[1], color[2], color[3])
-            .endVertex();
+        buffer.addVertex(poseStack.last().pose(), x1, y1, z1)
+            .setColor(color[0], color[1], color[2], color[3]);
+        buffer.addVertex(poseStack.last().pose(), x2, y2, z2)
+            .setColor(color[0], color[1], color[2], color[3]);
     }
 }

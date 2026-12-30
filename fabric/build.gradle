@@ -1,0 +1,43 @@
+plugins { id 'fabric-loom' }
+
+loom {
+    runs {
+        gameTestServer {
+            server()
+            source sourceSets.gameTest
+            runDir project.relativePath(testDir)
+            vmArg '-Dfabric-api.gametest'
+        }
+    }
+}
+
+processGameTestResources {
+    def tests = [
+        vanilla: ['density.VanillaGameTest', 'world.RiverMovementGameTest', 'world.RiverStructurePlacementGameTest'],
+        lithosphere: ['lithosphere.LithosphereGameTest'],
+        rtf: ['density.RtfGameTest']
+    ][terrain]
+    inputs.property 'tests', tests
+    filesMatching('fabric.mod.json') {
+        expand tests: groovy.json.JsonOutput.toJson(tests.collect { "${mod_group}.${it}" })
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.layered {
+        officialMojangMappings()
+        parchment("org.parchmentmc.data:parchment-${minecraft_version}:${parchment_version}@zip")
+    }
+    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    if (terrain == 'rtf') {
+        modImplementation rtf
+    } else {
+        modCompileOnly rtf
+        testRuntimeOnly sourceSets.main.compileClasspath.filter { it.name.startsWith('reterraforged-') }
+    }
+    testImplementation "net.fabricmc:fabric-loader-junit:${fabric_loader_version}"
+    include implementation("com.electronwill.night-config:core:${nightconfig_version}")
+    include implementation("com.electronwill.night-config:toml:${nightconfig_version}")
+}

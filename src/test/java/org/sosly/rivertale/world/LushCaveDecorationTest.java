@@ -10,6 +10,7 @@ import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.RegistrationInfo;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.MappedRegistry;
@@ -33,7 +34,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CaveVines;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -172,8 +173,8 @@ class LushCaveDecorationTest {
     private static Registry<Biome> biomes() {
         MappedRegistry<Biome> biomes = new MappedRegistry<>(Registries.BIOME, Lifecycle.stable());
         var lookup = vanilla.lookupOrThrow(Registries.BIOME);
-        biomes.register(Biomes.PLAINS, lookup.getOrThrow(Biomes.PLAINS).value(), Lifecycle.stable());
-        biomes.register(Biomes.LUSH_CAVES, lookup.getOrThrow(Biomes.LUSH_CAVES).value(), Lifecycle.stable());
+        biomes.register(Biomes.PLAINS, lookup.getOrThrow(Biomes.PLAINS).value(), RegistrationInfo.BUILT_IN);
+        biomes.register(Biomes.LUSH_CAVES, lookup.getOrThrow(Biomes.LUSH_CAVES).value(), RegistrationInfo.BUILT_IN);
         return biomes.freeze();
     }
 
@@ -218,7 +219,7 @@ class LushCaveDecorationTest {
 
         CaveChunk(Registry<Biome> biomes) {
             super(POS, UpgradeData.EMPTY, LevelHeightAccessor.create(0, 64), biomes, null);
-            setStatus(ChunkStatus.CARVERS);
+            setPersistedStatus(ChunkStatus.CARVERS);
         }
 
         @Override

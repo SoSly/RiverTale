@@ -8,6 +8,7 @@ import java.util.Set;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -47,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -74,7 +76,7 @@ class RiverShapingTest {
         RegionCache.init(78);
         overworldState = mock(RandomState.class);
         var craterRandom = RandomSource.create(0).forkPositional();
-        when(overworldState.getOrCreateRandomFactory(new ResourceLocation("rivertale", "crater"))).thenReturn(craterRandom);
+        when(overworldState.getOrCreateRandomFactory(ResourceLocation.fromNamespaceAndPath("rivertale", "crater"))).thenReturn(craterRandom);
         classifier = new CellClassifier(78, craterRandom);
         worlds = new RiverWorldFixture();
         worlds.bind(overworldState);
@@ -95,7 +97,7 @@ class RiverShapingTest {
         RiverShaping.init(78, overworldState, 0, null);
 
         assertEquals(78, RiverShaping.seaLevel(overworldState).orElseThrow());
-        verify(overworldState).getOrCreateRandomFactory(new ResourceLocation("rivertale", "crater"));
+        verify(overworldState).getOrCreateRandomFactory(ResourceLocation.fromNamespaceAndPath("rivertale", "crater"));
         assertTrue(RiverShaping.isActive(overworldState));
     }
 
@@ -103,7 +105,7 @@ class RiverShapingTest {
     void shuttingDownOneRandomStateDoesNotDetachAnother() {
         RandomState otherState = mock(RandomState.class);
         worlds.bind(otherState);
-        when(otherState.getOrCreateRandomFactory(new ResourceLocation("rivertale", "crater")))
+        when(otherState.getOrCreateRandomFactory(ResourceLocation.fromNamespaceAndPath("rivertale", "crater")))
             .thenReturn(RandomSource.create(1).forkPositional());
         RiverShaping.init(78, overworldState, 0, null);
         RiverShaping.init(64, otherState, 1, null);
@@ -145,6 +147,10 @@ class RiverShapingTest {
         shape(chunk, overworldState);
 
         verify(chunk).getPos();
+        verify(chunk).getSections();
+        verify(chunk).getMinBuildHeight();
+        verify(chunk).getMaxBuildHeight();
+        verify((CaveBankTerrain.Storage) chunk).rivertaleSetCaveBankTerrain(any(CaveBankTerrain.class));
         verifyNoMoreInteractions(chunk);
         RiverRegion ready = RiverShaping.getReady(CENTER.getRegion(), overworldState);
         assertNotNull(ready);
@@ -307,6 +313,7 @@ class RiverShapingTest {
 
     private ChunkAccess chunkAt(CellPos pos) {
         ChunkAccess chunk = mock(ChunkAccess.class);
+        when(chunk.getSections()).thenReturn(new LevelChunkSection[0]);
         when(chunk.getPos()).thenReturn(new ChunkPos(pos.x(), pos.z()));
         return chunk;
     }

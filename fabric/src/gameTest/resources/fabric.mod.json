@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "id": "rivertale_tests",
+  "version": "1.0.0",
+  "mixins": ["rivertale.tests.mixins.json"],
+  "entrypoints": {"fabric-gametest": ${tests}}
+}

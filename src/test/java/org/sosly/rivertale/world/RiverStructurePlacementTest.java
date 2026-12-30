@@ -31,6 +31,7 @@ import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
 import net.minecraft.world.level.levelgen.structure.pools.EmptyPoolElement;
 import net.minecraft.world.level.levelgen.structure.pools.JigsawJunction;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
+import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -124,7 +125,7 @@ class RiverStructurePlacementTest {
         StructurePiece house = piece(new BoundingBox(8, 75, 8, 12, 89, 12));
         StructurePiece bankHouse = piece(new BoundingBox(0, 80, 0, 4, 92, 4));
         PoolElementStructurePiece road = new PoolElementStructurePiece(templates, EmptyPoolElement.INSTANCE, BlockPos.ZERO, 0,
-            Rotation.NONE, new BoundingBox(0, 80, 5, 15, 80, 7));
+            Rotation.NONE, new BoundingBox(0, 80, 5, 15, 80, 7), LiquidSettings.APPLY_WATERLOGGING);
         road.addJunction(new JigsawJunction(9, 80, 8, 0, StructureTemplatePool.Projection.RIGID));
         JigsawJunction bankJunction = new JigsawJunction(1, 80, 4, 0, StructureTemplatePool.Projection.RIGID);
         road.addJunction(bankJunction);
@@ -153,11 +154,11 @@ class RiverStructurePlacementTest {
 
     @Test
     void recognizesVillageStreetsAndTerminatorsButNotOtherStructurePaths() {
-        assertTrue(RiverStructurePlacement.isRoadTemplate(new ResourceLocation("village/plains/streets/straight_01")));
-        assertTrue(RiverStructurePlacement.isRoadTemplate(new ResourceLocation("village/taiga/zombie/streets/straight_01")));
-        assertTrue(RiverStructurePlacement.isRoadTemplate(new ResourceLocation("village/plains/terminators/terminator_01")));
-        assertFalse(RiverStructurePlacement.isRoadTemplate(new ResourceLocation("village/plains/houses/plains_small_house_1")));
-        assertFalse(RiverStructurePlacement.isRoadTemplate(new ResourceLocation("ancient_city/streets/straight_01")));
+        assertTrue(RiverStructurePlacement.isRoadTemplate(ResourceLocation.parse("village/plains/streets/straight_01")));
+        assertTrue(RiverStructurePlacement.isRoadTemplate(ResourceLocation.parse("village/taiga/zombie/streets/straight_01")));
+        assertTrue(RiverStructurePlacement.isRoadTemplate(ResourceLocation.parse("village/plains/terminators/terminator_01")));
+        assertFalse(RiverStructurePlacement.isRoadTemplate(ResourceLocation.parse("village/plains/houses/plains_small_house_1")));
+        assertFalse(RiverStructurePlacement.isRoadTemplate(ResourceLocation.parse("ancient_city/streets/straight_01")));
     }
 
     private static boolean overlaps(SurfaceRiverChannels channels, ChunkPos pos, int x, int y) {

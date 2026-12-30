@@ -22,7 +22,7 @@ import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
@@ -40,11 +40,12 @@ import net.minecraft.world.level.levelgen.structure.pools.EmptyPoolElement;
 import net.minecraft.world.level.levelgen.structure.pools.JigsawJunction;
 import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
+import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import org.sosly.rivertale.mixin.SinglePoolElementAccessor;
 
 public final class RiverStructurePlacement {
-    private static final ResourceLocation IGLOO_TOP = new ResourceLocation("igloo/top");
+    private static final ResourceLocation IGLOO_TOP = ResourceLocation.parse("igloo/top");
 
     private RiverStructurePlacement() {}
 
@@ -102,7 +103,8 @@ public final class RiverStructurePlacement {
         if (kept.isEmpty()) {
             // A structure start with no pieces is invalid, even when only placement was vetoed.
             BlockPos anchor = start.getPieces().get(0).getBoundingBox().getCenter();
-            kept.add(new PoolElementStructurePiece(templates, EmptyPoolElement.INSTANCE, anchor, 0, Rotation.NONE, new BoundingBox(anchor)));
+            kept.add(new PoolElementStructurePiece(templates, EmptyPoolElement.INSTANCE, anchor, 0, Rotation.NONE,
+                new BoundingBox(anchor), LiquidSettings.APPLY_WATERLOGGING));
         } else {
             unlinkRejectedPieces(kept, rejected);
         }

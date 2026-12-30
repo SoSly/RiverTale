@@ -8,7 +8,6 @@ import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
-import net.minecraftforge.common.ForgeConfigSpec;
 
 public record CommonConfig(
     int regionSize,
@@ -190,29 +189,29 @@ public record CommonConfig(
 
     public static class Spec {
         public static final String FILE_NAME = "rivertale-common.toml";
-        public static final ForgeConfigSpec SPEC;
-        public static final ForgeConfigSpec.IntValue REGION_SIZE;
-        public static final ForgeConfigSpec.IntValue CELL_SIZE;
-        public static final ForgeConfigSpec.IntValue SAMPLES_PER_CELL;
-        private static final ForgeConfigSpec.BooleanValue DISABLE_CHUNK_SAVING;
-        public static final ForgeConfigSpec.BooleanValue ENABLE_METRICS;
-        public static final ForgeConfigSpec.BooleanValue ENABLE_NUDGING;
-        public static final ForgeConfigSpec.IntValue NUDGING_LIMIT;
-        private static final ForgeConfigSpec.IntValue MAX_LAKE_CELLS;
-        private static final ForgeConfigSpec.IntValue MAX_BACKTRACK_CELLS;
-        private static final ForgeConfigSpec.IntValue MAX_BACKTRACK_RISE;
-        public static final ForgeConfigSpec.IntValue FALLBACK_APPROACH_CELLS;
-        public static final ForgeConfigSpec.IntValue AWAY_STEP_ALLOWANCE;
-        public static final ForgeConfigSpec.DoubleValue RISE_RUN_RATIO;
-        public static final ForgeConfigSpec.DoubleValue SOURCE_FLOW;
-        public static final ForgeConfigSpec.DoubleValue FLOW_PER_CELL;
-        private static final ForgeConfigSpec.DoubleValue MAX_CHANNEL_AREA_LOSS;
-        private static final ForgeConfigSpec.IntValue CARVING_SEARCH_RADIUS;
+        public static final ConfigSchema SPEC;
+        public static final ConfigSchema.Value<Integer> REGION_SIZE;
+        public static final ConfigSchema.Value<Integer> CELL_SIZE;
+        public static final ConfigSchema.Value<Integer> SAMPLES_PER_CELL;
+        private static final ConfigSchema.Value<Boolean> DISABLE_CHUNK_SAVING;
+        public static final ConfigSchema.Value<Boolean> ENABLE_METRICS;
+        public static final ConfigSchema.Value<Boolean> ENABLE_NUDGING;
+        public static final ConfigSchema.Value<Integer> NUDGING_LIMIT;
+        private static final ConfigSchema.Value<Integer> MAX_LAKE_CELLS;
+        private static final ConfigSchema.Value<Integer> MAX_BACKTRACK_CELLS;
+        private static final ConfigSchema.Value<Integer> MAX_BACKTRACK_RISE;
+        public static final ConfigSchema.Value<Integer> FALLBACK_APPROACH_CELLS;
+        public static final ConfigSchema.Value<Integer> AWAY_STEP_ALLOWANCE;
+        public static final ConfigSchema.Value<Double> RISE_RUN_RATIO;
+        public static final ConfigSchema.Value<Double> SOURCE_FLOW;
+        public static final ConfigSchema.Value<Double> FLOW_PER_CELL;
+        private static final ConfigSchema.Value<Double> MAX_CHANNEL_AREA_LOSS;
+        private static final ConfigSchema.Value<Integer> CARVING_SEARCH_RADIUS;
         private static final SourceConfig.Spec SOURCES;
         private static final CacheConfig.Spec CACHES;
 
         static {
-            ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+            ConfigSchema builder = new ConfigSchema();
 
             REGION_SIZE = builder
                 .comment("Cells per side of each region in new worlds. Existing worlds keep their saved value. Restart after editing.")
@@ -291,7 +290,12 @@ public record CommonConfig(
             CACHES = new CacheConfig.Spec(builder);
             builder.pop();
 
-            SPEC = builder.build();
+            SPEC = builder;
+        }
+
+        public static void open(Path path) throws IOException {
+            SPEC.open(path);
+            load();
         }
 
         public static void load() {
@@ -327,28 +331,27 @@ public record CommonConfig(
                 throw new IllegalArgumentException("sources must be a TOML table");
             }
 
-            TuningConfigValues values = new TuningConfigValues(SPEC, data);
             CommonConfig active = get();
             return new CommonConfig(
                 active.regionSize(),
                 active.cellSize(),
-                values.get(SAMPLES_PER_CELL),
-                values.get(ENABLE_METRICS),
-                values.get(ENABLE_NUDGING),
-                values.get(NUDGING_LIMIT),
-                values.get(FALLBACK_APPROACH_CELLS),
-                values.get(AWAY_STEP_ALLOWANCE),
-                values.get(RISE_RUN_RATIO),
-                values.get(SOURCE_FLOW),
-                values.get(FLOW_PER_CELL),
-                SOURCES.load(values),
+                SAMPLES_PER_CELL.read(data),
+                ENABLE_METRICS.read(data),
+                ENABLE_NUDGING.read(data),
+                NUDGING_LIMIT.read(data),
+                FALLBACK_APPROACH_CELLS.read(data),
+                AWAY_STEP_ALLOWANCE.read(data),
+                RISE_RUN_RATIO.read(data),
+                SOURCE_FLOW.read(data),
+                FLOW_PER_CELL.read(data),
+                SOURCES.load(data),
                 active.caches(),
                 active.disableChunkSaving(),
-                values.get(CARVING_SEARCH_RADIUS),
-                values.get(MAX_LAKE_CELLS),
-                values.get(MAX_BACKTRACK_CELLS),
-                values.get(MAX_BACKTRACK_RISE),
-                values.get(MAX_CHANNEL_AREA_LOSS)
+                CARVING_SEARCH_RADIUS.read(data),
+                MAX_LAKE_CELLS.read(data),
+                MAX_BACKTRACK_CELLS.read(data),
+                MAX_BACKTRACK_RISE.read(data),
+                MAX_CHANNEL_AREA_LOSS.read(data)
             );
         }
     }

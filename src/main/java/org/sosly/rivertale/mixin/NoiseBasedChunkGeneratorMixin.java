@@ -7,13 +7,13 @@ import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.chunk.CarvingMask;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraftforge.fml.loading.FMLLoader;
+import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.world.RiverCarverProtection;
 import org.sosly.rivertale.world.RiverChunkStorage;
 import org.sosly.rivertale.world.RiverCurrents;
@@ -73,7 +73,7 @@ public abstract class NoiseBasedChunkGeneratorMixin {
         cancellable = true
     )
     private void skipInitialMobSpawnsInDevMode(WorldGenRegion level, CallbackInfo ci) {
-        if (!FMLLoader.isProduction()) {
+        if (RiverTale.isDevelopment()) {
             ci.cancel();
         }
     }

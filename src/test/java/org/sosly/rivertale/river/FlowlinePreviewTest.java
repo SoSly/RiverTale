@@ -22,6 +22,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.PositionalRandomFactory;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,9 +30,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.network.NetworkRegistry;
 import org.sosly.rivertale.cell.Cell;
 import org.sosly.rivertale.cell.CellCache;
 import org.sosly.rivertale.cell.CellClassifier;
@@ -237,8 +235,7 @@ class FlowlinePreviewTest {
         when(context.getSource()).thenReturn(commandSource);
         List<Message> messages = new ArrayList<>();
 
-        try (MockedStatic<NetworkRegistry> registry = mockStatic(NetworkRegistry.class);
-             MockedStatic<Network> network = mockStatic(Network.class)) {
+        try (MockedStatic<Network> network = mockStatic(Network.class)) {
             network.when(() -> Network.sendToPlayer(any(Message.class), eq(player))).thenAnswer(invocation -> {
                 messages.add(invocation.getArgument(0));
                 return null;
@@ -262,7 +259,7 @@ class FlowlinePreviewTest {
                 }
                 FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
                 try {
-                    RegionPacket.encode(packet, buffer);
+                    RegionPacket.CODEC.encode(buffer, packet);
                     ClientRegionCache.Region region = ClientRegionCache.Region.decode(buffer.readNbt());
                     region.edges().forEach(edge -> sentLinks.computeIfAbsent(edge.from(), key -> new HashSet<>()).add(edge.to()));
                     region.outlets().forEach(outlet -> sentOutlets.add(outlet.pos()));
@@ -295,13 +292,13 @@ class FlowlinePreviewTest {
             VisTogglePacket toggle = (VisTogglePacket) messages.get(0);
             FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
             try {
-                VisTogglePacket.encode(toggle, buffer);
+                VisTogglePacket.CODEC.encode(buffer, toggle);
                 assertEquals(0, buffer.readInt());
             } finally {
                 buffer.release();
             }
         } finally {
-            VisCommand.onPlayerLogout(new PlayerEvent.PlayerLoggedOutEvent(player));
+            VisCommand.onPlayerLogout(player);
         }
     }
 
@@ -357,14 +354,14 @@ class FlowlinePreviewTest {
         ServerLifecycleHandler lifecycle = new ServerLifecycleHandler();
         assertFalse(VisCommand.isEnabled(player));
 
-        lifecycle.onPlayerLogin(new PlayerEvent.PlayerLoggedInEvent(player));
+        lifecycle.preparePlayerRegion(player);
         awaitNeighborhood(first);
         assertTrue(RiverShaping.getReady(first, randomState).watershedAt(source).contains(new CellPos(-9, 2)));
 
         RegionPos second = new RegionPos(1, 0);
         assertNull(RiverShaping.getReady(new RegionPos(2, 0), randomState));
         when(player.blockPosition()).thenReturn(second.getWorldPosition(100));
-        lifecycle.onPlayerTick(new TickEvent.PlayerTickEvent(TickEvent.Phase.END, player));
+        lifecycle.preparePlayerRegion(player);
         awaitNeighborhood(second);
     }
 
@@ -383,13 +380,14 @@ class FlowlinePreviewTest {
 
     private void shape(CellPos cell) {
         ChunkAccess chunk = mock(ChunkAccess.class);
+        when(chunk.getSections()).thenReturn(new LevelChunkSection[0]);
         when(chunk.getPos()).thenReturn(new ChunkPos(cell.x(), cell.z()));
         RiverShaping.shape(chunk, randomState, Blocks.STONE.defaultBlockState());
     }
 
     private void tick(MinecraftServer server, int tick) {
         when(server.getTickCount()).thenReturn(tick);
-        VisCommand.onServerTick(new TickEvent.ServerTickEvent(TickEvent.Phase.END, () -> true, server));
+        VisCommand.onServerTick(server);
     }
 
     private List<Flowline> preparedPreview(Region region) {

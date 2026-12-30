@@ -1,6 +1,5 @@
 package org.sosly.rivertale.mixin;
 
-import com.mojang.datafixers.DataFixer;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.Lifecycle;
 import javax.annotation.Nullable;
@@ -8,7 +7,6 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.levelgen.WorldOptions;
-import net.minecraft.world.level.storage.LevelVersion;
 import net.minecraft.world.level.storage.PrimaryLevelData;
 import org.sosly.rivertale.config.GridSettings;
 import org.sosly.rivertale.world.RiverWorldGrid;
@@ -27,8 +25,7 @@ public abstract class PrimaryLevelDataMixin implements RiverWorldGrid {
     private GridSettings rivertaleGrid;
 
     @Inject(method = "parse", at = @At("RETURN"))
-    private static void rivertaleReadGrid(Dynamic<?> data, DataFixer fixer, int version, @Nullable CompoundTag player,
-                                          LevelSettings settings, LevelVersion levelVersion,
+    private static void rivertaleReadGrid(Dynamic<?> data, LevelSettings settings,
                                           PrimaryLevelData.SpecialWorldProperty worldProperty, WorldOptions options,
                                           Lifecycle lifecycle, CallbackInfoReturnable<PrimaryLevelData> callback) {
         PrimaryLevelDataMixin world = (PrimaryLevelDataMixin) (Object) callback.getReturnValue();

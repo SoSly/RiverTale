@@ -13,8 +13,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.sosly.rivertale.cell.CellTag;
 import org.sosly.rivertale.cell.CellType;
 import org.sosly.rivertale.cell.feature.Feature;
@@ -27,7 +25,6 @@ import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.networking.WaterlinePreviewData;
 import org.sosly.rivertale.region.RegionType;
 
-@OnlyIn(Dist.CLIENT)
 public class ClientRegionCache {
 
     private static ClientRegionCache instance;

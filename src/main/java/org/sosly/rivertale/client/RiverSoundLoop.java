@@ -16,7 +16,7 @@ final class RiverSoundLoop extends AbstractTickableSoundInstance {
     private float targetGain;
 
     RiverSoundLoop(Target target) {
-        super(SoundEvent.createVariableRangeEvent(new ResourceLocation(RiverTale.MOD_ID, target.layer().sound)),
+        super(SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(RiverTale.MOD_ID, target.layer().sound)),
             SoundSource.AMBIENT, SoundInstance.createUnseededRandom());
         looping = true;
         attenuation = Attenuation.NONE;

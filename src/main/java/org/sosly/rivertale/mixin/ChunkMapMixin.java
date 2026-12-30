@@ -1,5 +1,6 @@
 package org.sosly.rivertale.mixin;
 
+import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -21,12 +22,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(ChunkMap.class)
 public abstract class ChunkMapMixin {
     @Shadow @Final private ServerLevel level;
-    @Shadow @Final private ChunkGenerator generator;
 
     @ModifyArg(method = "<init>", at = @At(value = "INVOKE", ordinal = 0, target = "Lnet/minecraft/world/level/levelgen/RandomState;"
         + "create(Lnet/minecraft/world/level/levelgen/NoiseGeneratorSettings;Lnet/minecraft/core/HolderGetter;J)"
         + "Lnet/minecraft/world/level/levelgen/RandomState;"), index = 0)
-    private NoiseGeneratorSettings rivertaleFillNativeChannels(NoiseGeneratorSettings settings) {
+    private NoiseGeneratorSettings rivertaleFillNativeChannels(NoiseGeneratorSettings settings, @Local(argsOnly = true) ChunkGenerator generator) {
         if (!RiverWorldGrid.activates(level)) {
             return settings;
         }
@@ -40,7 +40,7 @@ public abstract class ChunkMapMixin {
         method = "save(Lnet/minecraft/world/level/chunk/ChunkAccess;)Z",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/server/level/ChunkMap;write(Lnet/minecraft/world/level/ChunkPos;Lnet/minecraft/nbt/CompoundTag;)V"
+            target = "Lnet/minecraft/server/level/ChunkMap;write(Lnet/minecraft/world/level/ChunkPos;Lnet/minecraft/nbt/CompoundTag;)Ljava/util/concurrent/CompletableFuture;"
         ),
         cancellable = true
     )

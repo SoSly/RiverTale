@@ -18,43 +18,27 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.storage.LevelVersion;
 import net.minecraft.world.level.storage.PrimaryLevelData;
 import net.minecraft.world.level.storage.WorldData;
-import net.minecraftforge.event.RegisterGameTestsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.config.CommonConfig;
 import org.sosly.rivertale.config.GridSettings;
 import org.sosly.rivertale.world.RiverChunkStorage;
-import org.sosly.rivertale.world.RiverCurrents;
 import org.sosly.rivertale.world.RiverShaping;
 import org.sosly.rivertale.world.RiverWorldGrid;
 
-@Mod.EventBusSubscriber(modid = RiverTale.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
-@PrefixGameTestTemplate(false)
 public class VanillaGameTest {
-    @SubscribeEvent
-    public static void register(RegisterGameTestsEvent event) {
-        if (Boolean.getBoolean("rivertale.testVanilla")) {
-            event.register(VanillaGameTest.class);
-        }
-    }
-
-    @GameTest(templateNamespace = "minecraft", template = "igloo/top")
+    @GameTest(template = "minecraft:igloo/top")
     public static void standardOverworldActivatesWithoutTerrainMods(GameTestHelper test) {
         var level = test.getLevel();
-        test.assertTrue(!ModList.get().isLoaded("reterraforged") && !ModList.get().isLoaded("mr_lithosphere"), "Unexpected terrain mod");
+        test.assertTrue(!RiverTale.hasReTerraForged(), "Unexpected terrain mod");
         test.assertTrue(RiverShaping.isActive(level.getChunkSource().randomState()) && SampleCache.isInitialized(), "Vanilla terrain did not activate");
         test.assertTrue(!level.registryAccess().registryOrThrow(Registries.DENSITY_FUNCTION)
-            .containsKey(new ResourceLocation("lithosphere", "river_mask")), "Lithosphere functions leaked into vanilla");
+            .containsKey(ResourceLocation.fromNamespaceAndPath("lithosphere", "river_mask")), "Lithosphere functions leaked into vanilla");
         test.succeed();
     }
 
-    @GameTest(templateNamespace = "minecraft", template = "igloo/top")
+    @GameTest(template = "minecraft:igloo/top")
     public static void worldGridRoundTripsThroughLevelData(GameTestHelper test) {
         var level = test.getLevel();
         var server = level.getServer();
@@ -69,8 +53,7 @@ public class VanillaGameTest {
                 tag.remove(RiverWorldGrid.TAG);
             }
             var data = new Dynamic<>(NbtOps.INSTANCE, tag);
-            var reopened = PrimaryLevelData.parse(data, server.getFixerUpper(), LevelVersion.parse(data).levelDataVersion(),
-                null, world.getLevelSettings(), LevelVersion.parse(data), PrimaryLevelData.SpecialWorldProperty.NONE,
+            var reopened = PrimaryLevelData.parse(data, world.getLevelSettings(), PrimaryLevelData.SpecialWorldProperty.NONE,
                 world.worldGenOptions(), Lifecycle.stable());
             ((RiverWorldGrid) (Object) reopened).rivertaleOpen(different);
             test.assertTrue(marked ? initial.equals(RiverWorldGrid.get(reopened)) : RiverWorldGrid.get(reopened) == null,
@@ -79,7 +62,7 @@ public class VanillaGameTest {
         test.succeed();
     }
 
-    @GameTest(templateNamespace = "minecraft", template = "igloo/top", timeoutTicks = 6000)
+    @GameTest(template = "minecraft:igloo/top", timeoutTicks = 6000)
     public static void replacesNativeChannelsWithoutChangingOffChannelTerrain(GameTestHelper test) {
         var level = test.getLevel();
         var registries = level.registryAccess();
@@ -134,30 +117,17 @@ public class VanillaGameTest {
         return biome.is(Biomes.RIVER) || biome.is(Biomes.FROZEN_RIVER);
     }
 
-    @GameTest(templateNamespace = "minecraft", template = "igloo/top", timeoutTicks = 6000)
+    @GameTest(template = "minecraft:igloo/top", timeoutTicks = 6000)
     public static void generatesRiverTaleWater(GameTestHelper test) {
         var level = test.getLevel();
-        var center = level.getSharedSpawnPos();
-        for (int x = (center.getX() >> 4) - 14; x <= (center.getX() >> 4) + 14; x++) {
-            for (int z = (center.getZ() >> 4) - 14; z <= (center.getZ() >> 4) + 14; z++) {
-                var chunk = level.getChunk(x, z);
-                var currents = RiverChunkStorage.currents(chunk);
-                if (currents == RiverCurrents.EMPTY) {
-                    continue;
-                }
-                for (int dx = 0; dx < 16; dx++) {
-                    for (int dz = 0; dz < 16; dz++) {
-                        int y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, dx, dz);
-                        BlockPos water = chunk.getPos().getBlockAt(dx, y, dz);
-                        if (currents.at(water) != null && !chunk.getFluidState(water).isEmpty()) {
-                            RiverTale.LOGGER.info("Vanilla RiverTale water at {}", water);
-                            test.succeed();
-                            return;
-                        }
-                    }
-                }
-            }
+        test.assertTrue(level.getSeed() == 116, "Expected the seed-116 vanilla fixture");
+        BlockPos edge = new BlockPos(-224, 65, -210);
+        for (BlockPos water : new BlockPos[]{edge.west(), edge}) {
+            var chunk = level.getChunkAt(water);
+            var currents = RiverChunkStorage.currents(chunk);
+            test.assertTrue(currents.at(water) != null && !chunk.getFluidState(water).isEmpty(),
+                "River channel interrupted at chunk border " + water);
         }
-        test.fail("No RiverTale water near seed-116 vanilla spawn");
+        test.succeed();
     }
 }

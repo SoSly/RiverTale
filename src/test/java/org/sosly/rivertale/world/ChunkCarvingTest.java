@@ -27,7 +27,7 @@ import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.CarvingMask;
-import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.UpgradeData;
@@ -1496,7 +1496,7 @@ class ChunkCarvingTest {
 
     private ProtoChunk chunk(ChunkPos pos, Registry<Biome> registry) {
         ProtoChunk chunk = new ProtoChunk(pos, UpgradeData.EMPTY, LevelHeightAccessor.create(-64, 384), registry, null);
-        chunk.setStatus(ChunkStatus.BIOMES);
+        chunk.setPersistedStatus(ChunkStatus.BIOMES);
         return chunk;
     }
 
@@ -1539,7 +1539,7 @@ class ChunkCarvingTest {
 
         private ProtectedProtoChunk(ChunkPos pos, Registry<Biome> registry) {
             super(pos, UpgradeData.EMPTY, LevelHeightAccessor.create(-64, 384), registry, null);
-            setStatus(ChunkStatus.BIOMES);
+            setPersistedStatus(ChunkStatus.BIOMES);
         }
 
         @Override

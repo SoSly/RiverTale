@@ -17,11 +17,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.networking.Network;
 import org.sosly.rivertale.networking.RegionPacket;
@@ -30,7 +25,6 @@ import org.sosly.rivertale.networking.VisTogglePacket;
 import org.sosly.rivertale.river.RiverRegion;
 import org.sosly.rivertale.world.RiverShaping;
 
-@Mod.EventBusSubscriber(modid = RiverTale.MOD_ID)
 public class VisCommand {
     private static final Map<UUID, EnumSet<VisMode>> ENABLED_MODES = new HashMap<>();
     private static final int REFRESH_TICKS = 20;
@@ -155,23 +149,13 @@ public class VisCommand {
         return modes != null && !modes.isEmpty();
     }
 
-    @SubscribeEvent
-    public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) {
-            return;
-        }
-
+    public static void onPlayerLogout(ServerPlayer player) {
         UUID id = player.getUUID();
         ENABLED_MODES.remove(id);
         LAST_REFRESH.remove(id);
     }
 
-    @SubscribeEvent
-    public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) {
-            return;
-        }
-
+    public static void onPlayerChangedDimension(ServerPlayer player) {
         UUID id = player.getUUID();
         if (ENABLED_MODES.remove(id) == null) {
             return;
@@ -180,16 +164,11 @@ public class VisCommand {
         sendUpdate(player);
     }
 
-    @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) {
-            return;
-        }
+    public static void onServerTick(MinecraftServer server) {
         if (ENABLED_MODES.isEmpty()) {
             return;
         }
 
-        MinecraftServer server = event.getServer();
         int tick = server.getTickCount();
         for (UUID id : new HashSet<>(ENABLED_MODES.keySet())) {
             ServerPlayer player = server.getPlayerList().getPlayer(id);

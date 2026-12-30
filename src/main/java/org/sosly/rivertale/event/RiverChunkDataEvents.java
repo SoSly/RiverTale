@@ -1,8 +1,8 @@
 package org.sosly.rivertale.event;
 
-import net.minecraft.world.level.chunk.ChunkStatus;
-import net.minecraftforge.event.level.ChunkDataEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import org.sosly.rivertale.world.CaveBankTerrain;
 import org.sosly.rivertale.world.LushCaveFootprint;
 import org.sosly.rivertale.world.RiverCarverProtection;
@@ -10,27 +10,25 @@ import org.sosly.rivertale.world.RiverChunkData;
 import org.sosly.rivertale.world.RiverChunkStorage;
 
 public final class RiverChunkDataEvents {
-    @SubscribeEvent
-    public void loadChunk(ChunkDataEvent.Load event) {
-        RiverChunkStorage.set(event.getChunk(), RiverChunkData.read(event.getData()));
-        RiverCarverProtection.load(event.getChunk(), event.getData());
-        CaveBankTerrain.load(event.getChunk(), event.getData());
-        LushCaveFootprint.load(event.getChunk(), event.getData());
+    public static void loadChunk(ChunkAccess chunk, CompoundTag data) {
+        RiverChunkStorage.set(chunk, RiverChunkData.read(data));
+        RiverCarverProtection.load(chunk, data);
+        CaveBankTerrain.load(chunk, data);
+        LushCaveFootprint.load(chunk, data);
     }
 
-    @SubscribeEvent
-    public void saveChunk(ChunkDataEvent.Save event) {
-        RiverChunkStorage.get(event.getChunk()).write(event.getData());
-        CaveBankTerrain terrain = CaveBankTerrain.get(event.getChunk());
+    public static void saveChunk(ChunkAccess chunk, CompoundTag data) {
+        RiverChunkStorage.get(chunk).write(data);
+        CaveBankTerrain terrain = CaveBankTerrain.get(chunk);
         if (terrain != null) {
-            terrain.write(event.getData());
+            terrain.write(data);
         }
-        LushCaveFootprint cave = LushCaveFootprint.get(event.getChunk());
-        if (cave != null && !event.getChunk().getStatus().isOrAfter(ChunkStatus.FEATURES)) {
-            cave.write(event.getData());
+        LushCaveFootprint cave = LushCaveFootprint.get(chunk);
+        if (cave != null && !chunk.getPersistedStatus().isOrAfter(ChunkStatus.FEATURES)) {
+            cave.write(data);
         }
-        if (!event.getChunk().getStatus().isOrAfter(ChunkStatus.CARVERS)) {
-            RiverCarverProtection.get(event.getChunk()).write(event.getData());
+        if (!chunk.getPersistedStatus().isOrAfter(ChunkStatus.CARVERS)) {
+            RiverCarverProtection.get(chunk).write(data);
         }
     }
 }

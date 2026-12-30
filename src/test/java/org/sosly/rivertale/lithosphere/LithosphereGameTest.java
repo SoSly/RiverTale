@@ -14,11 +14,6 @@ import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext;
 import net.minecraft.world.level.levelgen.DensityFunctions;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraftforge.event.RegisterGameTestsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.core.RegionPos;
 import org.sosly.rivertale.density.SampleCache;
@@ -28,26 +23,17 @@ import org.sosly.rivertale.world.RiverChunkStorage;
 import org.sosly.rivertale.world.RiverCurrents;
 import org.sosly.rivertale.world.RiverShaping;
 
-@Mod.EventBusSubscriber(modid = RiverTale.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
-@PrefixGameTestTemplate(false)
 public class LithosphereGameTest {
-    @SubscribeEvent
-    public static void register(RegisterGameTestsEvent event) {
-        if (Boolean.getBoolean("rivertale.testLithosphere")) {
-            event.register(LithosphereGameTest.class);
-        }
-    }
-
-    @GameTest(templateNamespace = "minecraft", template = "igloo/top")
+    @GameTest(template = "minecraft:igloo/top")
     public static void lithosphereWithoutRtf(GameTestHelper test) throws IOException {
         ServerLevel level = test.getLevel();
         var source = level.getChunkSource();
         var state = source.randomState();
-        test.assertTrue(!ModList.get().isLoaded("reterraforged"), "RTF leaked onto the Lithosphere launch classpath");
+        test.assertTrue(!RiverTale.hasReTerraForged(), "RTF leaked onto the Lithosphere launch classpath");
         test.assertTrue(RiverShaping.isActive(state), "Lithosphere was not selected");
         var densities = level.registryAccess().registryOrThrow(Registries.DENSITY_FUNCTION);
         var seed = LithosphereTerrain.seed(state);
-        var mask = densities.get(new ResourceLocation("lithosphere", "river_mask")).mapAll(seed);
+        var mask = densities.get(ResourceLocation.fromNamespaceAndPath("lithosphere", "river_mask")).mapAll(seed);
         var valleys = new DensityFunctions.HolderHolder(densities.getHolderOrThrow(LithosphereTerrain.RIVER_VALLEYS)).mapAll(seed);
         var stock = new OriginalLithosphere(level);
         var nativeMask = stock.field("river_mask");
@@ -79,7 +65,7 @@ public class LithosphereGameTest {
         return before > 300 && SampleCache.get().provider().estimatedHeight(x, z) == before;
     }
 
-    @GameTest(templateNamespace = "minecraft", template = "igloo/top")
+    @GameTest(template = "minecraft:igloo/top")
     public static void fillsNativeCutsAndPreservesControlTerrain(GameTestHelper test) throws IOException {
         ServerLevel level = test.getLevel();
         var pack = new OriginalLithosphere(level);
@@ -132,14 +118,14 @@ public class LithosphereGameTest {
         test.succeed();
     }
 
-    @GameTest(templateNamespace = "minecraft", template = "igloo/top", timeoutTicks = 6000)
+    @GameTest(template = "minecraft:igloo/top", timeoutTicks = 6000)
     public static void joinsNativeStandingWater(GameTestHelper test) {
         ServerLevel level = test.getLevel();
         var source = level.getChunkSource();
         RegionPos region = new RegionPos(new BlockPos(95, 74, -224));
         var state = source.randomState();
         var classifier = new CellClassifier(RiverShaping.seaLevel(state).orElseThrow(),
-            state.getOrCreateRandomFactory(new ResourceLocation("rivertale", "crater")));
+            state.getOrCreateRandomFactory(ResourceLocation.fromNamespaceAndPath("rivertale", "crater")));
         var regions = new RiverRegionCache(BiomeManager.obfuscateSeed(level.getSeed()), classifier);
         try {
             var ready = regions.getOrBuild(region);
@@ -166,7 +152,7 @@ public class LithosphereGameTest {
         }
     }
 
-    @GameTest(templateNamespace = "minecraft", template = "igloo/top")
+    @GameTest(template = "minecraft:igloo/top")
     public static void generatesRiverWater(GameTestHelper test) {
         ServerLevel level = test.getLevel();
         test.assertTrue(level.getSeed() == 116, "Use the seeded Lithosphere GameTest launch");

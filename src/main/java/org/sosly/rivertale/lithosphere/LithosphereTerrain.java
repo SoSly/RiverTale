@@ -26,7 +26,7 @@ public final class LithosphereTerrain {
     private LithosphereTerrain() {}
 
     private static ResourceKey<DensityFunction> key(String path) {
-        return ResourceKey.create(Registries.DENSITY_FUNCTION, new ResourceLocation("lithosphere", path));
+        return ResourceKey.create(Registries.DENSITY_FUNCTION, ResourceLocation.fromNamespaceAndPath("lithosphere", path));
     }
 
     public static boolean matches(NoiseRouter router) {

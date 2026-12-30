@@ -34,7 +34,7 @@ final class OriginalLithosphere {
         if (cached != null) {
             return cached;
         }
-        ResourceLocation key = new ResourceLocation(id);
+        ResourceLocation key = ResourceLocation.parse(id);
         ResourceLocation file = key.withPath("worldgen/density_function/" + key.getPath() + ".json");
         try (Reader reader = level.getServer().getResourceManager().getResourceOrThrow(file).openAsReader()) {
             JsonElement graph = JsonParser.parseReader(reader);

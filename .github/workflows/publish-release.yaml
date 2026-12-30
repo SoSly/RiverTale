@@ -14,20 +14,23 @@ defaults:
 
 jobs:
   publish:
-    name: Publish to ${{ matrix.site }}
+    name: Publish ${{ matrix.loader }} to ${{ matrix.site }}
+    env:
+      LOADER: ${{ matrix.loader }}
     if: github.event.release.draft == false
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         site: [Modrinth, CurseForge]
+        loader: [NeoForge, Fabric]
     steps:
-      - name: Check whether this site already succeeded
+      - name: Check whether this loader and site already succeeded
         id: previous
         if: github.run_attempt != '1'
         env:
           GH_TOKEN: ${{ github.token }}
-          JOB_NAME: Publish to ${{ matrix.site }}
+          JOB_NAME: Publish ${{ matrix.loader }} to ${{ matrix.site }}
         run: |
           jobs=$(gh api --paginate --slurp \
             "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=all")
@@ -51,7 +54,7 @@ jobs:
           fi
           version=${BASH_REMATCH[1]}
           channel=${BASH_REMATCH[4]:-release}
-          jar="rivertale-1.20.1-forge-$version.jar"
+          jar="rivertale-1.21.1-${LOADER,,}-$version.jar"
           asset_id=$(jq -er --arg jar "$jar" \
             '.release.assets[] | select(.name == $jar and .state == "uploaded") | .id | numbers' \
             "$GITHUB_EVENT_PATH") || {
@@ -80,16 +83,16 @@ jobs:
         run: |
           : "${TOKEN:?Set the MODRINTH_TOKEN repository secret}"
           : "${PROJECT_ID:?Set the MODRINTH_PROJECT_ID repository variable}"
-          metadata=$(jq -c --arg project "$PROJECT_ID" --arg version "$VERSION" --arg channel "$CHANNEL" '
+          metadata=$(jq -c --arg project "$PROJECT_ID" --arg version "$VERSION" --arg channel "$CHANNEL" --arg loader "$LOADER" '
             {
               project_id: $project,
-              name: ("RiverTale " + $version),
-              version_number: ("1.20.1-forge-" + $version),
+              name: ("RiverTale " + $version + " (" + $loader + ")"),
+              version_number: ("1.21.1-" + ($loader | ascii_downcase) + "-" + $version),
               version_type: $channel,
-              game_versions: ["1.20.1"],
-              loaders: ["forge"],
+              game_versions: ["1.21.1"],
+              loaders: [($loader | ascii_downcase)],
               changelog: (.release.body // ""),
-              dependencies: [],
+              dependencies: (if $loader == "Fabric" then [{project_id: "P7dR8mSH", dependency_type: "required"}] else [] end),
               featured: false,
               status: "listed",
               file_parts: ["file"],
@@ -116,11 +119,12 @@ jobs:
             echo 'Set CURSEFORGE_PROJECT_ID to the numeric CurseForge project ID.' >&2
             exit 1
           fi
-          metadata=$(jq -c --arg version "$VERSION" --arg channel "$CHANNEL" '
+          metadata=$(jq -c --arg version "$VERSION" --arg channel "$CHANNEL" --arg loader "$LOADER" '
             {
-              displayName: ("RiverTale " + $version),
+              displayName: ("RiverTale " + $version + " (" + $loader + ")"),
               releaseType: $channel,
-              gameVersionNames: ["1.20.1", "Forge", "Client", "Server"],
+              gameVersionNames: ["1.21.1", $loader, "Client", "Server"],
+              relations: {projects: (if $loader == "Fabric" then [{slug: "fabric-api", type: "requiredDependency"}] else [] end)},
               changelogType: "markdown",
               changelog: (.release.body // "")
             }

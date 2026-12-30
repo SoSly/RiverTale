@@ -9,18 +9,12 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.storage.LevelResource;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.level.LevelEvent;
-import net.minecraftforge.event.server.ServerAboutToStartEvent;
-import net.minecraftforge.event.server.ServerStoppedEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.cell.CellCache;
 import org.sosly.rivertale.config.CommonConfig;
@@ -42,9 +36,8 @@ public class ServerLifecycleHandler {
     @Nullable
     private CommonConfig instanceConfig;
 
-    @SubscribeEvent
-    public void onServerAboutToStart(ServerAboutToStartEvent event) {
-        if (!(event.getServer().getWorldData() instanceof RiverWorldGrid world)) {
+    public void onServerAboutToStart(MinecraftServer server) {
+        if (!(server.getWorldData() instanceof RiverWorldGrid world)) {
             return;
         }
 
@@ -61,14 +54,8 @@ public class ServerLifecycleHandler {
         CommonConfig.set(configured.withGrid(savedGrid, CommonConfig.Spec.SAMPLES_PER_CELL.get()));
     }
 
-    @SubscribeEvent
-    public void onLevelLoad(LevelEvent.Load event) {
+    public void onLevelLoad(ServerLevel serverLevel) {
         if (SampleCache.isInitialized()) {
-            return;
-        }
-
-        LevelAccessor level = event.getLevel();
-        if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
 
@@ -97,33 +84,11 @@ public class ServerLifecycleHandler {
         RiverTale.LOGGER.info("RiverTale initialized with {} terrain and sea level {}", terrain.name(), terrain.seaLevel());
     }
 
-    @SubscribeEvent
-    public void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            preparePlayerRegion(player);
-        }
+    public void onPlayerLogout(ServerPlayer player) {
+        playerRegions.remove(player.getUUID());
     }
 
-    @SubscribeEvent
-    public void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase == TickEvent.Phase.END && event.player instanceof ServerPlayer player) {
-            preparePlayerRegion(player);
-        }
-    }
-
-    @SubscribeEvent
-    public void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        playerRegions.remove(event.getEntity().getUUID());
-    }
-
-    @SubscribeEvent
-    public void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            preparePlayerRegion(player);
-        }
-    }
-
-    private void preparePlayerRegion(ServerPlayer player) {
+    public void preparePlayerRegion(ServerPlayer player) {
         UUID id = player.getUUID();
         ServerLevel level = player.serverLevel();
         RandomState state = level.getChunkSource().randomState();
@@ -139,8 +104,7 @@ public class ServerLifecycleHandler {
         }
     }
 
-    @SubscribeEvent
-    public void onServerStopped(ServerStoppedEvent event) {
+    public void onServerStopped() {
         playerRegions.clear();
         RiverShaping.shutdown(activeState);
         activeState = null;

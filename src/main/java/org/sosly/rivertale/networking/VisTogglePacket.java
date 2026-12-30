@@ -2,15 +2,23 @@ package org.sosly.rivertale.networking;
 
 import java.util.EnumSet;
 import java.util.Set;
-import java.util.function.Supplier;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.ResourceLocation;
+import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.client.ClientRegionCache;
 import org.sosly.rivertale.client.RegionRenderer;
 import org.sosly.rivertale.command.VisMode;
 
-public final class VisTogglePacket extends Message {
+public final class VisTogglePacket implements Message {
+    public static final Type<VisTogglePacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(RiverTale.MOD_ID, "vis_toggle"));
+    public static final StreamCodec<FriendlyByteBuf, VisTogglePacket> CODEC = StreamCodec.ofMember(VisTogglePacket::encode, VisTogglePacket::decode);
+
+    @Override
+    public Type<VisTogglePacket> type() {
+        return TYPE;
+    }
+
     private final EnumSet<VisMode> modes;
     private final int seaLevel;
     private final long meanderSeed;
@@ -35,28 +43,23 @@ public final class VisTogglePacket extends Message {
         return new VisTogglePacket(modes, buf.readInt(), buf.readLong());
     }
 
-    public static void encode(VisTogglePacket msg, FriendlyByteBuf buf) {
+    public void encode(FriendlyByteBuf buf) {
         int flags = 0;
         for (VisMode mode : VisMode.values()) {
-            if (!msg.modes.contains(mode)) {
+            if (!modes.contains(mode)) {
                 continue;
             }
             flags |= (1 << mode.ordinal());
         }
         buf.writeInt(flags);
-        buf.writeInt(msg.seaLevel);
-        buf.writeLong(msg.meanderSeed);
+        buf.writeInt(seaLevel);
+        buf.writeLong(meanderSeed);
     }
 
-    public static void handle(VisTogglePacket msg, Supplier<NetworkEvent.Context> ctx) {
-        NetworkEvent.Context context = ctx.get();
-        if (context.getDirection() == NetworkDirection.PLAY_TO_CLIENT) {
-            context.enqueueWork(() -> {
-                RegionRenderer.setSeaLevel(msg.modes.isEmpty() ? null : msg.seaLevel);
-                ClientRegionCache.get().setMeanderSeed(msg.meanderSeed);
-                ClientRegionCache.setEnabledModes(msg.modes);
-            });
-        }
-        context.setPacketHandled(true);
+    @Override
+    public void handleClient() {
+        RegionRenderer.setSeaLevel(modes.isEmpty() ? null : seaLevel);
+        ClientRegionCache.get().setMeanderSeed(meanderSeed);
+        ClientRegionCache.setEnabledModes(modes);
     }
 }

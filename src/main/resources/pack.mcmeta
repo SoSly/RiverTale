@@ -1,7 +1,6 @@
 {
   "pack": {
-    "description": "rivertale resources",
-    "pack_format": 15,
-    "forge:server_data_pack_format": 12
+    "description": "RiverTale resources",
+    "pack_format": 34
   }
 }

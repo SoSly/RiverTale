@@ -1,4 +1,7 @@
 package org.sosly.rivertale.networking;
 
-public abstract class Message {
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
+public interface Message extends CustomPacketPayload {
+    void handleClient();
 }

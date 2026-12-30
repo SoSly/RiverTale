@@ -6,7 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
-import net.minecraftforge.fml.ModList;
+import org.sosly.rivertale.RiverTale;
 import org.sosly.rivertale.lithosphere.LithosphereTerrain;
 
 /** World-scoped inputs for the shared river planner. Heights are block Y, never density or first-air Y. */
@@ -17,7 +17,7 @@ public record TerrainAccess(String name, int seaLevel, SampleProvider samples, B
         if (generator instanceof NoiseBasedChunkGenerator noise && LithosphereTerrain.matches(noise.generatorSettings().value().noiseRouter())) {
             return LithosphereTerrain.open(level, noise);
         }
-        if (ModList.get().isLoaded("reterraforged")) {
+        if (RiverTale.hasReTerraForged()) {
             var terrain = RtfSampleProvider.open(level);
             if (terrain != null) {
                 return terrain;

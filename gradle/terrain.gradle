@@ -1,0 +1,58 @@
+import java.security.MessageDigest
+
+ext.terrain = providers.gradleProperty('terrain').getOrElse('vanilla')
+if (!(terrain in ['vanilla', 'lithosphere', 'rtf'])) {
+    throw new GradleException('Expected -Pterrain=vanilla, lithosphere or rtf')
+}
+ext.testDir = layout.buildDirectory.dir("gametest-${terrain}").get().asFile
+
+def fetch = { String url, String checksum, File file ->
+    if (file.exists() && MessageDigest.getInstance('SHA-256').digest(file.bytes).encodeHex().toString() == checksum) {
+        return
+    }
+    def connection = new URI(url).toURL().openConnection()
+    connection.connectTimeout = 15000
+    connection.readTimeout = 60000
+    byte[] bytes = connection.inputStream.withCloseable { it.bytes }
+    if (MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() != checksum) {
+        throw new GradleException("Unexpected checksum for ${file.name}")
+    }
+    file.parentFile.mkdirs()
+    file.bytes = bytes
+}
+
+if (terrain == 'lithosphere') {
+    def lithosphere = layout.buildDirectory.file('terrain/lithosphere-1.8.2.jar')
+    def download = tasks.register('downloadLithosphere') {
+        outputs.file lithosphere
+        inputs.property 'checksum', lithosphere_sha256
+        doLast {
+            fetch('https://cdn.modrinth.com/data/iv9jp2k9/versions/aatZx6pq/lithosphere-1.8.2.jar',
+                lithosphere_sha256, lithosphere.get().asFile)
+        }
+    }
+    dependencies { runtimeOnly files(download) }
+}
+
+tasks.register('prepareGameTestWorld') {
+    doLast {
+        delete new File(testDir, 'world')
+        testDir.mkdirs()
+        new File(testDir, 'server.properties').text = 'level-seed=116\nview-distance=3\nsimulation-distance=3\n'
+        if (terrain == 'rtf') {
+            def preset = layout.buildDirectory.file('terrain/reterraforged-preset.zip').get().asFile
+            fetch("https://github.com/Vladeezyy/reterraforged/releases/download/v${reterraforged_version}-${minecraft_version}/reterraforged-preset-${minecraft_version}.zip",
+                'ea0ed485bf6fd14af7375e1e91e27e6df060c8a6993e9244050d79eb38b6cbad', preset)
+            copy {
+                from zipTree(preset)
+                into new File(testDir, 'world/datapacks/reterraforged')
+                filesMatching('**/preset.json') { filter { it.replace('"riverCount": 8', '"riverCount": 0') } }
+            }
+        }
+    }
+}
+
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    dependsOn 'prepareGameTestWorld'
+    maxHeapSize = '4G'
+}

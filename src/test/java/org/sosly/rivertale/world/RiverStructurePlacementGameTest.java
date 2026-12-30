@@ -22,24 +22,11 @@ import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
 import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool.Projection;
+import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
-import net.minecraftforge.event.RegisterGameTestsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
-import org.sosly.rivertale.RiverTale;
 
-@Mod.EventBusSubscriber(modid = RiverTale.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
-@PrefixGameTestTemplate(false)
 public class RiverStructurePlacementGameTest {
-    @SubscribeEvent
-    public static void register(RegisterGameTestsEvent event) {
-        if (Boolean.getBoolean("rivertale.testVanilla")) {
-            event.register(RiverStructurePlacementGameTest.class);
-        }
-    }
-
-    @GameTest(templateNamespace = "minecraft", template = "igloo/top", timeoutTicks = 6000)
+    @GameTest(template = "minecraft:igloo/top", timeoutTicks = 6000)
     public static void keepsStructuresClearOfTheSeed116River(GameTestHelper test) {
         ServerLevel level = test.getLevel();
         BlockPos water = new BlockPos(-224, 65, -210);
@@ -88,12 +75,12 @@ public class RiverStructurePlacementGameTest {
 
     private static StructureStart start(ServerLevel level, String id, BlockPos anchor, StructurePiece... pieces) {
         var registry = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
-        Structure structure = registry.getHolderOrThrow(ResourceKey.create(Registries.STRUCTURE, new ResourceLocation(id))).value();
+        Structure structure = registry.getHolderOrThrow(ResourceKey.create(Registries.STRUCTURE, ResourceLocation.parse(id))).value();
         return new StructureStart(structure, new ChunkPos(anchor), 0, new PiecesContainer(List.of(pieces)));
     }
 
     private static StructurePiece piece(StructureTemplateManager templates, String id, BlockPos pos, Projection projection) {
         return new PoolElementStructurePiece(templates, StructurePoolElement.legacy(id).apply(projection), pos, 0,
-            Rotation.NONE, new BoundingBox(pos));
+            Rotation.NONE, new BoundingBox(pos), LiquidSettings.APPLY_WATERLOGGING);
     }
 }

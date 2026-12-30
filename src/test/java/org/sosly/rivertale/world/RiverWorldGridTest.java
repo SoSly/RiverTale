@@ -31,5 +31,5 @@ class RiverWorldGridTest {
         assertFalse(RiverWorldGrid.activates(level));
     }
 
-    private interface MarkableWorldData extends WorldData, RiverWorldGrid {}
+    public interface MarkableWorldData extends WorldData, RiverWorldGrid {}
 }

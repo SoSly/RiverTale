@@ -199,7 +199,7 @@ class WatershedPreviewEncodingTest {
         RiverRegion snapshot = new RiverRegion(region, cells, List.of(), List.of(watershed));
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
-            RegionPacket.encode(new RegionPacket(snapshot), buffer);
+            RegionPacket.CODEC.encode(buffer, new RegionPacket(snapshot));
             assertTrue(buffer.readableBytes() < 64 * 1024, "Payload size: " + buffer.readableBytes());
             CommonConfig.set(originalConfig);
             ClientRegionCache.Region decoded = ClientRegionCache.Region.decode(buffer.readNbt());
@@ -243,7 +243,7 @@ class WatershedPreviewEncodingTest {
         RiverSpline first = watershed.waterlineSplines(corner).get(0);
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
-            RegionPacket.encode(new RegionPacket(snapshot), buffer);
+            RegionPacket.CODEC.encode(buffer, new RegionPacket(snapshot));
             assertTrue(buffer.readableBytes() < 2 * 1024 * 1024, "Payload size: " + buffer.readableBytes());
             CommonConfig.set(originalConfig);
             ClientRegionCache.Region decoded = ClientRegionCache.Region.decode(buffer.readNbt());

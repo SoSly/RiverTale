@@ -26,8 +26,8 @@ import org.sosly.rivertale.RiverTale;
 
 /** Fills the channel within the pack's valley, without replacing the surrounding relief or its river mask. */
 public final class SurfaceChannels {
-    private static final ResourceLocation NATIVE = new ResourceLocation("lithosphere", "topography_rivers");
-    private static final ResourceLocation FILLED = new ResourceLocation(RiverTale.MOD_ID, "lithosphere/topography_rivers");
+    private static final ResourceLocation NATIVE = ResourceLocation.fromNamespaceAndPath("lithosphere", "topography_rivers");
+    private static final ResourceLocation FILLED = ResourceLocation.fromNamespaceAndPath(RiverTale.MOD_ID, "lithosphere/topography_rivers");
     private static final String VALLEYS = "lithosphere:river_valleys";
     private static final List<String> BANK_INPUTS = List.of("river_mask", "river_roughness", "river_valley_c", "river_valley_u",
         "river_valley_g", "river_valleys");
@@ -36,7 +36,7 @@ public final class SurfaceChannels {
     private SurfaceChannels() {}
 
     private static ResourceLocation file(String name) {
-        return new ResourceLocation("lithosphere", "worldgen/density_function/" + name + ".json");
+        return ResourceLocation.fromNamespaceAndPath("lithosphere", "worldgen/density_function/" + name + ".json");
     }
 
     public static Map<ResourceLocation, Resource> addFilledChannels(Map<ResourceLocation, Resource> resources) {
