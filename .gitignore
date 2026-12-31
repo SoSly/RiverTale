@@ -5,12 +5,6 @@
 *.ipr
 *.iws
 
-# Claude Code
-.claude
-CLAUDE.md
-AGENTS.md
-NextSteps.md
-
 # IntelliJ
 out/
 .idea_modules/
